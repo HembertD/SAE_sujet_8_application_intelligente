@@ -175,13 +175,14 @@ def main() -> None:
             "-V",
             (
                 r"header-includes=\renewcommand{\contentsname}{Table des matières}"
-                r"\setcounter{tocdepth}{2}"
                 r"\makeatletter"
                 r"\renewcommand*\l@section{\@dottedtocline{1}{0.5em}{4em}}"
                 r"\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4em}}"
                 r"\renewcommand*\l@subsubsection{\@dottedtocline{3}{5em}{3.5em}}"
                 r"\let\OriginalTableOfContents\tableofcontents"
-                r"\renewcommand{\tableofcontents}{\begingroup\scriptsize\OriginalTableOfContents\endgroup}"
+                # Police inchangée (10 pt) : on ajuste seulement l'interlignage
+                # pour répartir le sommaire sur deux pages sans page trop vide.
+                r"\renewcommand{\tableofcontents}{\begingroup\fontsize{10pt}{13pt}\selectfont\OriginalTableOfContents\endgroup}"
                 r"\makeatother"
             ),
             "-o",

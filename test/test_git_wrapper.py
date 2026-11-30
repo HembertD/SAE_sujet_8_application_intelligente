@@ -7,8 +7,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import pytest
+
+from git_commit_release_notes_generator.models import ConflictSection
 from git_commit_release_notes_generator.service.git_wrapper import (
     GitWrapper,
+    GitWrapperError,
     _extract_docx_text,
     _extract_pdf_text,
 )
@@ -416,6 +420,112 @@ def test_get_staged_image_changes_ignores_text_and_document_files(tmp_path):
     changes = wrapper.get_staged_image_changes()
 
     assert changes == []
+
+
+_FILLER = "".join(f"# ligne neutre {i}\n" for i in range(10))
+_CONFLICT_BASE = "def total(a, b):\n    return a + b\n" + _FILLER + "def salut():\n    return 'bonjour'\n"
+
+
+def _make_merge_conflict(tmp_path: Path, newline: str = "\n") -> Path:
+    """Dépôt réel en plein merge, avec 2 sections de conflit dans calc.py."""
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    _run_git(["init", "-b", "main"], repo_dir)
+    _run_git(["config", "user.email", "test@example.com"], repo_dir)
+    _run_git(["config", "user.name", "Test"], repo_dir)
+    _run_git(["config", "core.autocrlf", "false"], repo_dir)
+
+    def write(text: str) -> None:
+        (repo_dir / "calc.py").write_bytes(text.replace("\n", newline).encode("utf-8"))
+
+    write(_CONFLICT_BASE)
+    _run_git(["add", "-A"], repo_dir)
+    _run_git(["commit", "-m", "base"], repo_dir)
+    _run_git(["switch", "-c", "feature"], repo_dir)
+    write(_CONFLICT_BASE.replace("a + b", "round(a + b, 2)").replace("'bonjour'", "'hello'"))
+    _run_git(["commit", "-am", "feature"], repo_dir)
+    _run_git(["switch", "main"], repo_dir)
+    write(_CONFLICT_BASE.replace("a + b", "int(a) + int(b)").replace("'bonjour'", "'salut'"))
+    _run_git(["commit", "-am", "main"], repo_dir)
+    subprocess.run(["git", "merge", "feature"], cwd=repo_dir, capture_output=True)
+    return repo_dir
+
+
+def test_build_resolved_file_content_replaces_each_section(tmp_path):
+    repo_dir = _make_merge_conflict(tmp_path)
+    wrapper = GitWrapper(repo_dir)
+    sections = wrapper.get_conflict_files()[0].sections
+    assert len(sections) == 2
+
+    content = wrapper.build_resolved_file_content(
+        "calc.py", sections, ["    return int(round(a + b, 2))", "    return 'salut hello'"]
+    )
+
+    assert content == (
+        "def total(a, b):\n    return int(round(a + b, 2))\n" + _FILLER + "def salut():\n    return 'salut hello'\n"
+    )
+    assert "<<<<<<<" in (repo_dir / "calc.py").read_text()
+
+
+def test_build_resolved_file_content_keeps_crlf_line_endings(tmp_path):
+    repo_dir = _make_merge_conflict(tmp_path, newline="\r\n")
+    wrapper = GitWrapper(repo_dir)
+    sections = wrapper.get_conflict_files()[0].sections
+
+    content = wrapper.build_resolved_file_content("calc.py", sections, ["    return 1", "    return 2"])
+
+    assert content.count("\r\n") == content.count("\n")
+    assert content.endswith("\r\n")
+
+
+def test_build_resolved_file_content_rejects_resolution_count_mismatch(tmp_path):
+    repo_dir = _make_merge_conflict(tmp_path)
+    wrapper = GitWrapper(repo_dir)
+    sections = wrapper.get_conflict_files()[0].sections
+
+    with pytest.raises(GitWrapperError):
+        wrapper.build_resolved_file_content("calc.py", sections, ["    return 1"])
+
+
+def test_build_resolved_file_content_uses_whole_code_for_index_section():
+    """Section issue de l'index (fichier sans marqueurs) : le code résolu est le fichier entier."""
+    wrapper = GitWrapper.__new__(GitWrapper)
+    section = ConflictSection(file_path="x.py", ours="a = 1\n", theirs="", source="index")
+
+    assert wrapper.build_resolved_file_content("x.py", [section], ["a = 1"]) == "a = 1\n"
+
+
+def test_apply_conflict_resolution_writes_and_stages(tmp_path):
+    repo_dir = _make_merge_conflict(tmp_path, newline="\r\n")
+    wrapper = GitWrapper(repo_dir)
+    resolved = "def total(a, b):\r\n    return a\r\n"
+
+    wrapper.apply_conflict_resolution("calc.py", resolved)
+
+    assert (repo_dir / "calc.py").read_bytes() == resolved.encode("utf-8")
+    assert wrapper.get_unmerged_paths() == []
+
+
+def test_apply_conflict_resolution_rejects_leftover_markers(tmp_path):
+    repo_dir = _make_merge_conflict(tmp_path)
+    wrapper = GitWrapper(repo_dir)
+    before = (repo_dir / "calc.py").read_bytes()
+
+    with pytest.raises(GitWrapperError):
+        wrapper.apply_conflict_resolution("calc.py", "<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> feature\n")
+
+    assert (repo_dir / "calc.py").read_bytes() == before
+    assert wrapper.get_unmerged_paths() == ["calc.py"]
+
+
+def test_apply_conflict_resolution_rejects_path_not_in_conflict(tmp_path):
+    repo_dir = _make_merge_conflict(tmp_path)
+    wrapper = GitWrapper(repo_dir)
+
+    for path in ("README.md", "../dehors.txt"):
+        with pytest.raises(GitWrapperError):
+            wrapper.apply_conflict_resolution(path, "contenu")
+    assert not (tmp_path / "dehors.txt").exists()
 
 
 if __name__ == "__main__":

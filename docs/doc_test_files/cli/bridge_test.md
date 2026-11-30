@@ -32,6 +32,11 @@ Ce fichier contient la suite de tests automatisés validant le pont Go ↔ Pytho
 22. **`TestVerifyPythonEnvironmentMissingDep`** : vérifie la détection explicite d'une dépendance manquante (`missing_deps`) et le blocage immédiat par `CheckPythonEnvironment`.
 23. **`TestVerifyPythonCandidate`** : vérifie la validation stricte d'un candidat avant modification de la configuration (rejet des binaires introuvables, des dépendances manquantes et validation des environnements intègres).
 24. **`TestForcedMockInterfaceOverridesEnvFile`** : garantit que le flag `--mockInterface` reste prioritaire sur un `MOCK_INTERFACE=false` présent dans le `.env`, y compris dans `GetConfig()`.
+25. **`TestSystemPythonCommandDependsOnOS`** : vérifie la commande affichée selon l'OS (`python` sous Windows, `python3` sous Linux et macOS) et le format de l'exemple `PYTHON_BIN` (chemin Windows en `\python.exe`, chemin Unix absolu en `python3`).
+26. **`TestMissingVenvErrorShowsOSSpecificCommand`** : sans `.venv` ni `PYTHON_BIN`, le message d'erreur de `ResolvePythonBin` contient la commande d'initialisation propre à l'OS courant.
+
+> [!NOTE]
+> `TestVerifyPythonEnvironmentMissingDep` et `TestVerifyPythonCandidate` échouent sous Windows, déjà sur `dev`. Ils fabriquent un faux interpréteur à partir d'un script shell, que Windows refuse d'exécuter comme un `.exe`. Ils passent sous Linux (CI).
 
 ## Exécution des tests
 

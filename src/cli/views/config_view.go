@@ -182,7 +182,7 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 						mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
 					}
 				}
-				hints = append(hints, "Pour installer les dépendances requises : python scripts/setup_python_env.py")
+				hints = append(hints, "Pour installer les dépendances requises : "+bridge.SetupEnvCommand())
 				hints = append(hints, "Pour modifier l'interpréteur ciblé : option [M] Modifier ou définir PYTHON_BIN dans le .env")
 				ui.PrintErrorCard("Environnement Python Invalide", mainMsg, hints...)
 			} else {

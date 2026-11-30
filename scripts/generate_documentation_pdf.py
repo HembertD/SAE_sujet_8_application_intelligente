@@ -1,14 +1,27 @@
-from pathlib import Path
+"""Génère le PDF de la documentation utilisateur à partir de mkdocs.yml.
+
+Contrairement à l'ancien livrable, le PDF ne contient que la section
+"Documentation utilisateur" : la documentation miroir technique reste sur le
+site MkDocs mais n'est plus incluse dans le document PDF.
+"""
+from __future__ import annotations
+
+import re
 import shutil
 import subprocess
+from datetime import date
+from pathlib import Path
+from typing import Any
 
 import yaml
 
-
 ROOT = Path(__file__).resolve().parents[1]
+USER_SECTION = "Documentation utilisateur"
+IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
 
-def collect_pages(entry, pages, seen):
+def collect_pages(entry: Any, pages: list[tuple[str, str]], seen: set[str]) -> None:
+    """Collecte récursivement les couples (titre, chemin) sans doublon."""
     if isinstance(entry, dict):
         for title, value in entry.items():
             if isinstance(value, str):
@@ -23,14 +36,70 @@ def collect_pages(entry, pages, seen):
             collect_pages(item, pages, seen)
 
 
-def build_markdown():
+def collect_user_pages(config: dict[str, Any]) -> list[tuple[str, str]]:
+    """Renvoie uniquement les pages de la section Documentation utilisateur."""
+    for entry in config.get("nav", []):
+        if isinstance(entry, dict) and USER_SECTION in entry:
+            pages: list[tuple[str, str]] = []
+            collect_pages(entry[USER_SECTION], pages, set())
+            if not pages:
+                raise ValueError(f"Aucune page trouvée dans la section '{USER_SECTION}'.")
+            return pages
+    raise ValueError(
+        f"Section '{USER_SECTION}' introuvable dans mkdocs.yml : "
+        "le PDF utilisateur ne peut pas être généré."
+    )
+
+
+def git_version() -> str:
+    """Renvoie une version lisible du dépôt pour la page de couverture."""
+    commands = (
+        ["git", "describe", "--tags", "--always", "--dirty"],
+        ["git", "rev-parse", "--short", "HEAD"],
+    )
+    for command in commands:
+        try:
+            result = subprocess.run(
+                command,
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            continue
+        value = result.stdout.strip()
+        if result.returncode == 0 and value:
+            return value
+    return "inconnue"
+
+
+def rewrite_image_paths(text: str, file_path: Path) -> str:
+    """Rend les images locales accessibles depuis le Markdown concaténé."""
+
+    def replace(match: re.Match[str]) -> str:
+        alt, src = match.group(1), match.group(2).strip()
+        if src.startswith(("http://", "https://", "data:", "/")):
+            return match.group(0)
+        image_path = (file_path.parent / src).resolve()
+        if not image_path.exists():
+            return match.group(0)
+        return f"![{alt}]({image_path})"
+
+    return IMAGE_RE.sub(replace, text)
+
+
+def build_markdown() -> Path:
     mkdocs_path = ROOT / "mkdocs.yml"
     config = yaml.safe_load(mkdocs_path.read_text(encoding="utf-8"))
-    pages = []
-    collect_pages(config.get("nav", []), pages, set())
+    pages = collect_user_pages(config)
 
     content = [
-        "# Documentation technique - SAE Application intelligente",
+        "# Documentation utilisateur - Gitelligence",
+        "",
+        f"Date de génération : {date.today().isoformat()}",
+        "",
+        f"Version du dépôt : {git_version()}",
         "",
         "---",
         "",
@@ -51,18 +120,20 @@ def build_markdown():
                 f"Missing Markdown file referenced in mkdocs.yml: {relative_path}"
             )
 
-        text = file_path.read_text(encoding="utf-8")
+        text = rewrite_image_paths(
+            file_path.read_text(encoding="utf-8").strip(), file_path
+        )
         clean_title = title.strip() if title else file_path.stem.replace("_", " ").title()
-        content.extend((f"# {clean_title}", "", text.strip(), "", "---", ""))
+        content.extend((f"# {clean_title}", "", text, "", "---", ""))
 
     output = ROOT / ".tmp-doc" / "documentation.md"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(content).strip() + "\n", encoding="utf-8")
-    print(f"Generated {output} with {len(pages)} documentation pages.")
+    print(f"Generated {output} with {len(pages)} user documentation pages.")
     return output
 
 
-def main():
+def main() -> None:
     required_tools = ("pandoc", "xelatex")
     missing_tools = [tool for tool in required_tools if shutil.which(tool) is None]
     if missing_tools:

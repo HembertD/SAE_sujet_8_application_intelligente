@@ -1,0 +1,91 @@
+# Prise en main de l’interface
+
+L’interface de Gitelligence est une interface terminal interactive. Elle s’utilise entièrement au clavier.
+
+## Lancer l’application
+
+```bash
+./git-generator
+```
+
+Par défaut, l’application analyse le dossier courant. Pour analyser un autre dépôt :
+
+```bash
+./git-generator --repo /chemin/vers/mon-projet
+```
+
+L’option `--app-dir` permet de préciser la racine de Gitelligence si le binaire a été copié ailleurs :
+
+```bash
+./git-generator --repo /chemin/vers/mon-projet --app-dir /chemin/vers/Gitelligence
+```
+
+## Options de la ligne de commande
+
+| Option | Description |
+|---|---|
+| `--repo <chemin>` | Dépôt Git à analyser. Par défaut, le répertoire courant. |
+| `--app-dir <chemin>` | Racine de Gitelligence, là où se trouve le `.env`. Détectée automatiquement dans la plupart des cas. |
+| `--python-bin <chemin>` | Interpréteur Python à utiliser. Surcharge le `.env`. |
+| `--dev` | Mode développeur : autorise les options de simulation et l’affichage des réglages de mock. |
+| `--mockIA` | Simule les réponses du modèle, sans réseau. Requiert `--dev`. |
+| `--mockInterface` | Simule l’interface complète, sans Git ni Python. Requiert `--dev`. |
+| `--docker-llm` | Force l’utilisation du serveur Ollama local via Docker. |
+
+> **Attention** : `--mockIA` et `--mockInterface` sans `--dev` provoquent une erreur bloquante.
+
+![Menu principal](../assets/images/utilisateur/menu-principal.png)
+
+*Capture du menu principal avec un dépôt de démonstration.*
+
+## Comprendre la bannière
+
+En haut de l’écran, la bannière affiche :
+
+- le chemin du dépôt analysé ;
+- la branche Git courante ;
+- le nombre de fichiers indexés (`Staged`) ;
+- le nombre de fichiers non indexés (`Non-staged`).
+
+Si aucun dépôt Git n’est détecté, un avertissement s’affiche. Vérifiez alors le chemin passé à `--repo`.
+
+## Le menu principal
+
+| Option | Description |
+|---|---|
+| `1` | Générer un message de commit. |
+| `2` | Générer les release notes entre deux commits. |
+| `3` | Configuration et diagnostics. |
+| `4` ou `q` | Quitter l’application. |
+
+Tapez le chiffre correspondant et validez avec `Entrée`. Une entrée vide relance simplement la ligne de saisie.
+
+## Modes spéciaux
+
+### Mode démonstration
+
+```bash
+./git-generator --dev --mockInterface
+```
+
+L’interface utilise des données fictives : aucun appel à Git ni à Python n’est effectué. Ce mode est utile pour présenter l’application sans prérequis.
+
+### Mode IA simulée
+
+```bash
+./git-generator --dev --mockIA
+```
+
+Git et Python sont bien utilisés, mais les réponses du modèle sont produites localement. Ce mode fonctionne sans serveur Ollama.
+
+![Configuration](../assets/images/utilisateur/configuration.png)
+
+*Capture de l’écran de configuration, accessible depuis l’option `3`.*
+
+## Sortir proprement
+
+Utilisez l’option `4` ou appuyez sur `Ctrl+C`. L’application restaure le curseur et le terminal avant de quitter.
+
+## Captures d’écran
+
+Les captures de ce guide ont été réalisées à partir d’un dépôt Git de démonstration, avec l’application réelle. Les fichiers du dépôt de démonstration sont fictifs et ne contiennent aucune donnée sensible.

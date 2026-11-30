@@ -1,4 +1,6 @@
-# Architecture et Fonctionnement de l'Interface CLI (Go)
+# Référence technique du CLI Go
+
+> **Documentation technique** : cette page décrit l’architecture interne du CLI Go et du pont vers le backend Python. Pour utiliser l’application au quotidien, consultez la [documentation utilisateur](index.md), en particulier la [prise en main](utilisateur/prise-en-main.md).
 
 ## Guide Pratique : Compiler, Tester et Présenter
 

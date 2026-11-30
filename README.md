@@ -27,7 +27,13 @@ Sécurité : filtrage pour exclure les fichiers binaires ou les données sensibl
 
 ## Documentation utilisateur & prise en main
 
-- Guide complet d'utilisation et de présentation du CLI : **[docs/explication_go_cli.md](docs/explication_go_cli.md)**
+La documentation utilisateur est la documentation prioritaire du projet :
+
+- **[Démarrage rapide](docs/utilisateur/demarrage-rapide.md)** : installer et lancer Gitelligence en quelques minutes ;
+- **[Tutoriel complet](docs/index.md)** : accueil de la documentation utilisateur ;
+- **[PDF utilisateur](documentation.pdf)** : guide complet au format PDF, sans documentation technique.
+
+La documentation technique reste disponible séparément dans la seconde partie du site MkDocs.
 
 
 ### Démarrage rapide :
@@ -138,7 +144,7 @@ Sécurité : filtrage pour exclure les fichiers binaires ou les données sensibl
 
 ## Documentation du dépôt
 
-- [Documentation PDF complète](documentation.pdf)
+- [Documentation utilisateur (PDF)](documentation.pdf)
 
 ### Génération du PDF avant commit
 
@@ -160,9 +166,25 @@ Le projet contient plusieurs niveaux de documentation, répartis selon leur obje
 ### 1. Documentation générale et architecture
 
 - [doc_architecture.md](doc_architecture.md) : architecture documentaire du projet et règle de correspondance entre le code et la documentation
-- [docs/index.md](docs/index.md) : page d’accueil de la documentation MkDocs
+- [docs/index.md](docs/index.md) : accueil de la documentation utilisateur
 
-### 2. Documentation technique du code source
+### 2. Documentation utilisateur (prioritaire)
+
+La documentation utilisateur est réunie dans [docs/utilisateur](docs/utilisateur) :
+
+- [Démarrage rapide](docs/utilisateur/demarrage-rapide.md)
+- [Installation](docs/utilisateur/installation.md)
+- [Configuration](docs/utilisateur/configuration.md)
+- [Prise en main](docs/utilisateur/prise-en-main.md)
+- [Générer un message de commit](docs/utilisateur/generer-un-commit.md)
+- [Générer des release notes](docs/utilisateur/generer-des-release-notes.md)
+- [Conflits Git](docs/utilisateur/conflits-git.md)
+- [Ollama et Docker](docs/utilisateur/ollama-et-docker.md)
+- [Dépannage](docs/utilisateur/depannage.md)
+
+Les captures d’écran sont stockées dans `docs/assets/images/utilisateur/`.
+
+### 3. Documentation technique du code source
 
 La documentation technique du code est dans le dossier :
 
@@ -178,7 +200,7 @@ Exemples :
 - [src/git_commit_release_notes_generator/config.py](src/git_commit_release_notes_generator/config.py)
 - [docs/doc_src_files/git_commit_release_notes_generator/config.md](docs/doc_src_files/git_commit_release_notes_generator/config.md)
 
-### 3. Documentation des tests
+### 4. Documentation des tests
 
 La documentation des tests et cas de validation est dans :
 
@@ -189,7 +211,7 @@ Elle correspond aux fichiers du dossier tests :
 - [test](test)
 - [docs/doc_test_files](docs/doc_test_files)
 
-### 4. Suivi de projet et sprints
+### 5. Suivi de projet et sprints
 
 La documentation de suivi est dans :
 
@@ -197,7 +219,7 @@ La documentation de suivi est dans :
 
 Elle contient les comptes-rendus de sprint et le suivi d’avancement du projet.
 
-### 5. CI, déploiement et documentation opérationnelle
+### 6. CI, déploiement et documentation opérationnelle
 
 - [docs/deploiement_documentation.md](docs/deploiement_documentation.md) : documentation du déploiement de la doc
 - [docs/deploiement_tests_workflows.md](docs/deploiement_tests_workflows.md) : documentation de la CI / tests GitHub Actions
@@ -205,11 +227,11 @@ Elle contient les comptes-rendus de sprint et le suivi d’avancement du projet.
 - [docs/doc_src_files/docker-compose.md](docs/doc_src_files/docker-compose.md) : serveur Ollama local via Docker
 - [docs/doc_src_files/Dockerfile.md](docs/doc_src_files/Dockerfile.md) : image Docker du serveur Ollama
 
-### 6. Documentation générée en PDF
+### 7. Documentation générée en PDF
 
-Le PDF de documentation est produit automatiquement via GitHub Actions à partir de la structure MkDocs. Il est généré sur les branches principales lors des push et des pull requests.
+Le PDF est produit automatiquement via GitHub Actions à partir de la section « Documentation utilisateur » de `mkdocs.yml`. Il est généré sur les branches principales lors des push et des pull requests.
 
-La sortie attendue est un document unique de documentation, avec table des matières, dans un ordre cohérent selon la navigation MkDocs.
+La sortie attendue est un document unique contenant **uniquement la documentation utilisateur**, avec couverture, date, version et table des matières. La documentation miroir technique n’y est plus incluse.
 
 ## Arborescence principale
 
@@ -230,6 +252,8 @@ La sortie attendue est un document unique de documentation, avec table des mati�
 ├── test/
 ├── docs/
 │   ├── index.md
+│   ├── utilisateur/
+│   ├── assets/images/utilisateur/
 │   ├── deploiement_documentation.md
 │   ├── deploiement_tests_workflows.md
 │   ├── explication_go_cli.md
@@ -247,6 +271,7 @@ voir plus dans le fichier [doc_architecture.md](doc_architecture.md)
 
 La documentation suit cette convention :
 
+- la documentation utilisateur est dans [docs/utilisateur](docs/utilisateur) et constitue la documentation prioritaire
 - le code applicatif est dans [src](src)
 - la documentation technique correspondante est dans [docs/doc_src_files](docs/doc_src_files)
 - les tests sont dans [test](test)

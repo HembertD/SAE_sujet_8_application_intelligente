@@ -105,8 +105,6 @@ def build_markdown() -> Path:
         "",
         r"\newpage",
         "",
-        "## Table des matières",
-        "",
         r"\tableofcontents",
         "",
         r"\newpage",
@@ -160,7 +158,6 @@ def main() -> None:
             str(markdown_path.relative_to(ROOT)),
             "--from=markdown+raw_tex",
             "--standalone",
-            "--toc",
             "--number-sections",
             "--pdf-engine=xelatex",
             "-V",
@@ -177,10 +174,14 @@ def main() -> None:
             "monofont=DejaVu Sans Mono",
             "-V",
             (
-                r"header-includes=\makeatletter"
-                r"\renewcommand*\l@section{\@dottedtocline{1}{1.5em}{3.2em}}"
-                r"\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4.5em}}"
-                r"\renewcommand*\l@subsubsection{\@dottedtocline{3}{8em}{5.5em}}"
+                r"header-includes=\renewcommand{\contentsname}{Table des matières}"
+                r"\setcounter{tocdepth}{2}"
+                r"\makeatletter"
+                r"\renewcommand*\l@section{\@dottedtocline{1}{0.5em}{4em}}"
+                r"\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4em}}"
+                r"\renewcommand*\l@subsubsection{\@dottedtocline{3}{5em}{3.5em}}"
+                r"\let\OriginalTableOfContents\tableofcontents"
+                r"\renewcommand{\tableofcontents}{\begingroup\scriptsize\OriginalTableOfContents\endgroup}"
                 r"\makeatother"
             ),
             "-o",

@@ -13,14 +13,16 @@ La documentation miroir technique n’est plus incluse dans le PDF : elle reste 
 1. `collect_pages()` parcourt récursivement une entrée de navigation (dictionnaires et listes) et collecte les couples `(titre, chemin relatif)` sans doublon.
 2. `collect_user_pages()` repère dans `mkdocs.yml` la section clé `Documentation utilisateur` et n’appelle `collect_pages()` que sur cette section. Une erreur explicite est levée si la section est absente ou vide.
 3. `build_markdown()` lit chaque page, résout les images locales par rapport au fichier Markdown source, ajoute une couverture avec la date du jour et la version Git du dépôt, puis écrit le résultat dans `.tmp-doc/documentation.md`.
-4. `main()` vérifie la présence de `pandoc` et `xelatex` (message d’installation `apt-get` sinon), puis lance `pandoc` avec les options `--from=markdown+raw_tex --standalone --toc --number-sections --pdf-engine=xelatex`, des marges de 1 pouce, des liens colorés en bleu et les polices `DejaVu Sans` / `DejaVu Sans Mono`, vers `documentation.pdf` à la racine.
+4. `main()` vérifie la présence de `pandoc` et `xelatex` (message d’installation `apt-get` sinon), puis lance `pandoc` avec les options `--from=markdown+raw_tex --standalone --number-sections --pdf-engine=xelatex`, des marges de 0,6 pouce, des liens colorés en bleu et les polices `DejaVu Sans` / `DejaVu Sans Mono`, vers `documentation.pdf` à la racine. La table des matières est insérée une seule fois via `\tableofcontents` et compactée en `scriptsize` pour tenir sur une page.
 
 ## Points clés
 
 - Seules les pages de la section `Documentation utilisateur` sont concaténées.
 - Les chemins d’images relatifs sont réécrits en chemins absolus afin que Pandoc les retrouve depuis le Markdown généré.
 - Toute page référencée mais introuvable lève `FileNotFoundError` avec le chemin fautif.
+- Les images sont limitées à 95 % de la largeur imprimable pour ne pas déborder de la page.
 - La couverture indique la date de génération et le résultat de `git describe` (ou le commit court, ou `inconnue`).
+- La table des matières est compactée sur une seule page, avec un espacement explicitement configuré pour les numéros à deux chiffres (`11.10`, etc.).
 - Le script ne dépend que de `pathlib`, `shutil`, `subprocess`, `datetime`, `re`, `yaml` et des outils système Pandoc/XeLaTeX.
 
 ## Commentaires de fonction (dupliqués du code source)

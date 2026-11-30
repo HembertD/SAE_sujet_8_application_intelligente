@@ -175,6 +175,14 @@ def main() -> None:
             "mainfont=DejaVu Sans",
             "-V",
             "monofont=DejaVu Sans Mono",
+            "-V",
+            (
+                r"header-includes=\makeatletter"
+                r"\renewcommand*\l@section{\@dottedtocline{1}{1.5em}{3.2em}}"
+                r"\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4.5em}}"
+                r"\renewcommand*\l@subsubsection{\@dottedtocline{3}{8em}{5.5em}}"
+                r"\makeatother"
+            ),
             "-o",
             "documentation.pdf",
         ],

@@ -101,13 +101,13 @@ def build_markdown() -> Path:
         "",
         f"Version du dépôt : {git_version()}",
         "",
-        "---",
+        r"\newpage",
         "",
         "## Table des matières",
         "",
         r"\tableofcontents",
         "",
-        "---",
+        r"\newpage",
         "",
     ]
 
@@ -123,8 +123,14 @@ def build_markdown() -> Path:
         text = rewrite_image_paths(
             file_path.read_text(encoding="utf-8").strip(), file_path
         )
-        clean_title = title.strip() if title else file_path.stem.replace("_", " ").title()
-        content.extend((f"# {clean_title}", "", text, "", "---", ""))
+        # La plupart des pages commencent déjà par leur propre titre H1 : ne pas
+        # en ajouter un second basé sur le titre de navigation, sinon le PDF
+        # affiche le grand titre en doublon.
+        if text.startswith("# "):
+            content.extend((text, "", "---", ""))
+        else:
+            clean_title = title.strip() if title else file_path.stem.replace("_", " ").title()
+            content.extend((f"# {clean_title}", "", text, "", "---", ""))
 
     output = ROOT / ".tmp-doc" / "documentation.md"
     output.parent.mkdir(parents=True, exist_ok=True)

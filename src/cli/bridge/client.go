@@ -41,7 +41,7 @@ type BackendClient interface {
 	SaveConfig(baseURL, model string, timeout float64, mockInterface bool, mockAI ...bool) (*models.ActionResult, error)
 	SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error)
 	PingOllama() (*models.PingResponse, error)
-	SaveMarkdownFile(filename, content string) error
+	SaveMarkdownFile(relPath, content string) error
 	IsMock() bool
 	IsDockerLLM() bool
 	DockerOllamaStatus() (*models.DockerStatusResponse, error)
@@ -179,8 +179,8 @@ func (b *BridgeClient) PingOllama() (*models.PingResponse, error) {
 }
 
 // SaveMarkdownFile délègue la sauvegarde locale au client actif
-func (b *BridgeClient) SaveMarkdownFile(filename, content string) error {
-	return b.activeDelegate().SaveMarkdownFile(filename, content)
+func (b *BridgeClient) SaveMarkdownFile(relPath, content string) error {
+	return b.activeDelegate().SaveMarkdownFile(relPath, content)
 }
 
 // GetConfig lit la configuration depuis le fichier .env de l'application

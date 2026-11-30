@@ -254,7 +254,7 @@ C'est le cœur de l'outil :
    * Le tag d'arrivée (par défaut `HEAD`).
 2. Python extrait les commits entre ces deux bornes et demande au LLM de rédiger un changelog structuré.
 3. Go affiche le document Markdown dans une boîte dédiée.
-4. L'utilisateur peut appuyer sur `[S]` pour enregistrer automatiquement le résultat dans un fichier `RELEASE_NOTES.md` à la racine du dépôt.
+4. L'utilisateur peut appuyer sur `[S]` pour enregistrer automatiquement le résultat dans le dossier `release-notes/` du dépôt, avec un fichier par version (ex : `release-notes/v1.0.0_v1.1.0.md`, nommé d'après les tags des commits choisis, ou leur SHA à défaut).
 
 ---
 

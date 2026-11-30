@@ -89,6 +89,7 @@ nav:
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
               - Notifications: doc_test_files/cli/notification_test.md
+              - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md
           - Tests de situation:
               - Initialisation: doc_test_files/situation_test/init_test.md

@@ -421,6 +421,10 @@ def action_check_env() -> dict:
 
 
 def main() -> None:
+    # Sous Windows, stdout redirigé vers un pipe est encodé en cp1252 : le client
+    # Go, qui lit de l'UTF-8, afficherait alors "�" à la place des accents.
+    sys.stdout.reconfigure(encoding="utf-8")
+
     parser = argparse.ArgumentParser(description="Service Core CLI pour Gitelligence")
     parser.add_argument("--action", required=True, help="Action à exécuter")
     parser.add_argument("--repo", default=".", help="Chemin vers le dépôt Git cible")

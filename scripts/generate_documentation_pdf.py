@@ -84,7 +84,9 @@ def rewrite_image_paths(text: str, file_path: Path) -> str:
         image_path = (file_path.parent / src).resolve()
         if not image_path.exists():
             return match.group(0)
-        return f"![{alt}]({image_path})"
+        # Limite la largeur au texte afin que Pandoc/LaTeX n'empile pas une
+        # image plus haute que la zone imprimable (et ne la coupe pas).
+        return f"![{alt}]({image_path}){{width=95%}}"
 
     return IMAGE_RE.sub(replace, text)
 
@@ -162,7 +164,7 @@ def main() -> None:
             "--number-sections",
             "--pdf-engine=xelatex",
             "-V",
-            "geometry:margin=1in",
+            "geometry:margin=0.6in",
             "-V",
             "colorlinks=true",
             "-V",

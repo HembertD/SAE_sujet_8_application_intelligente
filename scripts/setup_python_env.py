@@ -7,7 +7,8 @@ d'environnement virtuel personnel codé en dur côté Go, ce script crée un
 environnement dédié dans les fichiers de l'application elle-même
 (<racine>/.venv), que le pont Go->Python sait retrouver automatiquement.
 
-Usage : python scripts/setup_python_env.py
+Usage : python scripts/setup_python_env.py   (Windows)
+        python3 scripts/setup_python_env.py  (Linux / macOS)
 """
 from __future__ import annotations
 

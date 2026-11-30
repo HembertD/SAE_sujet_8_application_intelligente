@@ -152,6 +152,41 @@ func VerifyPythonEnvironment(appRoot string) (*PythonEnvReport, error) {
 	return runPythonProbe(pyBin, appRoot, mode)
 }
 
+// SystemPythonCommandFor renvoie la commande à taper dans un terminal pour lancer
+// l'interpréteur Python du système : "python" sous Windows, "python3" ailleurs
+// (beaucoup de distributions Linux, dont Ubuntu/Debian, n'ont pas de "python").
+// Sert uniquement aux messages d'aide : l'application elle-même n'utilise
+// jamais l'interpréteur système (cf. ResolvePythonBin).
+func SystemPythonCommandFor(goos string) string {
+	if goos == "windows" {
+		return "python"
+	}
+	return "python3"
+}
+
+// SystemPythonCommand applique SystemPythonCommandFor à l'OS courant.
+func SystemPythonCommand() string {
+	return SystemPythonCommandFor(runtime.GOOS)
+}
+
+// SetupEnvCommand renvoie la commande d'initialisation du .venv adaptée à l'OS courant.
+func SetupEnvCommand() string {
+	return SystemPythonCommand() + " scripts/setup_python_env.py"
+}
+
+// PythonBinExampleFor renvoie un exemple de valeur PYTHON_BIN dans le format de chemin de l'OS.
+func PythonBinExampleFor(goos string) string {
+	if goos == "windows" {
+		return `C:\chemin\vers\python.exe`
+	}
+	return "/chemin/vers/python3"
+}
+
+// PythonBinExample applique PythonBinExampleFor à l'OS courant.
+func PythonBinExample() string {
+	return PythonBinExampleFor(runtime.GOOS)
+}
+
 // VerifyPythonCandidate teste un interpréteur candidat avant d'autoriser sa sauvegarde dans la configuration :
 // - Si isAuto est true : teste l'environnement virtuel local (<appRoot>/.venv).
 // - Sinon : teste le binaire personnalisé spécifié (avec tolérance 'activate' -> 'python').
@@ -169,7 +204,7 @@ func VerifyPythonCandidate(appRoot string, candidatePyBin string, isAuto bool) (
 			venvPy = filepath.Join(appRoot, ".venv", "bin", "python")
 		}
 		if fi, err := os.Stat(venvPy); err != nil || fi.IsDir() {
-			return nil, fmt.Errorf("aucun environnement virtuel .venv valide trouvé dans %s (exécutez scripts/setup_python_env.py)", appRoot)
+			return nil, fmt.Errorf("aucun environnement virtuel .venv valide trouvé dans %s (exécutez : %s)", appRoot, SetupEnvCommand())
 		}
 		targetPy = venvPy
 		mode = "Automatique (.venv)"
@@ -205,7 +240,7 @@ func CheckPythonEnvironment(appRoot string) error {
 		} else if report.AppLoadError != "" {
 			details = append(details, fmt.Sprintf("erreur chargement backend : %s", report.AppLoadError))
 		}
-		details = append(details, "Pour installer les dépendances nécessaires, exécutez :\n    python scripts/setup_python_env.py")
+		details = append(details, "Pour installer les dépendances nécessaires, exécutez :\n    "+SetupEnvCommand())
 		return fmt.Errorf("environnement Python invalide : %s", strings.Join(details, "\n"))
 	}
 	return nil
@@ -247,11 +282,12 @@ func ResolvePythonBin(appRoot string) (string, error) {
 	}
 
 	return "", fmt.Errorf(
-		"Aucun environnement Python valide n'a été trouvé.\n" +
-			"Pour initialiser l'environnement de l'application, exécutez :\n" +
-			"    python scripts/setup_python_env.py\n\n" +
-			"Pour utiliser un interpréteur existant, renseignez PYTHON_BIN dans votre .env :\n" +
-			"    PYTHON_BIN=/chemin/vers/votre/python",
+		"Aucun environnement Python valide n'a été trouvé.\n"+
+			"Pour initialiser l'environnement de l'application, exécutez :\n"+
+			"    %s\n\n"+
+			"Pour utiliser un interpréteur existant, renseignez PYTHON_BIN dans votre .env :\n"+
+			"    PYTHON_BIN=%s",
+		SetupEnvCommand(), PythonBinExample(),
 	)
 }
 

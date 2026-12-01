@@ -58,6 +58,14 @@ Pour lancer les tests lents :
 python -m pytest -m slow -q
 ```
 
+Avant de lancer ces tests, `test/conftest.py` vérifie une seule fois, en 3 secondes au plus, que le serveur Ollama configuré (`OLLAMA_BASE_URL`) répond. S'il ne répond pas, par exemple hors du réseau de l'IUT ou sans wifi, tous les tests `slow` sont **sautés** avec la raison affichée (visible avec `-rs`), au lieu d'attendre ~21 s chacun que la connexion abandonne puis d'échouer, soit plusieurs minutes perdues. Ce ping est fait même si le `.env` active `MOCK_AI` : les tests `slow` visent toujours le vrai serveur. Il n'a lieu que si des tests `slow` sont sélectionnés : la suite rapide (`-m "not slow"`) n'est pas ralentie.
+
+Pour viser un autre serveur le temps d'une exécution, sans modifier le `.env` :
+
+```bash
+OLLAMA_BASE_URL=http://10.22.28.190:11434 python -m pytest -m slow -q -rs
+```
+
 Pour lancer les tests Go :
 
 ```bash

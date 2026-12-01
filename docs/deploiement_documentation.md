@@ -98,7 +98,7 @@ Après un push ou un pull request sur `main` ou `dev`, GitHub Actions reconstrui
 Pour construire le site en local :
 
 ```bash
-cp documentation.pdf docs/documentation.pdf # expose le lien PDF de l'accueil
+cp documentation.pdf docs/documentation.pdf # expose le PDF sur le site local
 mkdocs build
 ```
 

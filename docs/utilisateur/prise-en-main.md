@@ -20,10 +20,19 @@ L’option `--app-dir` permet de préciser la racine de Gitelligence si le binai
 ./git-generator --repo /chemin/vers/mon-projet --app-dir /chemin/vers/Gitelligence
 ```
 
+Pour afficher l’aide intégrée ou la version sans lancer l’interface :
+
+```bash
+./git-generator --help
+./git-generator --version
+```
+
 ## Options de la ligne de commande
 
 | Option | Description |
 |---|---|
+| `-h`, `--help` | Affiche l’aide intégrée et quitte avec le code `0`, sans lancer Python ni l’interface. |
+| `-v`, `--version` | Affiche la version de Gitelligence et quitte avec le code `0`. |
 | `--repo <chemin>` | Dépôt Git à analyser. Par défaut, le répertoire courant. |
 | `--app-dir <chemin>` | Racine de Gitelligence, là où se trouve le `.env`. Détectée automatiquement dans la plupart des cas. |
 | `--python-bin <chemin>` | Interpréteur Python à utiliser. Surcharge le `.env`. |

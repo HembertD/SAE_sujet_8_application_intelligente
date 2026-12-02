@@ -54,6 +54,13 @@ Ou, si vous êtes dans `src/cli` et que vous voulez analyser un autre dépôt :
 
 Au démarrage, l’application vérifie l’environnement Python, lit l’état Git du dépôt cible, puis affiche le menu principal.
 
+Pour consulter l’aide ou la version sans lancer l’interface :
+
+```bash
+./git-generator --help
+./git-generator --version
+```
+
 ## 5. Générer votre premier commit
 
 1. Assurez-vous d’avoir des modifications à commiter.

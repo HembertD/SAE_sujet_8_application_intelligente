@@ -68,6 +68,10 @@ La documentation technique reste disponible séparément dans la seconde partie 
    # Lancement standard (utilise les paramètres du .env à la racine) :
    ./git-generator
 
+   # Afficher l'aide intégrée ou la version :
+   ./git-generator --help
+   ./git-generator --version
+
    # Lancement en mode développeur (débloque la modification des mocks dans la configuration) :
    ./git-generator --dev
 
@@ -82,10 +86,14 @@ La documentation technique reste disponible séparément dans la seconde partie 
    ```
 
    **Options disponibles :**
+   - `-h`, `--help` : affiche l’aide intégrée et quitte avec le code `0`, sans lancer Python ni l’interface.
+   - `-v`, `--version` : affiche la version de Gitelligence et quitte avec le code `0`.
    - `--repo <chemin>` : dépôt Git cible à analyser (par défaut `.`).
    - `--dev` : active le mode développement (autorise les flags de simulation en CLI et la modification des options de mock dans l'interface de configuration).
    - `--mockInterface` : force la simulation complète de l'interface en mode démo (requiert obligatoirement `--dev`).
    - `--mockIA` : force la simulation de l'IA hors-ligne sans serveur Ollama (requiert obligatoirement `--dev`).
+   - `--docker-llm` : force l’utilisation du serveur Ollama local lancé via Docker.
+   - `--python-bin <chemin>` : interpréteur Python explicite (surcharge le `.env` et le `.venv`).
    - `--app-dir <chemin>` : racine de l'application Gitelligence (contenant le code et le `.env`). Détectée automatiquement dans 99% des cas pour garantir l'isolation complète du `.env`.
 
    > [!CAUTION]

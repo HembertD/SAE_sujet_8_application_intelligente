@@ -63,10 +63,17 @@ Deux options sont proposées :
 
 | Touche | Action |
 |---|---|
-| `S` | Enregistrer le résultat dans `RELEASE_NOTES.md` à la racine du dépôt cible. |
+| `S` | Enregistrer le résultat dans `release-notes/<départ>_<arrivée>.md` à la racine du dépôt analysé. |
 | `R` | Revenir au menu principal sans enregistrer. |
 
-Le fichier `RELEASE_NOTES.md` n’est pas commité automatiquement : vous pouvez le relire, le modifier, puis l’ajouter à votre commit avec `git add`.
+Chaque intervalle produit **son propre fichier**, par exemple `release-notes/v1.0.0_v1.1.0.md` ou `release-notes/v1.1.0_e4f5a6b.md` :
+
+- le tag est utilisé quand la borne en possède un, sinon le SHA court ;
+- les caractères interdits dans un nom de fichier sont remplacés par `-` ;
+- le dossier `release-notes/` est créé automatiquement s’il n’existe pas ;
+- le fichier est toujours écrit à la racine du dépôt, même si `--repo` désigne un sous-dossier.
+
+Les versions précédentes ne sont donc pas écrasées. Le fichier n’est pas commité automatiquement : vous pouvez le relire, le modifier, puis l’ajouter à votre commit avec `git add`.
 
 ## Bonnes pratiques
 

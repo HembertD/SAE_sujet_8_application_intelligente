@@ -2,7 +2,17 @@
 
 Gitelligence travaille sur un dépôt Git dont l’état doit être compréhensible avant de générer un message ou des notes de version. Si votre dépôt contient un conflit de fusion non résolu, l’application ne peut pas produire un résultat fiable.
 
-> **À retenir** : Gitelligence ne fusionne pas automatiquement les conflits. La résolution doit être faite avec Git, avant de relancer l’application.
+> **À retenir** : la résolution est toujours validée par un humain. Dans l’interface actuelle, Gitelligence ne résout pas automatiquement les conflits : la résolution doit être faite avec Git, avant de relancer l’application.
+
+## Résolution assistée côté backend
+
+Le backend Python sait désormais :
+
+- lister l’opération Git en cours et les fichiers en conflit (`list-conflicts`) ;
+- proposer une résolution LLM par section **sans rien écrire sur disque** (`resolve-conflict`) ;
+- appliquer le contenu validé et marquer le conflit comme résolu (`apply-conflict`).
+
+Ces actions ne sont pas encore exposées dans le menu du CLI : elles préparent une future interface de résolution assistée. Pour l’utilisateur, le parcours manuel décrit ci-dessous reste la référence.
 
 ## Comment détecter un conflit
 

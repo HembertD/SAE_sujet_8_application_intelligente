@@ -68,7 +68,7 @@ Tapez le chiffre correspondant et validez avec `Entrée`. Une entrée vide relan
 ./git-generator --dev --mockInterface
 ```
 
-L’interface utilise des données fictives : aucun appel à Git ni à Python n’est effectué. Ce mode est utile pour présenter l’application sans prérequis.
+Ce mode est **réservé au développement, aux tests et aux démonstrations**. L’interface utilise des données fictives : aucun appel à Git ni à Python n’est effectué. Il permet de présenter l’application sans prérequis, mais ne traite pas votre dépôt réel.
 
 ### Mode IA simulée
 
@@ -76,11 +76,9 @@ L’interface utilise des données fictives : aucun appel à Git ni à Python n�
 ./git-generator --dev --mockIA
 ```
 
-Git et Python sont bien utilisés, mais les réponses du modèle sont produites localement. Ce mode fonctionne sans serveur Ollama.
+Ce mode est lui aussi **réservé au développement, aux tests et aux démonstrations**. Git et Python sont bien utilisés, mais le modèle est remplacé par un bouchon qui renvoie des réponses **fictives et prédéfinies** : aucun modèle de langage ne tourne localement et le diff n’est pas réellement analysé. Il ne produit donc pas de vrai message de commit.
 
-![Configuration](../assets/images/utilisateur/configuration.png)
-
-*Capture de l’écran de configuration, accessible depuis l’option `3`.*
+Pour utiliser Gitelligence en local sans le serveur de l’IUT, configurez plutôt un serveur Ollama avec Docker (`--docker-llm` ou `USE_DOCKER_LLM=true`), comme expliqué dans la page [Ollama et Docker](ollama-et-docker.md).
 
 ## Sortir proprement
 

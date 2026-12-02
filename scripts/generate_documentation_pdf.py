@@ -18,6 +18,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 USER_SECTION = "Documentation utilisateur"
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
+EXCLUDE_BLOCK_RE = re.compile(
+    r"<!--\s*PDF-EXCLUDE:START\s*-->.*?<!--\s*PDF-EXCLUDE:END\s*-->", re.S
+)
 
 
 def collect_pages(entry: Any, pages: list[tuple[str, str]], seen: set[str]) -> None:
@@ -91,6 +95,43 @@ def rewrite_image_paths(text: str, file_path: Path) -> str:
     return IMAGE_RE.sub(replace, text)
 
 
+def pandoc_slug(heading: str) -> str:
+    """Reproduit l'identifiant automatique de Pandoc pour un titre H1."""
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading)
+    cleaned = re.sub(r"[`*_]", "", cleaned)
+    cleaned = "".join(ch for ch in cleaned if ch.isalnum() or ch in " -_")
+    return re.sub(r"\s+", "-", cleaned.strip()).lower()
+
+
+def first_heading(text: str) -> str | None:
+    """Renvoie le premier titre H1 d'un fichier Markdown."""
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return None
+
+
+def rewrite_markdown_links(text: str, file_path: Path) -> str:
+    """Convertit les liens .md relatifs en ancres internes du PDF."""
+
+    def replace(match: re.Match[str]) -> str:
+        label, target = match.group(1), match.group(2).strip()
+        if target.startswith(("http://", "https://", "mailto:", "data:", "#")):
+            return match.group(0)
+        path_part = target.split("#", 1)[0].split("?", 1)[0]
+        if not path_part.endswith(".md"):
+            return match.group(0)
+        target_path = (file_path.parent / path_part).resolve()
+        if not target_path.exists():
+            return match.group(0)
+        heading = first_heading(target_path.read_text(encoding="utf-8"))
+        if not heading:
+            return match.group(0)
+        return f"[{label}](#{pandoc_slug(heading)})"
+
+    return LINK_RE.sub(replace, text)
+
+
 def build_markdown() -> Path:
     mkdocs_path = ROOT / "mkdocs.yml"
     config = yaml.safe_load(mkdocs_path.read_text(encoding="utf-8"))
@@ -120,9 +161,11 @@ def build_markdown() -> Path:
                 f"Missing Markdown file referenced in mkdocs.yml: {relative_path}"
             )
 
-        text = rewrite_image_paths(
-            file_path.read_text(encoding="utf-8").strip(), file_path
-        )
+        text = file_path.read_text(encoding="utf-8").strip()
+        # Le bloc "Version PDF" n'a pas de sens à l'intérieur du PDF lui-même.
+        text = EXCLUDE_BLOCK_RE.sub("", text)
+        text = rewrite_markdown_links(text, file_path)
+        text = rewrite_image_paths(text, file_path)
         # La plupart des pages commencent déjà par leur propre titre H1 : ne pas
         # en ajouter un second basé sur le titre de navigation, sinon le PDF
         # affiche le grand titre en doublon.

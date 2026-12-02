@@ -12,11 +12,13 @@ Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racin
 | `OLLAMA_MODEL` | `gemma4:26b` | Nom du modèle utilisé pour générer commits et release notes. |
 | `OLLAMA_TIMEOUT_S` | `300` | Délai maximal d’attente d’une réponse du modèle, en secondes. |
 | `OLLAMA_NUM_CTX` | `32768` | Fenêtre de contexte Ollama, en tokens. Une valeur trop basse tronque silencieusement les diffs volumineux. |
-| `MOCK_INTERFACE` | `false` | Simule complètement l’interface, sans Git ni Python. Réservé aux démonstrations. |
-| `MOCK_AI` | `false` | Simule les réponses du modèle, sans appel réseau. Utile hors connexion. |
+| `MOCK_INTERFACE` | `false` | Bouchon de développement : simule l’interface avec des données fictives, sans Git ni Python. Réservé aux tests et aux démonstrations. |
+| `MOCK_AI` | `false` | Bouchon de développement : renvoie des réponses fictives prédéfinies, sans appel réseau ni analyse réelle du diff. Réservé aux tests et aux démonstrations. |
 | `USE_DOCKER_LLM` | `false` | Utilise le serveur Ollama local lancé par Docker Compose. |
 | `ENABLE_NOTIFICATIONS` | `true` | Affiche une notification système lorsque l’IA a terminé. |
 | `PYTHON_BIN` | vide | Chemin explicite vers l’interpréteur Python. Vide = détection automatique du `.venv`. |
+
+> **Important** : `MOCK_INTERFACE` et `MOCK_AI` ne sont pas des modes d’utilisation normaux. Ils produisent des résultats fictifs et sont réservés au développement, aux tests et aux démonstrations. Pour utiliser réellement Gitelligence en local sans le serveur de l’IUT, utilisez un serveur Ollama lancé via Docker (`USE_DOCKER_LLM=true` ou `--docker-llm`).
 
 ## Modifier la configuration depuis l’interface
 

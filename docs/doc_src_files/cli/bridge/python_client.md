@@ -55,7 +55,7 @@ Précisions issues des commentaires retirés de `python_client.go` :
 - `PythonClient.GetConfig()` : Charge la configuration réelle depuis l'environnement.
 - `PythonClient.SaveConfig()` : Persiste la configuration puis notifie le backend Python.
 - `PythonClient.PingOllama()` : Interroge le backend Python sur l'état d'Ollama.
-- `PythonClient.SaveMarkdownFile()` : Sauvegarde le contenu Markdown dans le dépôt cible.
+- `PythonClient.SaveMarkdownFile()` : Sauvegarde le contenu Markdown dans le dépôt cible, à un chemin relatif à sa racine (ex : `release-notes/v1.0.0_v1.1.0.md`), en créant les dossiers manquants (`writeFileInRepo`, partagé avec `MockClient`). La racine est retrouvée par `FindGitRoot`, qui remonte depuis `--repo` jusqu'au dossier contenant `.git` (dossier, ou fichier pour un worktree ou un sous-module). Comme le backend Python accepte un `--repo` qui désigne un sous-dossier du dépôt, le fichier atterrirait sinon dans ce sous-dossier. Hors de tout dépôt, le dossier de départ est utilisé tel quel.
 - `PythonClient.IsDockerLLM()` : Lit l'activation du mode Docker depuis l'environnement ou le `.env`.
 - `PythonClient.DockerOllamaStatus()` : Vérifie si le conteneur Ollama est en cours via `docker compose ps -q ollama`.
 - `PythonClient.StartDockerOllama()` : Lance le conteneur Ollama via `docker compose up -d --build`.

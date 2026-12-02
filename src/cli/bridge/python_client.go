@@ -568,10 +568,41 @@ func (p *PythonClient) PingOllama() (*models.PingResponse, error) {
 	return &ping, nil
 }
 
-// SaveMarkdownFile écrit localement le changelog exporté
-func (p *PythonClient) SaveMarkdownFile(filename, content string) error {
-	path := filepath.Join(p.repoRoot, filename)
+// SaveMarkdownFile écrit le changelog exporté dans le dépôt analysé, à un
+// chemin relatif à sa racine, en créant les dossiers intermédiaires.
+func (p *PythonClient) SaveMarkdownFile(relPath, content string) error {
+	return writeFileInRepo(p.repoRoot, relPath, content)
+}
+
+// writeFileInRepo écrit content dans <racine Git>/relPath et crée les dossiers
+// manquants (ex: release-notes/). La racine est recherchée depuis repoRoot :
+// --repo peut désigner un sous-dossier du dépôt, que le backend Python accepte.
+func writeFileInRepo(repoRoot, relPath, content string) error {
+	path := filepath.Join(FindGitRoot(repoRoot), relPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
 	return os.WriteFile(path, []byte(content), 0644)
+}
+
+// FindGitRoot remonte depuis dir jusqu'au dossier contenant ".git" (dossier,
+// ou fichier pour un worktree ou un sous-module). Renvoie dir tel quel s'il
+// n'est dans aucun dépôt.
+func FindGitRoot(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return dir
+	}
+	for current := abs; ; {
+		if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
+			return current
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return dir
+		}
+		current = parent
+	}
 }
 
 // IsDockerLLM indique si le mode Docker LLM est activé.

@@ -208,7 +208,7 @@ def main() -> None:
             "-V",
             "colorlinks=true",
             "-V",
-            "linkcolor=blue",
+            "linkcolor=black",
             "-V",
             "urlcolor=blue",
             "-V",

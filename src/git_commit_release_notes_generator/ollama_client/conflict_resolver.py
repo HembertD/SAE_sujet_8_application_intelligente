@@ -107,10 +107,14 @@ def suggest_conflict_resolution(conflict: ConflictSection) -> ConflictResolution
 
 def _build_conflict_prompt(conflict: ConflictSection) -> str:
     parts = [f"Fichier : {conflict.file_path}"]
+    if conflict.context_before:
+        parts.append(f"Contexte juste avant le conflit (lecture seule) :\n{conflict.context_before}")
     if conflict.base:
         parts.append(f"Version de base (ancêtre commun) :\n{conflict.base}")
     parts.append(f'Version "ours" (notre branche) :\n{conflict.ours}')
     parts.append(f'Version "theirs" (branche entrante) :\n{conflict.theirs}')
+    if conflict.context_after:
+        parts.append(f"Contexte juste après le conflit (lecture seule) :\n{conflict.context_after}")
     return "\n\n".join(parts)
 
 

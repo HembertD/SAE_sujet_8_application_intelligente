@@ -120,6 +120,26 @@ def test_validate_accepts_well_formed_resolution():
     assert error is None
 
 
+def test_build_conflict_prompt_includes_surrounding_context():
+    conflict = ConflictSection(
+        file_path="calc.py",
+        ours="return int(a) + int(b)",
+        theirs="return round(a + b, 2)",
+        context_before="def total(a, b):",
+        context_after="# fin de total",
+    )
+    prompt = cr._build_conflict_prompt(conflict)
+
+    assert "def total(a, b):" in prompt
+    assert "# fin de total" in prompt
+    assert prompt.index("def total(a, b):") < prompt.index("return int(a)") < prompt.index("# fin de total")
+
+
+def test_build_conflict_prompt_omits_empty_context():
+    prompt = cr._build_conflict_prompt(ConflictSection(file_path="x.py", ours="a", theirs="b"))
+    assert "Contexte" not in prompt
+
+
 def test_mock_ai_delegates_without_network():
     with patch.object(config, "MOCK_AI", True):
         result = cr.suggest_conflict_resolution(SAMPLE_CONFLICT)

@@ -14,6 +14,7 @@ Ce module couvre la logique de validation et d'interaction du module `conflict_r
 - le retry sur une réponse non-JSON malgré le format contraint, puis succès (même mécanisme que pour la génération de commit) ;
 - le rejet d'un conflit dont les deux côtés (`ours`/`theirs`) sont vides ;
 - les règles de validation (`_validate`) isolément de la génération ;
+- la construction du prompt (`_build_conflict_prompt`) : le contexte avant/après le conflit est inclus et placé dans le bon ordre (avant, ours/theirs, après), et omis quand il est vide ;
 - la délégation au mock (`mock_conflict_resolution`) sans appel réseau quand `MOCK_AI=True`.
 
 ## Stratégie de test

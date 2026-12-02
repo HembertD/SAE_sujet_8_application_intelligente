@@ -49,6 +49,6 @@ Précisions issues des commentaires retirés de `mock_client.go` :
 - `MockClient.DockerOllamaStatus()` : Retourne l'état simulé du conteneur Ollama.
 - `MockClient.StartDockerOllama()` : Passe l'état simulé du conteneur à « en cours ».
 - `MockClient.StopDockerOllama()` : Passe l'état simulé du conteneur à « arrêté ».
-- `MockClient.SaveMarkdownFile()` : Sauvegarde le contenu Markdown dans le dépôt simulé.
+- `MockClient.SaveMarkdownFile()` : Sauvegarde le contenu Markdown dans le dépôt simulé, à un chemin relatif à sa racine, en créant les dossiers manquants (même code d'écriture que `PythonClient`).
 - `extractForcedType()` : Détecte un type forcé dans la consigne de feedback via regex d'intention explicite (aligné sur `_extract_forced_type` de `llm.py`).
 

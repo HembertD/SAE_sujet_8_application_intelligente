@@ -2,7 +2,6 @@ package cli_test
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -902,7 +901,7 @@ func TestVerifyPythonEnvironmentInvalid(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		fakePy = filepath.Join(venvDir, "python.exe")
 	}
-	_ = os.WriteFile(fakePy, []byte("#!/bin/sh\necho 'crash'\nexit 1\n"), 0755)
+	writeFakePython(t, fakePy, "crash", 1)
 
 	_, errInvalid := bridge.VerifyPythonEnvironment(tempDir)
 	if errInvalid == nil {
@@ -935,7 +934,7 @@ func TestVerifyPythonEnvironmentMissingDep(t *testing.T) {
 		fakePy = filepath.Join(venvDir, "python.exe")
 	}
 	mockOutput := `{"executable": "/bin/mock", "version": "3.12.0", "missing_deps": ["git"], "app_load_error": "", "success": false}`
-	_ = os.WriteFile(fakePy, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", mockOutput)), 0755)
+	writeFakePython(t, fakePy, mockOutput, 0)
 
 	report, err := bridge.VerifyPythonEnvironment(tempDir)
 	if err != nil {
@@ -976,7 +975,7 @@ func TestVerifyPythonCandidate(t *testing.T) {
 		fakeValidPy = filepath.Join(tempDir, "fake_valid_python.exe")
 	}
 	validOutput := `{"executable": "/bin/python3", "version": "3.12.0", "missing_deps": [], "app_load_error": "", "success": true}`
-	_ = os.WriteFile(fakeValidPy, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", validOutput)), 0755)
+	writeFakePython(t, fakeValidPy, validOutput, 0)
 
 	reportValid, errValid := bridge.VerifyPythonCandidate(tempDir, fakeValidPy, false)
 	if errValid != nil {
@@ -992,7 +991,7 @@ func TestVerifyPythonCandidate(t *testing.T) {
 		fakeInvalidPy = filepath.Join(tempDir, "fake_invalid_python.exe")
 	}
 	invalidOutput := `{"executable": "/bin/python3", "version": "3.12.0", "missing_deps": ["yaml", "git"], "app_load_error": "", "success": false}`
-	_ = os.WriteFile(fakeInvalidPy, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", invalidOutput)), 0755)
+	writeFakePython(t, fakeInvalidPy, invalidOutput, 0)
 
 	reportInvalid, errInvalid := bridge.VerifyPythonCandidate(tempDir, fakeInvalidPy, false)
 	if errInvalid != nil {
@@ -1003,5 +1002,34 @@ func TestVerifyPythonCandidate(t *testing.T) {
 	}
 	if len(reportInvalid.MissingDeps) != 2 {
 		t.Errorf("attendu 2 dépendances manquantes, obtenu %v", reportInvalid.MissingDeps)
+	}
+}
+
+func TestSystemPythonCommandDependsOnOS(t *testing.T) {
+	cases := map[string]string{"windows": "python", "linux": "python3", "darwin": "python3"}
+	for goos, want := range cases {
+		if got := bridge.SystemPythonCommandFor(goos); got != want {
+			t.Errorf("SystemPythonCommandFor(%q) = %q, attendu %q", goos, got, want)
+		}
+	}
+	if got := bridge.PythonBinExampleFor("windows"); !strings.HasSuffix(got, `\python.exe`) {
+		t.Errorf("exemple PYTHON_BIN Windows inattendu : %q", got)
+	}
+	if got := bridge.PythonBinExampleFor("linux"); !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "python3") {
+		t.Errorf("exemple PYTHON_BIN Linux inattendu : %q", got)
+	}
+}
+
+func TestMissingVenvErrorShowsOSSpecificCommand(t *testing.T) {
+	appRoot := t.TempDir()
+	t.Setenv("PYTHON_BIN", "")
+
+	_, err := bridge.ResolvePythonBin(appRoot)
+	if err == nil {
+		t.Fatal("une erreur était attendue sans .venv ni PYTHON_BIN")
+	}
+	want := bridge.SystemPythonCommandFor(runtime.GOOS) + " scripts/setup_python_env.py"
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("le message devrait contenir %q, obtenu : %s", want, err.Error())
 	}
 }

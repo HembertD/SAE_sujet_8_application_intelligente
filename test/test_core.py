@@ -17,8 +17,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 from git import Repo
-from git_commit_release_notes_generator.models import CommitMessage, DiffFile
-from git_commit_release_notes_generator.service.git_wrapper import CommitInfo
+from git_commit_release_notes_generator.models import CommitMessage, ConflictResolution, DiffFile
+from git_commit_release_notes_generator.ollama_client.exceptions import ConflictResolutionError
+from git_commit_release_notes_generator.service.git_wrapper import CommitInfo, ImageChange
 import git_commit_release_notes_generator.service.core as core
 from git_commit_release_notes_generator.service.core import (
     action_apply_commit,
@@ -109,6 +110,81 @@ def test_action_generate_commit_success():
                 assert result["subject"] == "ajout de la fonction addition"
                 assert "raw_formatted" in result
                 assert "feat(calc): ajout de la fonction addition" in result["raw_formatted"]
+
+
+def test_action_generate_commit_includes_image_description():
+    fake_image = ImageChange(path="photo.png", status="A", old_bytes=None, new_bytes=b"\x89PNG...")
+    fake_commit = CommitMessage(type="feat", scope="assets", subject="ajout d'une photo", body=None)
+
+    captured_diff_files = {}
+
+    def _fake_generate(diff_files, feedback=""):
+        captured_diff_files["value"] = diff_files
+        return fake_commit
+
+    staged_binary = [DiffFile(path="photo.png", status="A", added=0, removed=0, is_binary=True, patch="")]
+
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=staged_binary):
+        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[fake_image]):
+            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("git_commit_release_notes_generator.service.core.describe_image_change", return_value="Un éléphant dans la savane.") as mock_describe:
+                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=_fake_generate):
+                        result = core.action_generate_commit(str(ROOT))
+
+    assert result["success"] is True
+    mock_describe.assert_called_once_with("photo.png", "A", b"\x89PNG...", old_image=None)
+    diff_files = captured_diff_files["value"]
+    assert len(diff_files) == 1
+    assert diff_files[0].is_binary is False
+    assert "Un éléphant dans la savane." in diff_files[0].patch
+
+
+def test_action_generate_commit_keeps_image_as_binary_on_description_failure():
+    fake_text_diff = [
+        DiffFile(path="calc.py", status="M", added=1, removed=0, is_binary=False, patch="+x=1"),
+        DiffFile(path="broken.png", status="A", added=0, removed=0, is_binary=True, patch=""),
+    ]
+    fake_image = ImageChange(path="broken.png", status="A", old_bytes=None, new_bytes=b"\x89PNG...")
+    fake_commit = CommitMessage(type="feat", scope=None, subject="ajout", body=None)
+
+    captured_diff_files = {}
+
+    def _fake_generate(diff_files, feedback=""):
+        captured_diff_files["value"] = diff_files
+        return fake_commit
+
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_text_diff):
+        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[fake_image]):
+            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("git_commit_release_notes_generator.service.core.describe_image_change", side_effect=Exception("vision indisponible")):
+                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=_fake_generate):
+                        result = core.action_generate_commit(str(ROOT))
+
+    assert result["success"] is True
+    diff_files = captured_diff_files["value"]
+    assert [f.path for f in diff_files] == ["calc.py", "broken.png"]
+    assert diff_files[1].is_binary is True
+
+
+def test_action_generate_commit_accepts_opaque_binary_only():
+    """Un .zip seul (ni texte, ni image) doit quand même produire un commit,
+    pas l'erreur "aucune modification exploitable" qui bloquait l'utilisateur."""
+    staged = [DiffFile(path="archive.zip", status="A", added=0, removed=0, is_binary=True, patch="")]
+    fake_commit = CommitMessage(type="chore", scope=None, subject="ajout de l'archive de sauvegarde", body=None)
+    captured_diff_files = {}
+
+    def _fake_generate(diff_files, feedback=""):
+        captured_diff_files["value"] = diff_files
+        return fake_commit
+
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=staged):
+        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
+            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=_fake_generate):
+                    result = core.action_generate_commit(str(ROOT))
+
+    assert result["success"] is True
+    assert captured_diff_files["value"][0].path == "archive.zip"
 
 
 def test_action_generate_commit_ollama_unreachable():
@@ -247,6 +323,155 @@ def test_unknown_action_exits_zero_with_error_json():
     payload = json.loads(result.stdout)
     assert payload["success"] is False
     assert "bogus" in payload["error"]
+
+
+def test_stdout_is_utf8_even_when_piped():
+    """Le Go lit stdout en UTF-8 : sous Windows, un pipe est en cp1252 par défaut
+    et les accents arrivaient en "�" dans l'interface."""
+    result = subprocess.run(
+        [sys.executable, "-m", "git_commit_release_notes_generator.service.core", "--action", "résumé"],
+        cwd=str(ROOT / "src"),
+        capture_output=True,
+    )
+
+    payload = json.loads(result.stdout.decode("utf-8"))
+    assert "résumé" in payload["error"]
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+def _make_merge_conflict(tmp_path: Path) -> Path:
+    """Dépôt réel en plein merge, avec une section de conflit dans calc.py."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "t@t.t")
+    _git(repo, "config", "user.name", "T")
+    _git(repo, "config", "core.autocrlf", "false")
+    (repo / "calc.py").write_bytes(b"def total(a, b):\n    return a + b\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "base")
+    _git(repo, "switch", "-c", "feature")
+    (repo / "calc.py").write_bytes(b"def total(a, b):\n    return round(a + b, 2)\n")
+    _git(repo, "commit", "-am", "feature")
+    _git(repo, "switch", "main")
+    (repo / "calc.py").write_bytes(b"def total(a, b):\n    return int(a) + int(b)\n")
+    _git(repo, "commit", "-am", "main")
+    subprocess.run(["git", "merge", "feature"], cwd=repo, capture_output=True)
+    return repo
+
+
+def _fake_resolution(section):
+    return ConflictResolution(resolved_code="    return int(round(a + b, 2))", explanation="Combine les deux côtés.")
+
+
+def test_action_list_conflicts_reports_conflicted_file(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    result = core.action_list_conflicts(str(repo))
+
+    assert result["success"] is True
+    assert result["operation"] == "merge"
+    assert result["in_progress"] is True
+    assert result["conflicts"] == [{
+        "path": "calc.py",
+        "conflict_type": "both_modified",
+        "resolution_supported": True,
+        "is_binary": False,
+        "reason": "",
+        "section_count": 1,
+    }]
+
+
+def test_action_list_conflicts_without_merge_is_empty(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+
+    result = core.action_list_conflicts(str(repo))
+
+    assert result["success"] is True
+    assert result["conflicts"] == []
+
+
+def test_action_resolve_conflict_proposes_without_writing(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+    before = (repo / "calc.py").read_bytes()
+
+    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+        with patch("git_commit_release_notes_generator.service.core.suggest_conflict_resolution", side_effect=_fake_resolution):
+            result = core.action_resolve_conflict(str(repo), file_path="calc.py")
+
+    assert result["success"] is True
+    assert result["resolved_full_content"] == "def total(a, b):\n    return int(round(a + b, 2))\n"
+    section = result["sections"][0]
+    assert "int(a) + int(b)" in section["ours"]
+    assert "round(a + b, 2)" in section["theirs"]
+    assert section["explanation"] == "Combine les deux côtés."
+    assert (repo / "calc.py").read_bytes() == before
+
+
+def test_action_resolve_conflict_rejects_file_not_in_conflict(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    result = core.action_resolve_conflict(str(repo), file_path="README.md")
+
+    assert result["success"] is False
+    assert "n'est pas un fichier en conflit" in result["error"]
+
+
+def test_action_resolve_conflict_requires_file():
+    result = core.action_resolve_conflict(".", file_path="")
+    assert result["success"] is False
+    assert "--file" in result["error"]
+
+
+def test_action_resolve_conflict_reports_llm_failure(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+        with patch(
+            "git_commit_release_notes_generator.service.core.suggest_conflict_resolution",
+            side_effect=ConflictResolutionError("marqueurs restants après retry"),
+        ):
+            result = core.action_resolve_conflict(str(repo), file_path="calc.py")
+
+    assert result["success"] is False
+    assert "marqueurs restants" in result["error"]
+
+
+def test_action_resolve_conflict_ollama_unreachable(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(False, "Serveur Ollama injoignable")):
+        with patch("git_commit_release_notes_generator.service.core.suggest_conflict_resolution") as mock_resolve:
+            result = core.action_resolve_conflict(str(repo), file_path="calc.py")
+
+    assert result["success"] is False
+    assert "injoignable" in result["error"]
+    mock_resolve.assert_not_called()
+
+
+def test_action_apply_conflict_writes_validated_content(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+    content_file = tmp_path / "resolution.txt"
+    content_file.write_bytes("def total(a, b):\n    return a + b  # validé\n".encode("utf-8"))
+
+    result = core.action_apply_conflict(str(repo), file_path="calc.py", content_file=str(content_file))
+
+    assert result["success"] is True
+    assert (repo / "calc.py").read_bytes() == content_file.read_bytes()
+    assert core.action_list_conflicts(str(repo))["conflicts"] == []
+
+
+def test_action_apply_conflict_requires_parameters(tmp_path):
+    assert core.action_apply_conflict(".", file_path="", content_file="x")["success"] is False
+    assert core.action_apply_conflict(".", file_path="calc.py", content_file="")["success"] is False
+    missing = core.action_apply_conflict(".", file_path="calc.py", content_file=str(tmp_path / "absent.txt"))
+    assert missing["success"] is False
+    assert "Impossible de lire" in missing["error"]
 
 
 def test_action_save_config():

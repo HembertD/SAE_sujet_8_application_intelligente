@@ -10,10 +10,12 @@ Ce module propose une résolution pour une section de conflit de merge Git, via 
 
 Ce module ne lit ni n'écrit aucun fichier, et ne détecte pas les conflits sur le disque (rôle du `GitWrapper`, module B). Il prend en entrée le texte déjà extrait des deux côtés du conflit (`ConflictSection`), et sa sortie (`ConflictResolution`) n'est **jamais appliquée automatiquement** : c'est toujours à l'utilisateur de valider avant toute écriture sur disque, comme pour le reste de l'application.
 
-Le résolveur continue d'utiliser les champs historiques `file_path`, `base`,
-`ours` et `theirs`. Les champs de contexte ajoutés à `ConflictSection`
-(`start_line`, `context_before`, etc.) sont destinés au payload LLM et peuvent
-être ignorés par ce module sans casser son contrat.
+Le résolveur utilise les champs `file_path`, `base`, `ours` et `theirs`, plus
+`context_before` / `context_after` quand ils sont renseignés : ces quelques lignes
+autour du conflit aident le modèle à comprendre le code. Le prompt système
+précise qu'elles sont en lecture seule et ne doivent pas être recopiées dans
+`resolved_code`, qui remplace uniquement la section en conflit (sinon les lignes
+de contexte se retrouveraient en double dans le fichier reconstruit).
 
 ## Flux de travail
 

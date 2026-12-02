@@ -94,6 +94,13 @@ et le fichier de travail :
 
 `get_conflict_sections()` aplatit les sections de tous les fichiers en conflit.
 
+### `build_resolved_file_content()` et `apply_conflict_resolution()`
+
+Ces deux méthodes servent à appliquer une résolution, toujours après validation humaine :
+
+- `build_resolved_file_content(file_path, sections, resolved_codes)` reconstruit le fichier complet. Elle remplace chaque section (lignes `start_line`..`end_line`, marqueurs inclus) par son code résolu et garde le reste du fichier intact. Elle n'écrit rien sur disque. Les fins de ligne du fichier sont conservées (CRLF sous Windows), pour que le `git add` ne transforme pas tout le fichier en diff. Pour une section issue de l'index (`source="index"`, fichier sans marqueurs), le code résolu devient le fichier entier. Elle lève `GitWrapperError` si le nombre de résolutions ne correspond pas au nombre de sections, ou si le fichier a changé depuis la détection.
+- `apply_conflict_resolution(file_path, resolved_content)` écrit le contenu (en octets, pour que Windows ne convertisse pas les fins de ligne), puis fait `git add` pour marquer le conflit comme résolu. Elle refuse tout chemin qui n'est pas actuellement en conflit, ce qui empêche aussi d'écrire hors du dépôt (`../...`). Elle refuse aussi tout contenu contenant encore une ligne `<<<<<<<` ou `>>>>>>>`. Une ligne `=======` seule est acceptée, car elle peut exister légitimement (soulignement Markdown).
+
 ### `get_merge_payload()` et `get_llm_payload()`
 
 `get_merge_payload()` construit le payload complet. `get_llm_payload()` en est

@@ -23,6 +23,7 @@ Ce fichier contient la suite complète de tests automatisés validant le bon fon
    - Non-déclenchement de l'interface interactive TUI ;
    - Présence effective des chaînes clés dans la sortie standard.
 6. **`TestDynamicFlagRegistration`** : enregistre un nouveau drapeau à la volée sur `flag.CommandLine` pour vérifier qu'il est instantanément découvert par `GetGeneralHelp()` et pris en compte dans le saut d'arguments de `IsHelpRequested()`.
+7. **`TestEnvVariablesSyncWithEnvExemple`** : parse `.env.exemple` à la racine du dépôt et vérifie de manière bidirectionnelle que chaque variable d'environnement et sa valeur par défaut sont strictement synchronisées avec `ui.EnvVariables` (garde-fou CI tout en conservant l'autonomie du binaire sans `.env`).
 
 ## Exécution des tests
 

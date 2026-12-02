@@ -3,11 +3,14 @@ package cli_test
 import (
 	"bytes"
 	"flag"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"sae-git-cli/bridge"
 	"sae-git-cli/flags"
 	"sae-git-cli/ui"
 	"sae-git-cli/version"
@@ -64,7 +67,7 @@ func TestGeneralHelpContent(t *testing.T) {
 	requiredHeaders := []string{
 		"Gitelligence",
 		"git-generator",
-		"v" + ui.AppVersion,
+		"v" + version.Number,
 		"Assistant Git intelligent",
 	}
 	for _, req := range requiredHeaders {
@@ -86,15 +89,13 @@ func TestGeneralHelpContent(t *testing.T) {
 		}
 	}
 
-	// 3. Tutoriel d'environnement Python
-	expectedPythonCmds := []string{
-		"python scripts/setup_python_env.py",
-		"source .venv/bin/activate",
+	// 3. Tutoriel d'environnement Python adapté à l'OS (sans mention trompeuse d'activation manuelle)
+	expectedSetupCmd := bridge.SetupEnvCommand()
+	if !strings.Contains(rawText, expectedSetupCmd) {
+		t.Errorf("L'aide devrait contenir la commande d'environnement '%s'", expectedSetupCmd)
 	}
-	for _, pyCmd := range expectedPythonCmds {
-		if !strings.Contains(rawText, pyCmd) {
-			t.Errorf("L'aide devrait contenir la commande d'environnement '%s'", pyCmd)
-		}
+	if strings.Contains(rawText, "source .venv/bin/activate") {
+		t.Errorf("L'aide ne devrait pas demander d'activer manuellement le .venv (le CLI le détecte automatiquement)")
 	}
 
 	// 4. Drapeaux CLI et valeurs par défaut
@@ -156,7 +157,7 @@ func TestPrintHelpOutput(t *testing.T) {
 
 	buf.Reset()
 	ui.PrintVersion(&buf)
-	if !strings.Contains(buf.String(), ui.AppVersion) {
+	if !strings.Contains(buf.String(), version.Number) {
 		t.Errorf("PrintVersion devrait afficher le numéro de version")
 	}
 }
@@ -240,13 +241,19 @@ func TestBinaryHelpEndToEnd(t *testing.T) {
 			name:       "Version --version",
 			args:       []string{"run", ".", "--version"},
 			wantExit:   0,
-			shouldFind: []string{"Gitelligence", ui.AppVersion},
+			shouldFind: []string{"Gitelligence", version.Number},
 		},
 		{
 			name:       "Version -v",
 			args:       []string{"run", ".", "-v"},
 			wantExit:   0,
-			shouldFind: []string{"Gitelligence", ui.AppVersion},
+			shouldFind: []string{"Gitelligence", version.Number},
+		},
+		{
+			name:       "Priorité --help sur --version",
+			args:       []string{"run", ".", "--version", "--help"},
+			wantExit:   0,
+			shouldFind: []string{"Utilisation :", "Options :"},
 		},
 	}
 
@@ -281,6 +288,39 @@ func TestBinaryHelpEndToEnd(t *testing.T) {
 			}
 		})
 	}
+
+	// Vérifier qu'une option inconnue écrit l'erreur ET l'aide sur stderr (et rien sur stdout) avec code 2
+	t.Run("Option inconnue vers stderr", func(t *testing.T) {
+		binName := "git-generator-test"
+		if runtime.GOOS == "windows" {
+			binName += ".exe"
+		}
+		binPath := filepath.Join(t.TempDir(), binName)
+		buildCmd := exec.Command("go", "build", "-o", binPath, ".")
+		buildCmd.Dir = cliDir
+		if out, buildErr := buildCmd.CombinedOutput(); buildErr != nil {
+			t.Fatalf("échec compilation binaire de test : %v (%s)", buildErr, string(out))
+		}
+
+		cmd := exec.Command(binPath, "--option-inconnue-xyz")
+
+		var stdoutBuf, stderrBuf bytes.Buffer
+		cmd.Stdout = &stdoutBuf
+		cmd.Stderr = &stderrBuf
+
+		runErr := cmd.Run()
+		exitErr, ok := runErr.(*exec.ExitError)
+		if !ok || exitErr.ExitCode() != 2 {
+			t.Fatalf("code de sortie attendu 2 pour option inconnue, obtenu %v (stderr : %s)", runErr, stderrBuf.String())
+		}
+		if stdoutBuf.Len() != 0 {
+			t.Errorf("stdout devrait être vide en cas d'option inconnue, obtenu : %s", stdoutBuf.String())
+		}
+		stderrClean := ui.StripANSI(stderrBuf.String())
+		if !strings.Contains(stderrClean, "Utilisation :") {
+			t.Errorf("l'aide devrait être affichée sur stderr en cas d'option inconnue, obtenu : %s", stderrClean)
+		}
+	})
 }
 
 // TestDynamicFlagRegistration vérifie que l'ajout d'une option via flag.CommandLine
@@ -308,5 +348,74 @@ func TestDynamicFlagRegistration(t *testing.T) {
 	}
 	if !ui.IsHelpRequested([]string{"--dyn-test-flag", "help", "--help"}) {
 		t.Errorf("IsHelpRequested(['--dyn-test-flag', 'help', '--help']) devrait renvoyer true")
+	}
+}
+
+// TestEnvVariablesSyncWithEnvExemple vérifie que la liste ui.EnvVariables reste
+// strictement synchronisée avec le fichier .env.exemple à la racine du projet.
+//
+// Contexte et justification :
+//   - Le binaire ./git-generator doit rester 100 % autonome et fonctionner même en
+//     l'absence de fichier .env ou .env.exemple à proximité lors de l'exécution de --help.
+//   - Pour cette raison (et parce que les commentaires multi-lignes de .env.exemple sont
+//     trop verbeux pour une aide CLI concise), ui.EnvVariables est déclaré statiquement
+//     dans src/cli/ui/help.go avec des descriptions adaptées.
+//   - Ce test joue le rôle de garde-fou automatique en CI / go test : si une variable est
+//     ajoutée, supprimée ou si sa valeur par défaut change dans .env.exemple sans mise à
+//     jour de ui.EnvVariables, ce test échoue immédiatement pour éviter tout décalage.
+func TestEnvVariablesSyncWithEnvExemple(t *testing.T) {
+	envExemplePath := filepath.Join("..", "..", ".env.exemple")
+	data, err := os.ReadFile(envExemplePath)
+	if err != nil {
+		t.Fatalf("impossible de lire %s : %v", envExemplePath, err)
+	}
+
+	// Extraction des paires CLE=VALEUR depuis .env.exemple (en ignorant commentaires et lignes vides)
+	envExempleVars := make(map[string]string)
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		key := strings.TrimSpace(parts[0])
+		val := strings.TrimSpace(parts[1])
+		envExempleVars[key] = val
+	}
+
+	if len(envExempleVars) == 0 {
+		t.Fatalf("aucune variable extraite depuis %s", envExemplePath)
+	}
+
+	// Indexation des variables documentées dans ui.EnvVariables
+	documentedVars := make(map[string]ui.EnvVarInfo, len(ui.EnvVariables))
+	for _, ev := range ui.EnvVariables {
+		documentedVars[ev.Name] = ev
+	}
+
+	// 1. Vérifier que chaque variable de .env.exemple est documentée avec la bonne valeur par défaut
+	for key, expectedVal := range envExempleVars {
+		doc, ok := documentedVars[key]
+		if !ok {
+			t.Errorf("la variable %q est définie dans .env.exemple mais absente de ui.EnvVariables (help.go)", key)
+			continue
+		}
+		// Cas particulier : PYTHON_BIN est vide dans .env.exemple et affiché comme "auto-détecté"
+		if key == "PYTHON_BIN" && expectedVal == "" {
+			expectedVal = "auto-détecté"
+		}
+		if doc.Default != expectedVal {
+			t.Errorf("valeur par défaut désynchronisée pour %q : .env.exemple=%q, ui.EnvVariables=%q", key, expectedVal, doc.Default)
+		}
+	}
+
+	// 2. Vérifier qu'aucune variable documentée dans ui.EnvVariables n'est absente de .env.exemple
+	for _, ev := range ui.EnvVariables {
+		if _, ok := envExempleVars[ev.Name]; !ok {
+			t.Errorf("la variable %q est documentée dans ui.EnvVariables (help.go) mais n'existe plus dans .env.exemple", ev.Name)
+		}
 	}
 }

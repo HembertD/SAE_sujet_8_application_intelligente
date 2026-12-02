@@ -6,15 +6,9 @@ import (
 	"io"
 	"strings"
 
+	"sae-git-cli/bridge"
 	_ "sae-git-cli/flags"
 	"sae-git-cli/version"
-)
-
-// Constantes d'identification de l'application (références centralisées vers le package version)
-const (
-	AppVersion = version.Number
-	AppName    = version.AppName
-	BinaryName = version.BinaryName
 )
 
 // boolFlag est l'interface interne de la bibliothèque standard flag pour les options booléennes
@@ -130,9 +124,9 @@ func PrintVersion(w io.Writer) {
 func GetGeneralHelp() string {
 	var sb strings.Builder
 
-	sb.WriteString(fmt.Sprintf("%s%s (%s) v%s%s - Assistant Git intelligent\n\n", Bold+Cyan, AppName, BinaryName, AppVersion, Reset))
+	sb.WriteString(fmt.Sprintf("%s%s (%s) v%s%s - Assistant Git intelligent\n\n", Bold+Cyan, version.AppName, version.BinaryName, version.Number, Reset))
 
-	sb.WriteString(Bold + "Utilisation :" + Reset + "  " + BinaryName + " [options...]\n\n")
+	sb.WriteString(Bold + "Utilisation :" + Reset + "  " + version.BinaryName + " [options...]\n\n")
 
 	sb.WriteString(Bold + "Options :" + Reset + "\n")
 
@@ -153,8 +147,7 @@ func GetGeneralHelp() string {
 	sb.WriteString("\n")
 
 	sb.WriteString(Bold + "Initialiser l'environnement Python (.venv) :" + Reset + "\n")
-	sb.WriteString(fmt.Sprintf("    %s%-36s%s %s\n", Bold+Green, "python scripts/setup_python_env.py", Reset, "Créer le .venv et installer toutes les dépendances"))
-	sb.WriteString(fmt.Sprintf("    %s%-36s%s %s\n", Bold+Green, "source .venv/bin/activate", Reset, "Activer l'environnement (.venv\\Scripts\\activate sous Windows)"))
+	sb.WriteString(fmt.Sprintf("    %s%-36s%s %s\n", Bold+Green, bridge.SetupEnvCommand(), Reset, "Créer le .venv et installer toutes les dépendances"))
 	sb.WriteString("\n")
 
 	sb.WriteString(Bold + "Variables d'environnement (.env) :" + Reset + "\n")

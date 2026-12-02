@@ -18,19 +18,20 @@ import (
 
 func main() {
 	// 1. Interception prioritaire et immédiate de l'aide et de la version.
+	// --help prime sur --version si les deux sont fournis.
 	// Cela garantit un code de retour 0 sans charger Python, ni TUI, ni Git.
-	if ui.IsVersionRequested(os.Args[1:]) {
-		ui.PrintVersion(os.Stdout)
-		os.Exit(0)
-	}
 	if ui.IsHelpRequested(os.Args[1:]) {
 		ui.PrintHelp(os.Stdout)
 		os.Exit(0)
 	}
+	if ui.IsVersionRequested(os.Args[1:]) {
+		ui.PrintVersion(os.Stdout)
+		os.Exit(0)
+	}
 
-	// 2. Options de la ligne de commande standard
+	// 2. Options de la ligne de commande standard (l'aide d'erreur va sur stderr)
 	flag.Usage = func() {
-		ui.PrintHelp(os.Stdout)
+		ui.PrintHelp(os.Stderr)
 	}
 
 	devFlag := flags.Dev

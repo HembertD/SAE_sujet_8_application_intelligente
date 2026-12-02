@@ -9,15 +9,16 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 - filtrage des fichiers et masquage des secrets ;
 - interrogation du LLM via `generate_commit_message`, enrichie par la description des images modifiées via `describe_image_change` (module de vision) ;
 - synthèse des release notes au format Markdown via `generate_release_notes` ;
+- résolution assistée des conflits de merge : détection via `GitWrapper.get_conflict_files()`, proposition via `suggest_conflict_resolution`, écriture uniquement après validation humaine ;
 - diagnostic et joignabilité du serveur Ollama, incluant la validation que le modèle configuré y est bien installé.
 
 ## Contrat d'interface (Règle d'or Go / Python)
 
-1. **Sortie JSON stricte sur `stdout`** : seul un objet JSON unique est imprimé sur la sortie standard.
+1. **Sortie JSON stricte sur `stdout`** : seul un objet JSON unique est imprimé sur la sortie standard, toujours encodé en UTF-8 (`sys.stdout.reconfigure(encoding="utf-8")`). Sans ça, sous Windows, un stdout redirigé vers un pipe est en cp1252 et le client Go affichait `�` à la place des accents.
 2. **Logs et diagnostics sur `stderr`** : toutes les traces, messages d'information et erreurs passent exclusivement par le module `logging` sur `sys.stderr`.
 3. **Résilience sans crash** : toutes les exceptions sont interceptées pour renvoyer un JSON d'erreur propre `{"success": false, "error": "..."}`.
 
-## Les 10 actions gérées (`--action <NOM>`)
+## Les 14 actions gérées (`--action <NOM>`)
 
 | `--action` | Arguments | Format de sortie JSON | Rôle et source des données |
 |---|---|---|---|
@@ -29,6 +30,9 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 | `push` | `--repo` | `{"success", "message"}` | Pousse vers le dépôt distant configuré via `git push` |
 | `commits` | `--repo`, `--limit` | `{"success", "commits": [{"sha", "message", "author", "date", "tag"}]}` | Extrait l'historique complet ou récent des commits pour le sélecteur TUI |
 | `release-notes` | `--repo`, `--from`, `--to` | `{"success", "from_tag", "to_tag", "markdown", "commit_count"}` | Synthèse Markdown des commits entre deux révisions via le LLM ; échec explicite (`success=False`) si l'appel échoue, aucun repli silencieux |
+| `list-conflicts` | `--repo` | `{"success", "operation", "in_progress", "conflicts": [{"path", "conflict_type", "resolution_supported", "is_binary", "reason", "section_count"}]}` | Liste les fichiers en conflit (merge, rebase, cherry-pick, revert) via `GitWrapper.get_conflict_files()` |
+| `resolve-conflict` | `--repo`, `--file` | `{"success", "file_path", "sections": [{"section_index", "start_line", "end_line", "base", "ours", "theirs", "resolved_code", "explanation"}], "resolved_full_content"}` | Propose une résolution LLM par section (`suggest_conflict_resolution`) et le fichier complet reconstruit (`GitWrapper.build_resolved_file_content()`). **N'écrit jamais sur disque.** Refuse un fichier binaire, non supporté ou trop volumineux (> 200 000 caractères par contenu, pour ne jamais résoudre une section tronquée) |
+| `apply-conflict` | `--repo`, `--file`, `--resolved-content-file` | `{"success", "message"}` | Écrit le contenu **validé par l'utilisateur** et le marque résolu (`git add`) via `GitWrapper.apply_conflict_resolution()`. Le contenu est lu depuis un fichier, car un fichier source entier dépasserait la limite de longueur d'une ligne de commande Windows (~32 000 caractères) |
 | `save-config` | `--base-url`, `--model`, `--timeout`, `--language` | `{"success", "message"}` | Notification de sauvegarde de configuration |
 | `ping-ollama` | — | `{"success", "reachable", "latency_ms", "installed_models"}` | Vérification HTTP de joignabilité et des modèles disponibles sur Ollama |
 | `check-env` | — | `{"success", "version", "executable", "status"}` | Vérification de l'intégrité de l'environnement Python et du module applicatif |

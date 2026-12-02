@@ -64,6 +64,10 @@ _DOCUMENT_TEXT_EXTRACTORS = {
 # le modèle de vision, et seulement quand il en a réellement besoin.
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
 
+# Marqueurs de début/fin de conflit en début de ligne. "=======" seul n'est pas
+# testé : une ligne de ce type peut exister légitimement (soulignement Markdown).
+_CONFLICT_MARKER_LINE = re.compile(r"(?m)^(<<<<<<<|>>>>>>>)(\s|$)")
+
 
 @dataclass(frozen=True)
 class ImageChange:
@@ -763,6 +767,84 @@ class GitWrapper:
         for conflict_file in self.get_conflict_files(max_chars=max_chars, context_lines=context_lines):
             sections.extend(conflict_file.sections)
         return sections
+
+    def build_resolved_file_content(
+        self,
+        file_path: str,
+        sections: list[ConflictSection],
+        resolved_codes: list[str],
+    ) -> str:
+        """Reconstruit le fichier complet en remplaçant chaque section de conflit
+        (marqueurs inclus, lignes `start_line`..`end_line`) par son code résolu.
+
+        Ne modifie rien sur disque. Pour une section issue de l'index (fichier
+        sans marqueurs, ex: supprimé d'un côté), le code résolu est le fichier entier.
+        """
+        if len(sections) != len(resolved_codes):
+            raise GitWrapperError(
+                f"{len(sections)} section(s) de conflit pour '{file_path}', "
+                f"mais {len(resolved_codes)} résolution(s) fournie(s)."
+            )
+        if not sections:
+            raise GitWrapperError(f"Aucune section de conflit à résoudre pour '{file_path}'.")
+
+        if any(section.source != "markers" for section in sections):
+            if len(sections) != 1:
+                raise GitWrapperError(f"Sections de conflit incohérentes pour '{file_path}'.")
+            code = resolved_codes[0]
+            return code if code.endswith("\n") else code + "\n"
+
+        text, is_binary = self._read_worktree_text(file_path)
+        if text is None or is_binary:
+            raise GitWrapperError(f"Impossible de lire '{file_path}' comme texte.")
+
+        # Conserve les fins de ligne du fichier (CRLF sous Windows) pour ne pas
+        # transformer tout le fichier en diff au moment du `git add`.
+        newline = "\r\n" if "\r\n" in text else "\n"
+        lines = text.splitlines()
+        rebuilt: list[str] = []
+        cursor = 0
+        for section, code in sorted(zip(sections, resolved_codes), key=lambda pair: pair[0].start_line):
+            start = section.start_line - 1
+            end = section.end_line - 1
+            if start < cursor or end < start or end >= len(lines):
+                raise GitWrapperError(
+                    f"Le fichier '{file_path}' a changé depuis la détection du conflit : relancez la résolution."
+                )
+            rebuilt.extend(lines[cursor:start])
+            rebuilt.extend(code.splitlines())
+            cursor = end + 1
+        rebuilt.extend(lines[cursor:])
+
+        result = newline.join(rebuilt)
+        if text.endswith("\n"):
+            result += newline
+        return result
+
+    def apply_conflict_resolution(self, file_path: str, resolved_content: str) -> None:
+        """Écrit un contenu résolu validé par l'utilisateur et marque le conflit
+        comme résolu (`git add`).
+
+        Jamais appelée automatiquement : l'interface doit d'abord faire relire
+        la proposition. Refuse tout fichier qui n'est pas actuellement en
+        conflit (empêche aussi d'écrire hors du dépôt) et tout contenu qui
+        contient encore des marqueurs de conflit.
+        """
+        if file_path not in self.get_unmerged_paths():
+            raise GitWrapperError(f"'{file_path}' n'est pas un fichier en conflit dans ce dépôt.")
+        if _CONFLICT_MARKER_LINE.search(resolved_content):
+            raise GitWrapperError(f"Le contenu proposé pour '{file_path}' contient encore des marqueurs de conflit.")
+
+        working_dir = self.repo.working_tree_dir
+        if not working_dir:
+            raise GitWrapperError("Dépôt Git sans répertoire de travail (bare repository).")
+        try:
+            # write_bytes et non write_text : write_text convertirait les "\n"
+            # en "\r\n" sous Windows et changerait les fins de ligne du fichier.
+            (Path(working_dir) / file_path).write_bytes(resolved_content.encode("utf-8"))
+            self.repo.git.add("--", file_path)
+        except Exception as exc:
+            raise GitWrapperError(f"Échec de l'application de la résolution sur '{file_path}' : {exc}") from exc
 
     @staticmethod
     def _contains_truncation(value: object) -> bool:

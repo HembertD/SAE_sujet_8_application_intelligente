@@ -93,8 +93,8 @@ func main() {
 					mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
 				}
 			}
-			hints = append(hints, "Pour initialiser l'environnement et installer les dépendances : python scripts/setup_python_env.py")
-			hints = append(hints, "Ou définissez PYTHON_BIN=/chemin/vers/votre/python dans votre .env")
+			hints = append(hints, "Pour initialiser l'environnement et installer les dépendances : "+bridge.SetupEnvCommand())
+			hints = append(hints, "Ou définissez PYTHON_BIN="+bridge.PythonBinExample()+" dans votre .env")
 
 			ui.PrintErrorCard("Environnement Python Invalide", mainMsg, hints...)
 			os.Exit(1)

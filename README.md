@@ -48,12 +48,15 @@ La documentation technique reste disponible séparément dans la seconde partie 
 2. **Initialisation de l'environnement Python :**
    Le backend Python a besoin d'un interpréteur dédié avec ses dépendances (`requirements.txt`). Créez l'environnement virtuel autonome du projet :
    ```bash
+   # Windows
    python scripts/setup_python_env.py
+   # Linux / macOS (la commande "python" n'existe souvent pas, seulement "python3")
+   python3 scripts/setup_python_env.py
    ```
    Cela crée `.venv/` à la racine du projet et y installe toutes les dépendances. C'est l'étape standard attendue par le CLI Go : sans elle (et sans `PYTHON_BIN` renseigné dans le `.env`), le CLI refuse de démarrer et affiche un message guidé pour corriger la situation.
 
    > [!NOTE]
-   > Pour utiliser un interpréteur déjà existant (CI, conteneur, venv personnel) plutôt que ce `.venv` dédié, renseignez `PYTHON_BIN=/chemin/vers/votre/python` dans le `.env` à la place de cette étape.
+   > Pour utiliser un interpréteur déjà existant (CI, conteneur, venv personnel) plutôt que ce `.venv` dédié, renseignez `PYTHON_BIN` dans le `.env` à la place de cette étape (ex : `PYTHON_BIN=C:\chemin\vers\python.exe` sous Windows, `PYTHON_BIN=/chemin/vers/python3` sous Linux).
 
 3. **Compilation du CLI :**
    ```bash
@@ -151,9 +154,12 @@ La documentation technique reste disponible séparément dans la seconde partie 
 Le PDF est régénéré lors d'un commit qui modifie la documentation MkDocs, puis ajouté au même commit. Pour activer le hook dans votre clone :
 
 ```bash
+# Windows : python -m pip install -r requirements.txt
 python3 -m pip install -r requirements.txt
 ./scripts/install_git_hooks.sh
 ```
+
+Le hook utilise le `.venv` du projet s'il existe, sinon `python` sous Windows et `python3` ailleurs.
 
 Pandoc et XeLaTeX doivent également être installés. Sur Ubuntu/Debian :
 

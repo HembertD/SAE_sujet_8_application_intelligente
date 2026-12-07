@@ -1081,3 +1081,32 @@ func TestPythonClientStreamingCommitIntegration(t *testing.T) {
 		t.Errorf("attendu métriques tokens peuplées par Python, obtenu : %+v", proposal.Metrics)
 	}
 }
+
+func TestSystemPythonCommandDependsOnOS(t *testing.T) {
+	cases := map[string]string{"windows": "python", "linux": "python3", "darwin": "python3"}
+	for goos, want := range cases {
+		if got := bridge.SystemPythonCommandFor(goos); got != want {
+			t.Errorf("SystemPythonCommandFor(%q) = %q, attendu %q", goos, got, want)
+		}
+	}
+	if got := bridge.PythonBinExampleFor("windows"); !strings.HasSuffix(got, `\python.exe`) {
+		t.Errorf("exemple PYTHON_BIN Windows inattendu : %q", got)
+	}
+	if got := bridge.PythonBinExampleFor("linux"); !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "python3") {
+		t.Errorf("exemple PYTHON_BIN Linux inattendu : %q", got)
+	}
+}
+
+func TestMissingVenvErrorShowsOSSpecificCommand(t *testing.T) {
+	appRoot := t.TempDir()
+	t.Setenv("PYTHON_BIN", "")
+
+	_, err := bridge.ResolvePythonBin(appRoot)
+	if err == nil {
+		t.Fatal("une erreur était attendue sans .venv ni PYTHON_BIN")
+	}
+	want := bridge.SystemPythonCommandFor(runtime.GOOS) + " scripts/setup_python_env.py"
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("le message devrait contenir %q, obtenu : %s", want, err.Error())
+	}
+}

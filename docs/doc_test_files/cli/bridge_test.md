@@ -34,6 +34,11 @@ Ce fichier contient la suite de tests automatisés validant le pont Go ↔ Pytho
 24. **`TestForcedMockInterfaceOverridesEnvFile`** : garantit que le flag `--mockInterface` reste prioritaire sur un `MOCK_INTERFACE=false` présent dans le `.env`, y compris dans `GetConfig()`.
 25. **`TestMockClientWithProgressAndMetrics`** : valide l'émission d'événements `GenerationProgress` et la population des métriques `GenerationMetrics` sur `MockClient.GenerateCommitWithProgress` et `GetReleaseNotesWithProgress`.
 26. **`TestPythonClientStreamingCommitIntegration`** : teste bout-en-bout le streaming NDJSON (`--stream`) entre `PythonClient.GenerateCommitWithProgress` et `core.py` sur un dépôt Git temporaire (`MOCK_AI=true`).
+27. **`TestSystemPythonCommandDependsOnOS`** : vérifie la commande affichée selon l'OS (`python` sous Windows, `python3` sous Linux et macOS) et le format de l'exemple `PYTHON_BIN` (chemin Windows en `\python.exe`, chemin Unix absolu en `python3`).
+28. **`TestMissingVenvErrorShowsOSSpecificCommand`** : sans `.venv` ni `PYTHON_BIN`, le message d'erreur de `ResolvePythonBin` contient la commande d'initialisation propre à l'OS courant.
+
+> [!NOTE]
+> `TestVerifyPythonEnvironmentMissingDep` et `TestVerifyPythonCandidate` échouent sous Windows, déjà sur `dev`. Ils fabriquent un faux interpréteur à partir d'un script shell, que Windows refuse d'exécuter comme un `.exe`. Ils passent sous Linux (CI).
 
 ## Exécution des tests
 

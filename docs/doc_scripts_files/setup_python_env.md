@@ -27,5 +27,10 @@ Outil de développement/installation (pas le module lui-même) qui crée un envi
 ## Usage
 
 ```bash
+# Windows
 python scripts/setup_python_env.py
+# Linux / macOS (souvent pas de commande "python", seulement "python3")
+python3 scripts/setup_python_env.py
 ```
+
+Le CLI Go affiche automatiquement la bonne variante selon l'OS dans ses messages d'erreur (`bridge.SetupEnvCommand()`).

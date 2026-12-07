@@ -321,8 +321,8 @@ def action_release_notes(repo_path: str = ".", from_tag: str = "", to_tag: str =
             "commit_count": 0,
         }
 
-    # Vérification stricte de joignabilité d'Ollama avant génération (no-op
-    # côté réseau en mode MOCK_AI, géré en interne par check_ollama_reachable).
+    # Vérification stricte de joignabilité d'Ollama avant génération (simulée
+    # au niveau du transport HTTP en mode MOCK_AI dans ollama_client.llm).
     # validate_model=True : échoue explicitement si OLLAMA_MODEL n'est pas
     # installé sur le serveur, plutôt que de le découvrir après une tentative
     # de génération (erreur HTTP 404 réactive).

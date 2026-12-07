@@ -20,13 +20,11 @@ import json
 import logging
 from pathlib import Path
 
-from git_commit_release_notes_generator import config
 from git_commit_release_notes_generator.ollama_client.exceptions import (
     ImageDescriptionError,
     MalformedResponseError,
 )
 from git_commit_release_notes_generator.ollama_client import llm
-from git_commit_release_notes_generator.ollama_client.mock_llm import mock_describe_image
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +59,6 @@ def describe_image_change(
     """
     if not new_image and not old_image:
         raise ValueError("describe_image_change() nécessite au moins une image (new_image ou old_image).")
-
-    if config.MOCK_AI:
-        return mock_describe_image(file_path, has_old=bool(old_image) and bool(new_image))
 
     system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
 

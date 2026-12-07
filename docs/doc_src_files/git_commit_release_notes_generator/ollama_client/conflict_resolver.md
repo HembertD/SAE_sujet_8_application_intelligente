@@ -32,7 +32,7 @@ de contexte se retrouveraient en double dans le fichier reconstruit).
 - validation : le code rejette toute proposition vide ou qui contient encore des marqueurs de conflit non résolus ;
 - robustesse : même mécanisme de retry unique que `generate_commit_message()` (validation métier ET contenu non-JSON) ;
 - réutilisation : s'appuie sur `llm.call_chat_json()` (socle HTTP partagé) plutôt que de dupliquer un troisième appel Ollama indépendant ;
-- simulation hors-ligne : si `config.MOCK_AI` est activé, délègue à `mock_llm.mock_conflict_resolution()` sans requête réseau.
+- simulation hors-ligne : si `config.MOCK_AI` est activé, le transport HTTP dans `llm.py` simule la réponse `/api/chat`, permettant à `suggest_conflict_resolution()` d'exécuter toute sa chaîne (prompts, `call_chat_json`, validation).
 
 ## Fonctions exposées
 

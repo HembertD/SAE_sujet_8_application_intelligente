@@ -24,7 +24,7 @@ Ce module gère la génération du message de commit via Ollama. Il construit le
 - fenêtre de contexte : `options.num_ctx` est fixé explicitement dans la requête (`OLLAMA_NUM_CTX`, config.py) car Ollama utilise sinon une fenêtre par défaut bien plus petite que celle annoncée pour le modèle, ce qui tronquait silencieusement les diffs volumineux ;
 - disponibilité : `check_ollama_reachable()` permet de vérifier rapidement (quelques secondes) si le serveur répond, avant de lancer une génération qui pourrait sinon attendre le timeout complet ;
 - erreurs HTTP : `call_chat_json()` intercepte `urllib.error.HTTPError` avant `OSError`, lit le corps JSON renvoyé par Ollama et distingue un modèle absent (`404` + `model ... not found`) d'une erreur serveur générique. Le message invite alors à lancer `ollama pull <modèle>` ou à vérifier `OLLAMA_MODEL`, au lieu d'annoncer à tort que le serveur est injoignable ;
-- simulation hors-ligne : si `config.MOCK_AI` est activé, `generate_commit_message` et `check_ollama_reachable` délèguent immédiatement au module `mock_llm` sans aucune requête réseau ;
+- simulation hors-ligne : si `config.MOCK_AI` est activé, la fonction interne `_urlopen()` délègue les requêtes HTTP à `mock_llm.mock_ollama_urlopen()` sans appel réseau réel, tout en laissant toute la chaîne de prompts, sérialisation, décodage JSON et validation s'exécuter normalement ;
 - override déterministe du type : si le `feedback` utilisateur contient une formulation d'intention explicite ("c'est un fix", "je veux un feat", "type: chore") suivie d'un seul type Conventional Commits connu, `_extract_forced_type()` le détecte et `_apply_forced_type()` l'impose sur le `CommitMessage` final, quel que soit ce que le modèle a réellement répondu pour ce champ. Le modèle garde la main sur `subject`/`body`/`scope`. Si aucun type n'est cité, ou si plusieurs types contradictoires le sont, aucun override n'est appliqué. Une formulation d'intention est exigée (pas la simple présence du mot) car certains types (`test`) sont aussi des mots français courants.
 
 ## Fonctions exposées
@@ -50,7 +50,7 @@ Ce module gère la génération du message de commit via Ollama. Il construit le
 - `_validate(raw)` : retourne `None` si valide, sinon un message explicite (`type` hors liste autorisée, `subject` manquant ou vide, `subject` de plus de 72 caractères, `subject` se terminant par un point).
 - `_to_commit_message(raw)` : mappe `type`, `scope`, `subject`, `body` du dictionnaire validé vers `CommitMessage`.
 - `_extract_forced_type(feedback)` : détecte si le feedback impose explicitement un type. Un préfixe d'intention explicite est requis avant le mot-clé de type (`c'est`, `je veux`, `mets en`, `type:`, ...) sinon un mot comme `test` matcherait n'importe quelle phrase française normale sans rapport avec une consigne. Si un seul type connu est trouvé, il est appliqué de façon déterministe ; si aucun ou plusieurs types contradictoires sont trouvés, retourne `None` et le modèle garde la main.
-- `_apply_forced_type(msg, forced_type)` : écrase `msg.type` par le type imposé (avec trace `info` du type proposé par le modèle) ; appliqué aux trois sorties de `generate_commit_message` (mock, premier essai, retry).
+- `_apply_forced_type(msg, forced_type)` : écrase `msg.type` par le type imposé (avec trace `info` du type proposé par le modèle) ; appliqué à la sortie validée de `generate_commit_message` (premier essai ou retry).
 
 ## Commentaires de fonction (dupliqués du code source)
 

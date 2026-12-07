@@ -1,30 +1,31 @@
-# Tests du Mock IA (Simulation Hors-Ligne)
+# Tests du Mock HTTP Ollama (Simulation Hors-Ligne)
 
 Fichier source associé : `test/test_mock_ai.py`
 
 ## Description
 
-Ce fichier contient la suite de tests automatisés validant le module de simulation de l'intelligence artificielle (`mock_llm.py`), l'interprétation des variables de configuration d'environnement, et la bascule dynamique via la variable `MOCK_AI`.
+Ce fichier contient la suite de tests automatisés validant le simulateur HTTP Ollama (`mock_llm.py`), le parsing des variables booléennes d'environnement, et la traversée complète de la chaîne applicative lorsque `MOCK_AI=True`.
 
 ## Ce qui est testé
 
 1. **`test_parse_bool`** : vérifie la robustesse du parsing des valeurs booléennes issues de l'environnement (`true`, `TRUE`, `1`, `yes`, `oui`, `false`, `0`, etc.).
-2. **`test_mock_generate_commit_empty_diff_raises`** : valide qu'une exception `ValueError` est levée lorsqu'aucun diff n'est fourni.
-3. **`test_mock_generate_commit_static_message`** : vérifie la conformité Conventional Commits du message statique généré (`feat(mock): commit mocker pour test hors ligne`).
-4. **`test_mock_generate_commit_with_user_feedback`** : contrôle l'injection de la consigne utilisateur dans le corps du message lors d'une révision.
-5. **`test_mock_call_chat`** : vérifie la structure de la réponse JSON simulée de l'API de chat Ollama.
-6. **`test_mock_release_notes`** : confirme la génération d'une note de version Markdown statique déterministe.
-7. **`test_mock_ping`** : contrôle la simulation d'un ping réussi vers Ollama avec latence factice et liste de modèles installés.
-8. **`test_llm_check_ollama_reachable_when_mock_ai`** : valide que le ping rapide répond immédiatement sans requête HTTP lorsque `MOCK_AI=True`.
-9. **`test_llm_generate_commit_delegates_to_mock_when_mock_ai`** : valide l'aiguillage automatique de `generate_commit_message` vers le mock.
-10. **`test_core_action_generate_commit_with_mock_ai`** : valide le fonctionnement de l'action `generate-commit` du service core sous mode mock.
-11. **`test_core_action_release_notes_with_mock_ai`** : valide l'action `release-notes` du service core sous mode mock.
-12. **`test_core_action_ping_ollama_with_mock_ai`** : valide l'action `ping-ollama` du service core sous mode mock.
-13. **`test_llm_generate_commit_mock_ai_feedback_forces_type`** : vérifie que l'override déterministe de type s'applique aussi en mode mock — le mock renvoie toujours `type="feat"` codé en dur, mais un feedback citant explicitement "fix" doit tout de même forcer le résultat final à `fix`.
+2. **`test_mock_ollama_urlopen_version_and_tags`** : vérifie les réponses JSON des endpoints simulés `GET /api/version` et `GET /api/tags` (présence de `config.OLLAMA_MODEL` et `gemma4:26b`).
+3. **`test_mock_ollama_urlopen_unknown_endpoint_returns_404`** : vérifie qu'un endpoint inconnu lève une `HTTPError` 404.
+4. **`test_mock_ollama_urlopen_invalid_json_returns_400`** : vérifie qu'un corps JSON malformé sur `/api/chat` lève une `HTTPError` 400.
+5. **`test_mock_ollama_urlopen_chat_envelope`** : vérifie que `POST /api/chat` retourne une enveloppe Ollama complète (`done`, `done_reason`, `message.content`) décodable et valide.
+6. **`test_llm_check_ollama_reachable_when_mock_ai`** : valide que `check_ollama_reachable(fetch_models=True, validate_model=True)` traverse la logique HTTP sans appel réseau réel.
+7. **`test_llm_generate_commit_traverses_call_chat_json_when_mock_ai`** : vérifie via espionnage (`wraps=llm.call_chat_json`) que `generate_commit_message` exécute réellement la construction du prompt, `call_chat_json()` et la validation.
+8. **`test_llm_generate_commit_mock_ai_feedback_forces_type`** : vérifie que l'override déterministe de type s'applique sur le résultat final en mode mock.
+9. **`test_release_notes_traverses_call_chat_json_when_mock_ai`** : vérifie la traversée de `call_chat_json()` et de la validation pour `generate_release_notes`.
+10. **`test_conflict_resolver_traverses_call_chat_json_when_mock_ai`** : vérifie la traversée de `call_chat_json()` et de la validation pour `suggest_conflict_resolution`.
+11. **`test_vision_traverses_call_chat_json_when_mock_ai`** : vérifie la traversée de `call_chat_json()` et de l'encodage base64 pour `describe_image_change` (ajout et modification).
+12. **`test_core_action_generate_commit_with_mock_ai`** : valide l'action `generate-commit` du service core sous mode mock.
+13. **`test_core_action_release_notes_with_mock_ai`** : valide l'action `release-notes` du service core sous mode mock.
+14. **`test_core_action_ping_ollama_with_mock_ai`** : valide l'action `ping-ollama` du service core sous mode mock.
 
 ## Stratégie de test
 
-Les tests s'exécutent entièrement hors-ligne sans nécessiter de serveur Ollama ni d'accès réseau. Ils s'appuient sur `unittest.mock.patch` pour isoler `config.MOCK_AI` et valider les deux branches d'exécution.
+Les tests s'exécutent entièrement hors-ligne. `urllib.request.urlopen` est remplacé par une fonction levant `AssertionError` pour garantir qu'aucun appel réseau réel n'a lieu lorsque `MOCK_AI=True`.
 
 ## Exécution des tests
 

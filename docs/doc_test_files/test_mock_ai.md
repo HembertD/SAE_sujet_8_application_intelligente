@@ -4,7 +4,7 @@ Fichier source associé : `test/test_mock_ai.py`
 
 ## Description
 
-Ce fichier contient la suite de tests automatisés validant le simulateur HTTP Ollama (`mock_llm.py`), le parsing des variables booléennes d'environnement, et la traversée complète de la chaîne applicative lorsque `MOCK_AI=True`.
+Ce fichier contient la suite de tests automatisés validant le simulateur HTTP Ollama (`mock_llm.py`), le parsing des variables booléennes d'environnement, la traversée complète de la chaîne applicative lorsque `MOCK_AI=True`, ainsi que les fonctionnalités E2E (`MOCK_AI_TRACE_FILE`, `MOCK_AI_SCENARIO`, `MOCK_AI_CONTEXTUAL_RESPONSES`).
 
 ## Ce qui est testé
 
@@ -22,6 +22,15 @@ Ce fichier contient la suite de tests automatisés validant le simulateur HTTP O
 12. **`test_core_action_generate_commit_with_mock_ai`** : valide l'action `generate-commit` du service core sous mode mock.
 13. **`test_core_action_release_notes_with_mock_ai`** : valide l'action `release-notes` du service core sous mode mock.
 14. **`test_core_action_ping_ollama_with_mock_ai`** : valide l'action `ping-ollama` du service core sous mode mock.
+15. **`test_mock_ai_trace_file_logs_all_endpoints`** : valide l'écriture JSONL dans `MOCK_AI_TRACE_FILE` et tous les champs attendus (`num_ctx`, `schema_keys`, `has_images`, `image_b64_lengths`, `user_contents`) sur ping, commit, vision, release notes et conflit.
+16. **`test_mock_ai_scenario_unreachable`** : valide la simulation d'un serveur injoignable (`URLError`, trace `status=0`).
+17. **`test_mock_ai_scenario_model_missing`** : valide l'exclusion du modèle configuré dans `/api/tags` et le HTTP 404 sur `/api/chat`.
+18. **`test_mock_ai_scenario_http_500`** : valide qu'un `http_500` sur `/api/chat` remonte en erreur explicite sans repli silencieux.
+19. **`test_mock_ai_scenario_malformed_once_retries_all_modules`** : valide le retry unique (`call_count == 2`) sur `MalformedResponseError` dans les 4 modules (`llm`, `release_notes`, `vision`, `conflict_resolver`).
+20. **`test_mock_ai_scenario_malformed_always_fails_after_retry`** : valide la levée de l'exception métier dédiée après épuisement du retry.
+21. **`test_mock_ai_scenario_invalid_schema_once_retries_all_modules`** : valide la détection par `_validate()` puis la réussite au retry dans les 4 modules.
+22. **`test_mock_ai_scenario_incomplete_done_raises`** : valide le rejet d'une réponse tronquée (`done=False`, `done_reason="length"`).
+23. **`test_mock_ai_contextual_responses_commit_and_release_notes`** : valide l'activation de `MOCK_AI_CONTEXTUAL_RESPONSES=true` pour les commits et release notes.
 
 ## Stratégie de test
 

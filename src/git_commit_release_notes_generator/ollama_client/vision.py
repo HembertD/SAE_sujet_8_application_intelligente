@@ -63,7 +63,9 @@ def describe_image_change(
         raise ValueError("describe_image_change() nécessite au moins une image (new_image ou old_image).")
 
     if config.MOCK_AI:
-        return mock_describe_image(file_path, has_old=bool(old_image) and bool(new_image))
+        description = mock_describe_image(file_path, has_old=bool(old_image) and bool(new_image))
+        llm.record_mock_call(f"{file_path}:{status}", description, phase_hint="vision")
+        return description
 
     system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
 

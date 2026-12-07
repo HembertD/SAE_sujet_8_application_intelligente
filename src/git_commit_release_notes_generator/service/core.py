@@ -15,6 +15,8 @@ import logging
 import sys
 import time
 
+from typing import Any, Callable
+
 from git_commit_release_notes_generator.models import DiffFile
 from git_commit_release_notes_generator.ollama_client.exceptions import (
     CommitMessageValidationError,
@@ -24,6 +26,7 @@ from git_commit_release_notes_generator.ollama_client.llm import (
     check_ollama_reachable,
     generate_commit_message,
     ping_ollama,
+    track_generation,
 )
 from git_commit_release_notes_generator.ollama_client.release_notes import (
     generate_release_notes,
@@ -149,12 +152,18 @@ def action_stage_all(repo_path: str = ".") -> dict:
         }
 
 
-def action_generate_commit(repo_path: str = ".", feedback: str = "") -> dict:
+def action_generate_commit(
+    repo_path: str = ".",
+    feedback: str = "",
+    *,
+    stream_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict:
     """Génère une proposition de message de commit via le LLM.
 
     Format attendu côté Go :
-    {"success": bool, "type": str, "scope": str, "subject": str, "body": str, "raw_formatted": str}
+    {"success": bool, "type": str, "scope": str, "subject": str, "body": str, "raw_formatted": str, "metrics": dict}
     """
+    start_wall = time.perf_counter()
     try:
         wrapper = GitWrapper(repo_path)
         diff_files = wrapper.get_staged_diff()
@@ -177,41 +186,53 @@ def action_generate_commit(repo_path: str = ".", feedback: str = "") -> dict:
             "error": ping_error or "Serveur Ollama non joignable.",
         }
 
-    # Les images sont déjà dans diff_files comme binaires sans contenu : on
-    # remplace leur entrée par la description du modèle de vision (appelé ici
-    # seulement, get_staged_diff() restant sans réseau). Si la description
-    # échoue, l'entrée binaire reste : le LLM sait au moins que le fichier a changé.
-    all_diff_files = list(diff_files)
-    index_by_path = {f.path: i for i, f in enumerate(all_diff_files)}
-    for image in image_changes:
-        try:
-            description = describe_image_change(
-                image.path, image.status, image.new_bytes, old_image=image.old_bytes
+    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
+        # Les images sont déjà dans diff_files comme binaires sans contenu : on
+        # remplace leur entrée par la description du modèle de vision (appelé ici
+        # seulement, get_staged_diff() restant sans réseau). Si la description
+        # échoue, l'entrée binaire reste : le LLM sait au moins que le fichier a changé.
+        all_diff_files = list(diff_files)
+        index_by_path = {f.path: i for i, f in enumerate(all_diff_files)}
+        for idx, image in enumerate(image_changes, 1):
+            tracker.set_phase("vision", detail=f"{image.path} ({idx}/{len(image_changes)})")
+            try:
+                description = describe_image_change(
+                    image.path, image.status, image.new_bytes, old_image=image.old_bytes
+                )
+            except Exception as e:
+                logger.warning(f"Description visuelle de '{image.path}' échouée, gardé comme binaire : {e}")
+                continue
+            described = DiffFile(
+                path=image.path,
+                status=image.status,
+                added=0,
+                removed=0,
+                is_binary=False,
+                patch=f"[Analyse visuelle] {description}",
             )
-        except Exception as e:
-            logger.warning(f"Description visuelle de '{image.path}' échouée, gardé comme binaire : {e}")
-            continue
-        described = DiffFile(
-            path=image.path,
-            status=image.status,
-            added=0,
-            removed=0,
-            is_binary=False,
-            patch=f"[Analyse visuelle] {description}",
-        )
-        if image.path in index_by_path:
-            all_diff_files[index_by_path[image.path]] = described
-        else:
-            all_diff_files.append(described)
+            if image.path in index_by_path:
+                all_diff_files[index_by_path[image.path]] = described
+            else:
+                all_diff_files.append(described)
 
-    try:
-        msg = generate_commit_message(all_diff_files, feedback=feedback)
-    except (OllamaCallError, CommitMessageValidationError, ValueError) as e:
-        logger.warning(f"Génération commit échouée : {e}")
-        return {"success": False, "error": str(e)}
-    except Exception as e:
-        logger.error(f"Erreur inattendue génération commit : {e}")
-        return {"success": False, "error": f"Erreur inattendue : {e}"}
+        tracker.set_phase("prompt", detail="Analyse du diff Git...")
+        try:
+            msg = generate_commit_message(all_diff_files, feedback=feedback)
+        except (OllamaCallError, CommitMessageValidationError, ValueError) as e:
+            logger.warning(f"Génération commit échouée : {e}")
+            metrics = tracker.to_metrics()
+            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+            return {"success": False, "error": str(e), "metrics": metrics.to_dict()}
+        except Exception as e:
+            logger.error(f"Erreur inattendue génération commit : {e}")
+            metrics = tracker.to_metrics()
+            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+            return {"success": False, "error": f"Erreur inattendue : {e}", "metrics": metrics.to_dict()}
+
+    metrics = tracker.to_metrics()
+    if msg.metrics is not None and metrics.total_tokens == 0:
+        metrics = msg.metrics
+    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
 
     raw_formatted = f"{msg.type}" + (f"({msg.scope})" if msg.scope else "") + f": {msg.subject}"
     if msg.body:
@@ -224,6 +245,7 @@ def action_generate_commit(repo_path: str = ".", feedback: str = "") -> dict:
         "subject": msg.subject,
         "body": msg.body or "",
         "raw_formatted": raw_formatted,
+        "metrics": metrics.to_dict(),
     }
 
 
@@ -282,12 +304,19 @@ def action_push(repo_path: str = ".") -> dict:
         }
 
 
-def action_release_notes(repo_path: str = ".", from_tag: str = "", to_tag: str = "") -> dict:
+def action_release_notes(
+    repo_path: str = ".",
+    from_tag: str = "",
+    to_tag: str = "",
+    *,
+    stream_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict:
     """Génère les notes de version entre deux tags.
 
     Format attendu côté Go :
-    {"success": bool, "from_tag": str, "to_tag": str, "markdown": str, "commit_count": int}
+    {"success": bool, "from_tag": str, "to_tag": str, "markdown": str, "commit_count": int, "metrics": dict}
     """
+    start_wall = time.perf_counter()
     if not from_tag:
         from_tag = "v0.1.0"
     if not to_tag:
@@ -338,25 +367,33 @@ def action_release_notes(repo_path: str = ".", from_tag: str = "", to_tag: str =
     # (timeout, réponse invalide après retry) doit se voir, pas se faire
     # discrètement remplacer par un tri Regex statique présenté comme une
     # sortie du LLM (success=True sur un contenu qui n'en vient pas).
-    try:
-        md_content = generate_release_notes(commits, from_tag, to_tag)
-    except Exception as e:
-        logger.warning(f"Échec de génération des release notes par Ollama : {e}")
-        return {
-            "success": False,
-            "error": f"Le serveur LLM n'a pas répondu ou a retourné une réponse invalide : {e}",
-            "from_tag": from_tag,
-            "to_tag": to_tag,
-            "markdown": "",
-            "commit_count": len(commits),
-        }
+    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
+        tracker.set_phase("prompt", detail=f"Synthèse de {len(commits)} commits...")
+        try:
+            md_content = generate_release_notes(commits, from_tag, to_tag)
+        except Exception as e:
+            logger.warning(f"Échec de génération des release notes par Ollama : {e}")
+            metrics = tracker.to_metrics()
+            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+            return {
+                "success": False,
+                "error": f"Le serveur LLM n'a pas répondu ou a retourné une réponse invalide : {e}",
+                "from_tag": from_tag,
+                "to_tag": to_tag,
+                "markdown": "",
+                "commit_count": len(commits),
+                "metrics": metrics.to_dict(),
+            }
 
+    metrics = tracker.to_metrics()
+    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
     return {
         "success": True,
         "from_tag": from_tag,
         "to_tag": to_tag,
         "markdown": md_content,
         "commit_count": len(commits),
+        "metrics": metrics.to_dict(),
     }
 
 
@@ -433,18 +470,32 @@ def main() -> None:
     parser.add_argument("--timeout", default="", help="Timeout en secondes")
     parser.add_argument("--language", default="", help="Langue de l'application")
     parser.add_argument("--limit", type=int, default=0, help="Nombre maximal de commits à extraire (0 pour tous)")
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Émet les événements de progression NDJSON (tokens/durée) sur stdout avant l'objet résultat",
+    )
 
     args = parser.parse_args()
+
+    def _emit_stream_event(event: dict[str, Any]) -> None:
+        print(json.dumps(event, ensure_ascii=False), flush=True)
+
+    stream_cb = _emit_stream_event if args.stream else None
+    if args.stream and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
 
     handlers = {
         "status": lambda: action_status(args.repo),
         "diff": lambda: action_diff(args.repo),
         "stage-all": lambda: action_stage_all(args.repo),
-        "generate-commit": lambda: action_generate_commit(args.repo, feedback=args.feedback),
+        "generate-commit": lambda: action_generate_commit(args.repo, feedback=args.feedback, stream_callback=stream_cb),
         "apply-commit": lambda: action_apply_commit(args.repo, message=args.message),
         "push": lambda: action_push(args.repo),
         "commits": lambda: action_commits(args.repo, limit=args.limit),
-        "release-notes": lambda: action_release_notes(args.repo, from_tag=args.from_tag, to_tag=args.to_tag),
+        "release-notes": lambda: action_release_notes(
+            args.repo, from_tag=args.from_tag, to_tag=args.to_tag, stream_callback=stream_cb
+        ),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,
         "check-env": action_check_env,
@@ -456,7 +507,8 @@ def main() -> None:
         # entierement stdout si le process sort en code != 0, donc ce
         # message d'erreur n'atteindrait jamais l'utilisateur.
         result = {"success": False, "error": f"action inconnue: {args.action}"}
-        print(json.dumps(result, ensure_ascii=False))
+        payload = {"event": "result", "data": result} if args.stream else result
+        print(json.dumps(payload, ensure_ascii=False), flush=True)
         return
 
     try:
@@ -465,7 +517,8 @@ def main() -> None:
         logger.exception(f"Erreur non rattrapée dans le handler {args.action}: {e}")
         result = {"success": False, "error": str(e)}
 
-    print(json.dumps(result, ensure_ascii=False))
+    payload = {"event": "result", "data": result} if args.stream else result
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":

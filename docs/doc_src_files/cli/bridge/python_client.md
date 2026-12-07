@@ -43,14 +43,15 @@ Précisions issues des commentaires retirés de `python_client.go` :
 - `NewPythonClient()` : Instancie le client Python en résolvant la racine applicative.
 - `NewPythonClientWithAppRoot()` : Instancie le client Python avec racines explicites et interpréteur résolu.
 - `PythonClient.runPythonCommand()` : Exécute le module Python et capture sa sortie standard.
+- `PythonClient.runPythonStreamingCommand()` : Exécute le module Python avec `--stream` via `StdoutPipe()` + `bufio.Scanner`, diffuse les événements `progress` au fur et à mesure et retourne le JSON final `result`.
 - `PythonClient.IsMock()` : Indique que le client réel n'est jamais en simulation.
 - `PythonClient.GetRepoStatus()` : Interroge le backend Python pour le statut du dépôt.
 - `PythonClient.GetDiff()` : Interroge le backend Python pour le diff.
 - `PythonClient.StageAll()` : Demande au backend Python d'indexer tous les fichiers.
-- `PythonClient.GenerateCommit()` : Demande au backend Python une proposition de commit.
+- `PythonClient.GenerateCommit()` / `GenerateCommitWithProgress()` : Demande au backend Python une proposition de commit (avec flux temps réel optionnel).
 - `PythonClient.ApplyCommit()` : Demande au backend Python d'appliquer le commit.
 - `PythonClient.Push()` : Demande au backend Python de pousser vers le distant.
-- `PythonClient.GetReleaseNotes()` : Demande au backend Python les notes de version.
+- `PythonClient.GetReleaseNotes()` / `GetReleaseNotesWithProgress()` : Demande au backend Python les notes de version (avec flux temps réel optionnel).
 - `PythonClient.GetConfig()` : Charge la configuration réelle depuis l'environnement.
 - `PythonClient.SaveConfig()` : Persiste la configuration puis notifie le backend Python.
 - `PythonClient.PingOllama()` : Interroge le backend Python sur l'état d'Ollama.

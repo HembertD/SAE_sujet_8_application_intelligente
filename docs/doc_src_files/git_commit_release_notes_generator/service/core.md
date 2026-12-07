@@ -24,11 +24,11 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 | `status` | `--repo` | `{"is_git_repo", "repo_path", "branch", "staged_count", "unstaged_count"}` | Détermine l'état du dépôt Git via `GitWrapper` |
 | `diff` | `--repo` | `{"success", "files": [...], "staged_count"}` | Analyse et assainit les fichiers indexés (`GitWrapper._parse_diff`) |
 | `stage-all` | `--repo` | `{"success", "message"}` | Indexe l'ensemble des fichiers modifiés (`git add -A`) |
-| `generate-commit` | `--repo`, `--feedback` | `{"success", "type", "scope", "subject", "body", "raw_formatted"}` | Inférence du commit Conventional Commits avec support du feedback ; décrit aussi les images modifiées via un modèle de vision |
+| `generate-commit` | `--repo`, `--feedback`, `--stream` (optionnel) | `{"success", "type", "scope", "subject", "body", "raw_formatted", "metrics"}` | Inférence du commit Conventional Commits avec support du feedback, vision et suivi tokens/durée (NDJSON temps réel si `--stream`) |
 | `apply-commit` | `--repo`, `--message` | `{"success", "sha", "message"}` | Applique le commit sur la branche courante via `GitWrapper.commit()` |
 | `push` | `--repo` | `{"success", "message"}` | Pousse vers le dépôt distant configuré via `git push` |
 | `commits` | `--repo`, `--limit` | `{"success", "commits": [{"sha", "message", "author", "date", "tag"}]}` | Extrait l'historique complet ou récent des commits pour le sélecteur TUI |
-| `release-notes` | `--repo`, `--from`, `--to` | `{"success", "from_tag", "to_tag", "markdown", "commit_count"}` | Synthèse Markdown des commits entre deux révisions via le LLM ; échec explicite (`success=False`) si l'appel échoue, aucun repli silencieux |
+| `release-notes` | `--repo`, `--from`, `--to`, `--stream` (optionnel) | `{"success", "from_tag", "to_tag", "markdown", "commit_count", "metrics"}` | Synthèse Markdown des commits entre deux révisions via le LLM avec métriques tokens/durée ; échec explicite (`success=False`) si l'appel échoue |
 | `save-config` | `--base-url`, `--model`, `--timeout`, `--language` | `{"success", "message"}` | Notification de sauvegarde de configuration |
 | `ping-ollama` | — | `{"success", "reachable", "latency_ms", "installed_models"}` | Vérification HTTP de joignabilité et des modèles disponibles sur Ollama |
 | `check-env` | — | `{"success", "version", "executable", "status"}` | Vérification de l'intégrité de l'environnement Python et du module applicatif |

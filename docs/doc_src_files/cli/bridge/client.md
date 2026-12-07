@@ -45,9 +45,11 @@ Précisions issues des commentaires retirés de `client.go` :
 - `BridgeClient.GetDiff()` : Délègue la récupération du diff.
 - `BridgeClient.StageAll()` : Délègue l'indexation de tous les fichiers.
 - `BridgeClient.GenerateCommit()` : Délègue la génération de la proposition de commit.
+- `BridgeClient.GenerateCommitWithProgress()` : Délègue l'inférence du commit avec remontée en temps réel des événements `GenerationProgress`.
 - `BridgeClient.ApplyCommit()` : Délègue l'application du message de commit.
 - `BridgeClient.Push()` : Délègue la poussée vers le dépôt distant.
 - `BridgeClient.GetReleaseNotes()` : Délègue la génération des notes de version.
+- `BridgeClient.GetReleaseNotesWithProgress()` : Délègue la génération des release notes avec remontée temps réel.
 - `BridgeClient.PingOllama()` : Délègue la vérification de joignabilité d'Ollama.
 - `BridgeClient.SaveMarkdownFile()` : Délègue la sauvegarde du fichier Markdown.
 - `BridgeClient.GetConfig()` : Charge la configuration depuis l'environnement applicatif.

@@ -145,6 +145,78 @@ func PrintCommitCard(typeStr, scope, subject, body string, width int) {
 	PrintCard(cardTitle, lines, width, borderColor)
 }
 
+// FormatGenerationMetricsLines formate les lignes du bilan tokens/durée pour affichage ou tests.
+func FormatGenerationMetricsLines(metrics *models.GenerationMetrics) []string {
+	if metrics == nil {
+		return nil
+	}
+
+	durStr := FormatDurationMs(metrics.DurationMs)
+	serverInfo := ""
+	if metrics.ServerDurationMs > 0 {
+		serverInfo = fmt.Sprintf(" (serveur %s)", FormatDurationMs(metrics.ServerDurationMs))
+	}
+
+	modelLabel := metrics.Model
+	if modelLabel == "" {
+		modelLabel = "LLM"
+	}
+	modelRunes := []rune(modelLabel)
+	if len(modelRunes) > 22 {
+		modelLabel = string(modelRunes[:19]) + "..."
+	}
+
+	line1 := fmt.Sprintf(" ▸ Modèle : %s%s%s  •  Durée : %s%s%s%s",
+		Cyan+Bold, modelLabel, Reset,
+		Yellow+Bold, durStr, Reset, Dim+serverInfo+Reset,
+	)
+
+	detailTokens := fmt.Sprintf("%d prompt + %d générés", metrics.PromptTokens, metrics.CompletionTokens)
+	line2 := fmt.Sprintf(" ◈ Tokens : %s%d total%s (%s)",
+		Green+Bold, metrics.TotalTokens, Reset, detailTokens,
+	)
+
+	lines := []string{line1, line2}
+
+	var extras []string
+	if metrics.TokensPerSecond > 0 {
+		extras = append(extras, fmt.Sprintf("Débit moyen : %s%.1f tok/s%s", Green+Bold, metrics.TokensPerSecond, Reset))
+	}
+	if metrics.ThinkingTokens > 0 && metrics.OutputTokens > 0 {
+		extras = append(extras, fmt.Sprintf("%s%d réfl. / %d sortie%s", Dim, metrics.ThinkingTokens, metrics.OutputTokens, Reset))
+	}
+	if metrics.Attempts > 1 {
+		extras = append(extras, fmt.Sprintf("%s%d essais%s", Yellow, metrics.Attempts, Reset))
+	}
+	if len(extras) > 0 {
+		const maxLineWidth = 68
+		prefix := " ✦ Détail : "
+		indent := strings.Repeat(" ", VisualLen(prefix))
+		current := prefix + extras[0]
+		for _, item := range extras[1:] {
+			candidate := current + "  •  " + item
+			if VisualLen(candidate) <= maxLineWidth {
+				current = candidate
+			} else {
+				lines = append(lines, current)
+				current = indent + item
+			}
+		}
+		lines = append(lines, current)
+	}
+
+	return lines
+}
+
+// PrintGenerationMetricsCard affiche un panneau compact récapitulant la consommation de tokens et la durée.
+func PrintGenerationMetricsCard(metrics *models.GenerationMetrics, width int) {
+	lines := FormatGenerationMetricsLines(metrics)
+	if len(lines) == 0 {
+		return
+	}
+	PrintCard("Métriques IA", lines, width, Blue)
+}
+
 // PrintSuccess affiche un message de succès
 func PrintSuccess(msg string) {
 	fmt.Printf("\n  %s✔%s %s%s%s\n\n", Green, Reset, Bold+Green, msg, Reset)

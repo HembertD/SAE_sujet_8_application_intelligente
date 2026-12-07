@@ -11,8 +11,8 @@ Ce module gère l'écran interactif dédié à la synthèse de version et à la 
 - charger l'historique complet des commits du dépôt via le backend (`GetRecentCommits`) ;
 - guider l'utilisateur avec le composant interactif `SelectCommit` pour sélectionner le commit de départ ;
 - guider l'utilisateur pour sélectionner le commit d'arrivée (pré-positionné sur le commit le plus récent / HEAD) ;
-- déclencher la synthèse des commits auprès du backend Python avec retour visuel animé ;
-- afficher le document Markdown catégorisé dans un panneau encadré ;
+- déclencher la synthèse des commits auprès du backend Python avec suivi temps réel `ui.LiveProgress` (`GetReleaseNotesWithProgress`) ;
+- afficher le document Markdown catégorisé dans un panneau encadré suivi du bilan tokens/durée (`PrintGenerationMetricsCard`) ;
 - proposer l'enregistrement direct du résultat dans un fichier `RELEASE_NOTES.md` à la racine du projet (option masquée et bloquée en cas d'erreur de génération).
 
 ## Points clés

@@ -32,6 +32,8 @@ Ce fichier contient la suite de tests automatisés validant le pont Go ↔ Pytho
 22. **`TestVerifyPythonEnvironmentMissingDep`** : vérifie la détection explicite d'une dépendance manquante (`missing_deps`) et le blocage immédiat par `CheckPythonEnvironment`.
 23. **`TestVerifyPythonCandidate`** : vérifie la validation stricte d'un candidat avant modification de la configuration (rejet des binaires introuvables, des dépendances manquantes et validation des environnements intègres).
 24. **`TestForcedMockInterfaceOverridesEnvFile`** : garantit que le flag `--mockInterface` reste prioritaire sur un `MOCK_INTERFACE=false` présent dans le `.env`, y compris dans `GetConfig()`.
+25. **`TestMockClientWithProgressAndMetrics`** : valide l'émission d'événements `GenerationProgress` et la population des métriques `GenerationMetrics` sur `MockClient.GenerateCommitWithProgress` et `GetReleaseNotesWithProgress`.
+26. **`TestPythonClientStreamingCommitIntegration`** : teste bout-en-bout le streaming NDJSON (`--stream`) entre `PythonClient.GenerateCommitWithProgress` et `core.py` sur un dépôt Git temporaire (`MOCK_AI=true`).
 
 ## Exécution des tests
 

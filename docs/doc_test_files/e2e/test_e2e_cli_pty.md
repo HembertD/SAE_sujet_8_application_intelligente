@@ -1,0 +1,23 @@
+# Tests E2E CLI PTY (`test_e2e_cli_pty.py`)
+
+Fichier source associé : `test/e2e/test_e2e_cli_pty.py`
+
+## Description
+
+Compile le vrai binaire CLI Go (`git-generator` depuis `src/cli`) et le pilote dans un pseudo-terminal interactif (PTY) via `pexpect`, en appuyant sur les touches réelles des menus avec `MOCK_AI=true` et un `--app-dir` isolé.
+
+## Ce qui est testé
+
+1. **`test_cli_refuses_mock_flags_without_dev`** : vérifie que `--mockIA` sans `--dev` échoue avec code `1`.
+2. **`test_cli_pty_commit_full_interactions_unstaged_to_apply`** : parcourt `[1]` avec indexation auto (`o`), feedback (`R`), type forcé (`T`), édition manuelle (`M`), validation (`V`) et refus de push (`n`).
+3. **`test_cli_pty_commit_mixed_pdf_docx_image_large_zip_and_cancel`** : vérifie l'analyse complète d'un dépôt mixte (PDF, DOCX, PNG, gros texte, ZIP, secret) puis annulation (`A`).
+4. **`test_cli_pty_release_notes_select_commit_and_save_file`** : pilote `[2]` avec navigation clavier dans `SelectCommit` en mode raw `stty` et sauvegarde (`S`) dans `release-notes/*.md`.
+5. **`test_cli_pty_config_ping_python_check_and_save_env`** : pilote `[3]` (`T` ping Ollama, `P` vérif Python, `M` modification et sauvegarde `.env` dans `--app-dir`).
+6. **`test_cli_pty_error_unreachable_and_retry_malformed_once`** : vérifie le comportement du TUI face à `MOCK_AI_SCENARIO=unreachable` et le retry transparent sur `malformed_once`.
+7. **`test_cli_pty_chained_pdf_image_large_into_release_notes`** : enchaîne deux commits réels via le TUI (PDF puis image + gros texte) suivis de la génération et sauvegarde des release notes.
+
+## Exécution
+
+```bash
+pytest -m e2e test/e2e/test_e2e_cli_pty.py -v
+```

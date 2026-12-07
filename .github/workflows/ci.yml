@@ -27,12 +27,31 @@ jobs:
         with:
           go-version-file: src/cli/go.mod
 
-      - name: Run Go tests
+      - name: Setup Python (pour les tests d'intégration du bridge Go)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install minimal Python bridge dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install GitPython "PyYAML>=6.0.3"
+
+      - name: Run Go tests (src/cli)
         working-directory: src/cli
-        run: go test ./...
+        run: go test -v ./...
+
+      - name: Run Go tests (test/cli)
+        working-directory: test/cli
+        run: PYTHON_BIN="$(which python)" MOCK_AI=true go test -v ./...
+
+      - name: Build CLI binary
+        working-directory: src/cli
+        run: go build -o /tmp/git-generator .
 
   python-tests:
-    name: Python tests (module C)
+    name: Python unit tests (module C)
     runs-on: ubuntu-latest
 
     steps:
@@ -48,13 +67,43 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install GitPython "pytest>=7.0.0" "PyYAML>=6.0.3" "python-docx>=1.1.0" "pypdf>=5.0.0"
+          pip install -r requirements.txt
 
-      - name: Run pytest (hors tests slow, nécessitent le serveur Ollama de l'IUT)
-        run: python -m pytest -q
+      - name: Run pytest unit tests (hors slow et e2e)
+        run: python -m pytest -m "not slow and not e2e" -v
+
+  e2e-scenarios:
+    name: E2E tests (backend + CLI PTY avec Mock IA)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/cli/go.mod
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run E2E suite (repo factory, core.py, CLI PTY)
+        run: python -m pytest -m e2e -v
+
+  # Le job e2e-gui-playwright sera branché ici dès le merge de feature/gui
+  # sur dev, en réutilisant test/e2e/repo_factory.py et MOCK_AI_TRACE_FILE.
 
   documentation-build:
-    needs: [go-tests, python-tests]
+    needs: [go-tests, python-tests, e2e-scenarios]
     name: Build documentation site
     runs-on: ubuntu-latest
     permissions:

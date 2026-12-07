@@ -158,13 +158,14 @@ Exemples :
 │     ├─ test_ollama_llm_slow.md
 │     ├─ fixtures/
 │     │  └─ golden_diffs.md
-│     └─ situation_test/
-│        ├─ init_test.md
-│        └─ deinit_test.md
+│     └─ e2e/
+│        ├─ helpers.md
+│        ├─ repo_factory.md
+│        ├─ test_e2e_backend_scenarios.md
+│        └─ test_e2e_cli_pty.md
 ├─ test/
 │  ├─ __init__.py
 │  ├─ conftest.py
-│  ├─ README_situation_test.md
 │  ├─ cli/
 │  │  ├─ go.mod
 │  │  ├─ bridge_test.go
@@ -179,11 +180,12 @@ Exemples :
 │  ├─ fixtures/
 │  │  ├─ __init__.py
 │  │  └─ golden_diffs.py
-│  └─ situation_test/
-│     ├─ init_test.py
-│     ├─ deinit_test.py
-│     ├─ fake_project/
-│     └─ commit/
+│  └─ e2e/
+│     ├─ __init__.py
+│     ├─ helpers.py
+│     ├─ repo_factory.py
+│     ├─ test_e2e_backend_scenarios.py
+│     └─ test_e2e_cli_pty.py
 └─ scripts/
    └─ run_metrics.py
 ```

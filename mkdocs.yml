@@ -91,9 +91,11 @@ nav:
               - Notifications: doc_test_files/cli/notification_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md
-          - Tests de situation:
-              - Initialisation: doc_test_files/situation_test/init_test.md
-              - Désinitialisation: doc_test_files/situation_test/deinit_test.md
+          - Tests E2E:
+              - Fabrique de dépôts: doc_test_files/e2e/repo_factory.md
+              - Utilitaires E2E: doc_test_files/e2e/helpers.md
+              - Scénarios backend: doc_test_files/e2e/test_e2e_backend_scenarios.md
+              - CLI PTY (binaire Go): doc_test_files/e2e/test_e2e_cli_pty.md
 
       - CI et déploiement:
           - Déploiement de la documentation: deploiement_documentation.md

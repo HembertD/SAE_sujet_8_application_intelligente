@@ -42,9 +42,20 @@ jobs:
         working-directory: src/cli
         run: go test -v ./...
 
-      - name: Run Go tests (test/cli)
+      - name: Run Go tests with coverage (test/cli)
         working-directory: test/cli
-        run: PYTHON_BIN="$(which python)" MOCK_AI=true go test -v ./...
+        run: |
+          PYTHON_BIN="$(which python)" MOCK_AI=true go test -v -cover -coverpkg=sae-git-cli/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
+
+      - name: Publish Go unit coverage summary
+        working-directory: src/cli
+        run: |
+          {
+            echo "### Go (tests unitaires \`test/cli\`)"
+            echo '```text'
+            go tool cover -func="${{ runner.temp }}/go-unit.out" | grep -E "^total:|sae-git-cli" | tail -n 15
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build CLI binary
         working-directory: src/cli
@@ -69,8 +80,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run pytest unit tests (hors slow et e2e)
-        run: python -m pytest -m "not slow and not e2e" -v
+      - name: Run pytest unit tests with coverage (hors slow et e2e)
+        run: |
+          python -m pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+
+      - name: Publish Python unit coverage summary
+        run: |
+          {
+            echo "### Python (tests unitaires)"
+            python -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
 
   e2e-scenarios:
     name: E2E tests (backend + CLI PTY avec Mock IA)
@@ -96,8 +115,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run E2E suite (repo factory, core.py, CLI PTY)
-        run: python -m pytest -m e2e -v
+      - name: Run E2E + full Python & CLI PTY coverage
+        env:
+          COVERAGE_FILE: ${{ github.workspace }}/.coverage
+          COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
+          GOCOVERDIR: ${{ runner.temp }}/gocov-e2e
+        run: |
+          mkdir -p "$GOCOVERDIR"
+          python -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+
+      - name: Publish combined coverage summary
+        run: |
+          {
+            echo "### Python (unitaires + E2E + sous-processus \`core.py\`)"
+            python -m coverage report --format=markdown
+            echo ""
+            echo "### Go (binaire \`git-generator\` via E2E PTY)"
+            echo '```text'
+            (cd src/cli && go tool covdata percent -i="${{ runner.temp }}/gocov-e2e")
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Le job e2e-gui-playwright sera branché ici dès le merge de feature/gui
   # sur dev, en réutilisant test/e2e/repo_factory.py et MOCK_AI_TRACE_FILE.

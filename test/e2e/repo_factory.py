@@ -152,6 +152,10 @@ def init_git_repo(repo_dir: Path, initial_commit: bool = True) -> Repo:
         cw.set_value("user", "name", "Test E2E")
         cw.set_value("user", "email", "e2e@example.com")
         cw.set_value("commit", "gpgsign", "false")
+    # Évite qu'un outil externe (ex. coverage) ne pollue `git add -A` dans les dépôts de test
+    exclude_file = repo_dir / ".git" / "info" / "exclude"
+    exclude_file.parent.mkdir(parents=True, exist_ok=True)
+    exclude_file.write_text(".coverage*\n", encoding="utf-8")
     if initial_commit:
         readme = repo_dir / "README.md"
         readme.write_text("# Dépôt de test E2E\n\nInitialisé automatiquement.\n", encoding="utf-8")

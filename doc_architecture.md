@@ -54,7 +54,7 @@ Exemples :
 ├─ entrypoint.sh
 ├─ scripts/
 │  ├─ generate_documentation_pdf.py
-│  └─ install_git_hooks.sh
+│  └─ run_metrics.py
 ├─ src/
 │  ├─ cli/
 │  │  ├─ go.mod

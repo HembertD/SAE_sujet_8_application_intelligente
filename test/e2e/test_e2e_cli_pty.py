@@ -43,8 +43,14 @@ def cli_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
     bin_dir = tmp_path_factory.mktemp("cli_bin")
     bin_path = bin_dir / ("git-generator.exe" if os.name == "nt" else "git-generator")
+    build_cmd = ["go", "build"]
+    go_cover_dir = os.environ.get("GOCOVERDIR", "").strip()
+    if go_cover_dir:
+        Path(go_cover_dir).mkdir(parents=True, exist_ok=True)
+        build_cmd.append("-cover")
+    build_cmd.extend(["-o", str(bin_path), "."])
     proc = subprocess.run(
-        ["go", "build", "-o", str(bin_path), "."],
+        build_cmd,
         cwd=CLI_SRC_DIR,
         capture_output=True,
         text=True,

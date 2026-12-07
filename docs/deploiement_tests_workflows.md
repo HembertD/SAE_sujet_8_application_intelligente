@@ -10,7 +10,7 @@ Le projet utilise l’intégration continue pour vérifier automatiquement la qu
 
 Un seul workflow est présent dans le dossier `.github/workflows/` :
 
-- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`).
+- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) avec résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`, sans seuil bloquant) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`).
 
 ## Workflow CI
 
@@ -23,39 +23,27 @@ Le fichier `.github/workflows/ci.yml` est déclenché sur les `push` (toutes bra
 Ce job vérifie l'ensemble du code Go du CLI :
 
 1. configuration de Go à partir de `src/cli/go.mod` et de Python (`GitPython`, `PyYAML`) pour les tests d'intégration du bridge ;
-2. exécution de `go test -v ./...` dans `src/cli` et de `PYTHON_BIN="$(which python)" MOCK_AI=true go test -v ./...` dans `test/cli` ;
+2. exécution de `go test -v ./...` dans `src/cli` et de `go test -v -cover -coverpkg=sae-git-cli/...` dans `test/cli` avec résumé via `go tool cover -func` ;
 3. compilation du binaire CLI (`go build -o /tmp/git-generator .`).
 
 #### `python-tests`
 
-Ce job exécute les tests unitaires rapides du backend Python :
-
-1. installation des dépendances depuis `requirements.txt` ;
-2. exécution de :
+Ce job exécute les tests unitaires rapides du backend Python avec mesure de couverture native :
 
 ```bash
-python -m pytest -m "not slow and not e2e" -v
+python -m pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 ```
-
-`pytest.ini` exclut également par défaut les tests marqués `slow` (ceux qui appellent le vrai serveur Ollama de l'IUT).
 
 #### `e2e-scenarios`
 
-Ce job exécute la suite de tests de bout en bout (`test/e2e/`) :
-
-1. installation de Go et des dépendances Python (`requirements.txt`, incluant `pexpect`, `python-docx`, `pypdf`) ;
-2. exécution de :
+Ce job exécute les tests Python (unitaires + E2E) et instrumente le binaire CLI Go (`go build -cover` + `GOCOVERDIR`) avec `COVERAGE_PROCESS_START` pour inclure les sous-processus `core.py` dans la couverture :
 
 ```bash
-python -m pytest -m e2e -v
+python -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
 ```
 
-Cette suite génère automatiquement des dépôts Git temporaires (`repo_factory.py`) et teste avec `MOCK_AI=true` + `MOCK_AI_TRACE_FILE` :
-- les commits (texte simple, secrets masqués, gros textes tronqués, `.pdf`, `.docx`, images `.png` via vision, `.zip`, commit mixte) ;
-- la résolution de conflits de merge (`both_modified`, `diff3`, rejet binaire) côté backend (`core.py`) ;
-- les release notes (scénario chaîné complet et historique massif > 100 commits) ;
-- les pannes et retries (`MOCK_AI_SCENARIO`) ;
-- le pilotage clavier complet du vrai binaire `git-generator` en pseudo-terminal (`pexpect` PTY).
+Le résumé Markdown natif (`coverage report --format=markdown`) et la couverture du binaire Go (`go tool covdata percent`) sont publiés dans `$GITHUB_STEP_SUMMARY` sans seuil bloquant.
 
 *(Le job `e2e-gui-playwright` viendra compléter ce pipeline dès le raccordement de la branche `feature/gui`, en réutilisant la même fabrique de dépôts et `MOCK_AI_TRACE_FILE`.)*
 
@@ -65,26 +53,15 @@ Le site MkDocs n'est construit (et déployé sur GitHub Pages pour `main`) qu'ap
 
 ## Vérification locale
 
-Pour lancer les tests unitaires Python rapides :
+Un `Makefile` à la racine regroupe les commandes standard :
 
 ```bash
-pytest -m "not slow and not e2e" -v
-```
+# Couverture Python (unitaires + E2E + sous-processus) et Go (unitaires + binaire E2E)
+make coverage
 
-Pour lancer la suite E2E complète (backend + CLI PTY) :
+# Uniquement Python (avec lignes manquantes)
+COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" ~/monenv/bin/pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-report=term-missing
 
-```bash
-pytest -m e2e -v
-```
-
-Pour lancer les tests lents contre le vrai serveur Ollama :
-
-```bash
-pytest -m slow -q
-```
-
-Pour lancer les tests Go :
-
-```bash
-cd test/cli && PYTHON_BIN=~/monenv/bin/python MOCK_AI=true go test -v ./...
+# Tests lents contre le vrai serveur Ollama
+~/monenv/bin/pytest -m slow -q
 ```

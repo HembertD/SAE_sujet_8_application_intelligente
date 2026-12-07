@@ -53,6 +53,18 @@ Sur de vrais dépôts Git temporaires (PNG minimaux mais valides, octets distinc
 - `test_get_staged_image_changes_detects_deletion` : `status="D"`, `old_bytes` renseigné (contenu de la version supprimée), `new_bytes=None`.
 - `test_get_staged_image_changes_ignores_text_and_document_files` : un `.txt` et un `.docx` stagés ne produisent aucune `ImageChange` (périmètre strictement limité aux extensions image).
 
+### 6. Application d'une résolution de conflit
+
+Sur de vrais dépôts placés en plein merge (deux sections de conflit dans `calc.py`) :
+
+- `test_build_resolved_file_content_replaces_each_section` : chaque section, marqueurs inclus, est remplacée par son code résolu, le reste du fichier est intact, et rien n'est écrit sur disque.
+- `test_build_resolved_file_content_keeps_crlf_line_endings` : un fichier en CRLF reste entièrement en CRLF.
+- `test_build_resolved_file_content_rejects_resolution_count_mismatch` : `GitWrapperError` si le nombre de résolutions ne correspond pas au nombre de sections.
+- `test_build_resolved_file_content_uses_whole_code_for_index_section` : pour une section issue de l'index (fichier sans marqueurs), le code résolu devient le fichier entier.
+- `test_apply_conflict_resolution_writes_and_stages` : contenu écrit à l'octet près (CRLF compris), puis conflit marqué résolu (`get_unmerged_paths()` vide).
+- `test_apply_conflict_resolution_rejects_leftover_markers` : refus d'un contenu qui contient encore des marqueurs ; le fichier et le conflit restent intacts.
+- `test_apply_conflict_resolution_rejects_path_not_in_conflict` : refus d'un fichier hors conflit et d'un chemin hors du dépôt (`../dehors.txt`), sans rien créer.
+
 ## Voir aussi
 
 Les scénarios de merge, de conflits et de payload LLM sont couverts par

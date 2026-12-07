@@ -4,6 +4,7 @@ Les scénarios créent de vrais dépôts Git temporaires : ils vérifient les
 stages d'index, les marqueurs de conflit et le payload envoyé au LLM, sans
 réseau ni fixture externe.
 """
+import contextlib
 import json
 import subprocess
 import sys
@@ -17,6 +18,30 @@ from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
 
 
 class GitWrapperMergeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._wrappers: list[GitWrapper] = []
+
+    def _wrapper(self, repo: Path) -> GitWrapper:
+        wrapper = GitWrapper(repo)
+        self._wrappers.append(wrapper)
+        return wrapper
+
+    @contextlib.contextmanager
+    def _tempdir(self):
+        """TemporaryDirectory qui ferme d'abord les dépôts GitPython ouverts.
+
+        GitPython garde des processus `git cat-file` lancés depuis le dépôt :
+        sous Windows, ils verrouillent le dossier et sa suppression échoue
+        (WinError 32, "fichier utilisé par un autre processus").
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                yield tmp
+            finally:
+                for wrapper in self._wrappers:
+                    wrapper.repo.close()
+                self._wrappers.clear()
+
     def _git(self, repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         return subprocess.run(
             ["git", *args],
@@ -53,10 +78,10 @@ class GitWrapperMergeTests(unittest.TestCase):
         self._write_and_commit(repo, "f.txt", theirs, "feature change")
         self._git(repo, "checkout", "main")
         self._write_and_commit(repo, "f.txt", ours, "main change")
-        return GitWrapper(repo)
+        return self._wrapper(repo)
 
     def test_merge_conflict_payload_contains_state_and_sections(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             wrapper = self._diverged_file(repo)
@@ -116,7 +141,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(payload["conflicts"][0]["sections"][0]["ours"], "main")
 
     def test_diff3_markers_expose_base_section(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._git(repo, "config", "merge.conflictStyle", "diff3")
@@ -132,7 +157,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(sections[0].theirs, "feature")
 
     def test_add_add_conflict_has_no_base_content(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "README.md", "base\n", "base")
@@ -145,7 +170,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "merge", "feature", check=False)
             self.assertNotEqual(result.returncode, 0)
 
-            conflicts = GitWrapper(repo).get_conflict_files()
+            conflicts = self._wrapper(repo).get_conflict_files()
             self.assertEqual(len(conflicts), 1)
             conflict = conflicts[0]
             self.assertEqual(conflict.path, "new.txt")
@@ -156,7 +181,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertTrue(conflict.resolution_supported)
 
     def test_delete_modify_conflict_exposes_missing_side(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "del.txt", "base\n", "base")
@@ -171,7 +196,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "merge", "feature", check=False)
             self.assertNotEqual(result.returncode, 0)
 
-            conflicts = GitWrapper(repo).get_conflict_files()
+            conflicts = self._wrapper(repo).get_conflict_files()
             self.assertEqual(len(conflicts), 1)
             conflict = conflicts[0]
             self.assertEqual(conflict.path, "del.txt")
@@ -181,7 +206,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertFalse(conflict.is_binary)
 
     def test_binary_conflict_is_metadata_only(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_binary_and_commit(repo, "bin.dat", b"\x00base\n", "base")
@@ -194,7 +219,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "merge", "feature", check=False)
             self.assertNotEqual(result.returncode, 0)
 
-            conflicts = GitWrapper(repo).get_conflict_files()
+            conflicts = self._wrapper(repo).get_conflict_files()
             self.assertEqual(len(conflicts), 1)
             conflict = conflicts[0]
             self.assertEqual(conflict.path, "bin.dat")
@@ -204,7 +229,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(conflict.reason, "fichier binaire")
 
     def test_clean_merge_in_progress_exposes_staged_diff(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "a.txt", "base\n", "base")
@@ -217,7 +242,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "merge", "--no-ff", "--no-commit", "feature", check=False)
             self.assertEqual(result.returncode, 0)
 
-            wrapper = GitWrapper(repo)
+            wrapper = self._wrapper(repo)
             state = wrapper.get_git_state()
             self.assertEqual(state.operation, "merge")
             self.assertTrue(state.in_progress)
@@ -234,7 +259,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(payload["conflicts"], [])
 
     def test_completed_merge_commit_exposes_two_parents(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "a.txt", "base\n", "base")
@@ -247,7 +272,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "merge", "--no-ff", "feature", "-m", "merge feature", check=False)
             self.assertEqual(result.returncode, 0)
 
-            state = GitWrapper(repo).get_git_state()
+            state = self._wrapper(repo).get_git_state()
             self.assertEqual(state.operation, "none")
             self.assertFalse(state.in_progress)
             self.assertFalse(state.has_conflicts)
@@ -255,7 +280,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(len(state.head_parents), 2)
 
     def test_resolved_conflict_is_staged_and_no_longer_conflicting(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             wrapper = self._diverged_file(repo)
@@ -282,7 +307,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(payload["summary"]["file_count"], 1)
 
     def test_cherry_pick_conflict_is_detected(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "f.txt", "base\n", "base")
@@ -295,7 +320,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "cherry-pick", "feature", check=False)
             self.assertNotEqual(result.returncode, 0)
 
-            wrapper = GitWrapper(repo)
+            wrapper = self._wrapper(repo)
             state = wrapper.get_git_state()
             self.assertEqual(state.operation, "cherry-pick")
             self.assertTrue(state.in_progress)
@@ -303,7 +328,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(len(wrapper.get_conflict_files()), 1)
 
     def test_rebase_conflict_is_detected(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "f.txt", "base\n", "base")
@@ -317,7 +342,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "rebase", "main", check=False)
             self.assertNotEqual(result.returncode, 0)
 
-            wrapper = GitWrapper(repo)
+            wrapper = self._wrapper(repo)
             state = wrapper.get_git_state()
             self.assertEqual(state.operation, "rebase")
             self.assertTrue(state.in_progress)
@@ -325,14 +350,14 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(len(wrapper.get_conflict_files()), 1)
 
     def test_payload_without_merge_keeps_historical_keys(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "f.txt", "base\n", "base")
             (repo / "f.txt").write_text("changed\n", encoding="utf-8")
             self._git(repo, "add", "f.txt")
 
-            wrapper = GitWrapper(repo)
+            wrapper = self._wrapper(repo)
             payload = wrapper.get_llm_payload()
 
             self.assertEqual(payload["repository"]["operation"], "none")
@@ -344,7 +369,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             self.assertEqual(payload["files"][0]["path"], "f.txt")
 
     def test_large_conflict_is_truncated(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._tempdir() as tmp:
             repo = Path(tmp)
             self._init_repo(repo)
             self._write_and_commit(repo, "big.txt", "base\n" * 400, "base")
@@ -357,7 +382,7 @@ class GitWrapperMergeTests(unittest.TestCase):
             result = self._git(repo, "merge", "feature", check=False)
             self.assertNotEqual(result.returncode, 0)
 
-            wrapper = GitWrapper(repo)
+            wrapper = self._wrapper(repo)
             conflicts = wrapper.get_conflict_files(max_chars=120)
             self.assertEqual(len(conflicts), 1)
             self.assertTrue(conflicts[0].truncated)

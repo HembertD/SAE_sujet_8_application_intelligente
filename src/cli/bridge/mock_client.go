@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -424,10 +423,10 @@ func (m *MockClient) PingOllama() (*models.PingResponse, error) {
 	}, nil
 }
 
-// SaveMarkdownFile enregistre localement le fichier Markdown exporté.
-func (m *MockClient) SaveMarkdownFile(filename, content string) error {
-	path := filepath.Join(m.repoRoot, filename)
-	return os.WriteFile(path, []byte(content), 0644)
+// SaveMarkdownFile enregistre le fichier Markdown exporté dans le dépôt, à un
+// chemin relatif à sa racine, en créant les dossiers intermédiaires.
+func (m *MockClient) SaveMarkdownFile(relPath, content string) error {
+	return writeFileInRepo(m.repoRoot, relPath, content)
 }
 
 // IsDockerLLM indique si le mode Docker LLM est actif (toujours false en mock).

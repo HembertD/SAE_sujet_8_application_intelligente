@@ -12,5 +12,5 @@ var (
 	DockerLLM     = flag.Bool("docker-llm", false, "Utilise le serveur Ollama local via Docker (mode d'utilisation normal)")
 	Repo          = flag.String("repo", ".", "Dépôt Git cible à analyser (mode d'utilisation normal)")
 	AppDir        = flag.String("app-dir", "", "Racine de l'application Gitelligence contenant le .env (mode d'utilisation normal)")
-	PythonBin     = flag.String("python-bin", "", "Interpréteur Python explicite, option avancée de développement (requiert --dev ; sinon PYTHON_BIN dans le .env)")
+	PythonBin     = flag.String("python-bin", "", "Chemin explicite vers l'interpréteur Python à utiliser (surcharge le .env et .venv, mode d'utilisation normal)")
 )

@@ -13,7 +13,8 @@ Toutes les options sont enregistrées directement dans le registre standard `fla
 - **Options d’utilisation normale** (accessibles sans `--dev`) :
   - **`Repo`** (`*string`) : chemin vers le dépôt Git cible (défaut : `"."`) ;
   - **`AppDir`** (`*string`) : racine de l’application Gitelligence contenant le `.env` (auto-détectée) ;
-  - **`DockerLLM`** (`*bool`) : utilise le serveur Ollama local conteneurisé sous Docker — c’est un vrai mode d’utilisation, pas un mock (défaut : `false`).
+  - **`DockerLLM`** (`*bool`) : utilise le serveur Ollama local conteneurisé sous Docker — c’est un vrai mode d’utilisation, pas un mock (défaut : `false`) ;
+  - **`PythonBin`** (`*string`) : chemin explicite vers l’interpréteur Python (surcharge le `.env` et le `.venv`) — exécute le vrai backend, donc option d’utilisation normale (défaut : auto-détecté).
 - **Options de développement** (protégées par `--dev`) :
   - **`Dev`** (`*bool`) : active le mode développeur et débloque les options avancées et de mock (défaut : `false`) ;
   - **`MockInterface`** (`*bool`) : mock complet de l’interface pour les tests et démonstrations, sans Git ni Python (requiert `--dev`, défaut : `false`) ;

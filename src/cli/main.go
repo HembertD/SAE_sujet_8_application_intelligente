@@ -43,32 +43,26 @@ func main() {
 	pythonBinFlag := flags.PythonBin
 	flag.Parse()
 
-	// Si un interpréteur Python est explicitement passé en argument CLI, il surcharge l'environnement
-	if *pythonBinFlag != "" {
-		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
-	}
-
-	// Options réservées au développement : --mockIA, --mockInterface et
-	// --python-bin. Les options d'utilisation normale (--repo, --app-dir,
-	// --docker-llm) restent accessibles sans --dev.
-	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag || *pythonBinFlag != "") {
-		flagsList := make([]string, 0, 3)
-		if *mockIAFlag {
-			flagsList = append(flagsList, "--mockIA")
-		}
-		if *mockInterfaceFlag {
-			flagsList = append(flagsList, "--mockInterface")
-		}
-		if *pythonBinFlag != "" {
-			flagsList = append(flagsList, "--python-bin")
+	// Seuls les mocks sont réservés au développement. --python-bin est une
+	// option d'utilisation normale : elle exécute le vrai backend Python.
+	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
+		flagName := "--mockIA"
+		if *mockInterfaceFlag && *mockIAFlag {
+			flagName = "--mockIA et --mockInterface"
+		} else if *mockInterfaceFlag {
+			flagName = "--mockInterface"
 		}
 		ui.PrintErrorCard(
 			"Mode Développeur Requis",
-			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", strings.Join(flagsList, ", ")),
-			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s ...", strings.Join(flagsList, " ")),
-			"Pour un usage normal, configurez PYTHON_BIN dans le .env ou utilisez le .venv détecté automatiquement.",
+			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
+			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
 		)
 		os.Exit(1)
+	}
+
+	// Appliquée après les contrôles bloquants : surcharge de l'interpréteur Python.
+	if *pythonBinFlag != "" {
+		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
 	}
 
 	// Gestion rigoureuse des signaux OS pour restaurer le terminal (Ctrl+C)

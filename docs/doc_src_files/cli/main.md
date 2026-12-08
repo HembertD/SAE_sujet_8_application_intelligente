@@ -16,10 +16,10 @@ Ce fichier constitue le point d'entrée exécutable de l'interface en ligne de c
   - `--mockInterface` : mock de l’interface pour les tests et démonstrations (requiert `--dev`) ;
   - `--mockIA` : mock du LLM avec réponses fictives (requiert `--dev`) ;
   - `--docker-llm` : utilise le serveur Ollama local via Docker (usage normal, sans `--dev`) ;
-  - `--python-bin <chemin>` : option avancée de développement (requiert `--dev`) ;
+  - `--python-bin <chemin>` : interpréteur Python explicite (usage normal, sans `--dev`) ;
   - `-h, --help` : affiche l'aide détaillée ;
   - `-v, --version` : affiche la version du programme ;
-- **Contrôle du périmètre `--dev`** : vérifie que `--mockInterface`, `--mockIA` et `--python-bin` s'accompagnent bien de `--dev` sous peine d'interruption immédiate. `--repo`, `--app-dir` et `--docker-llm` restent accessibles en usage normal ;
+- **Contrôle du périmètre `--dev`** : vérifie que `--mockInterface` et `--mockIA` s'accompagnent bien de `--dev` sous peine d'interruption immédiate. `--repo`, `--app-dir`, `--docker-llm` et `--python-bin` restent accessibles en usage normal ;
 - **Vérification automatique et approfondie de l'environnement Python** : s'assure qu'un environnement valide est configuré (`bridge.VerifyPythonEnvironment`) avant toute initialisation du backend, sauf en mode mock-interface ;
 - **Interception des signaux OS** : capture `SIGINT` / `SIGTERM` (`Ctrl+C`) pour restaurer la visibilité du curseur et réinitialiser les attributs du terminal ;
 - **Pilote de la boucle interactive TUI** : initialise le `BackendClient`, interroge l'état du dépôt Git et dirige l'utilisateur vers les différentes vues (`views.ShowMainMenu`).
@@ -36,7 +36,7 @@ Ce fichier constitue le point d'entrée exécutable de l'interface en ligne de c
 | `--mockInterface` | `false` | Mock de l’interface pour les tests et démonstrations (requiert `--dev`) |
 | `--mockIA` | `false` | Mock du LLM avec réponses fictives (requiert `--dev`) |
 | `--docker-llm` | `false` | Utilise le serveur Ollama local via Docker (usage normal, sans `--dev`) |
-| `--python-bin <chemin>` | Auto-détecté | Option avancée de développement (requiert `--dev`) |
+| `--python-bin <chemin>` | Auto-détecté | Interpréteur Python explicite (usage normal, sans `--dev`) |
 
 ## Points clés
 

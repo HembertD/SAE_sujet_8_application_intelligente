@@ -25,12 +25,12 @@ Le binaire propose les options suivantes pour s'adapter à tous les contextes d'
 | `--dev` | `false` | **Mode développeur** : débloque les options avancées et de mock. |
 | `--mockInterface` | `false` | **Mock de l'interface** : données fictives pour les tests et démonstrations (requiert obligatoirement `--dev`). |
 | `--mockIA` | `false` | **Mock de l'IA** : réponses fictives, sans analyse réelle du diff (requiert obligatoirement `--dev`). |
-| `--python-bin <chemin>` | Auto-détecté | **Interpréteur Python** : option avancée de développement (requiert obligatoirement `--dev`). En usage normal, définir `PYTHON_BIN` dans le `.env` ou utiliser le `.venv` détecté automatiquement. |
+| `--python-bin <chemin>` | Auto-détecté | **Interpréteur Python** : chemin explicite vers l'exécutable Python (surcharge le `.env` et le `.venv`). Option d'utilisation normale : exécute le vrai backend, sans simulation. |
 
 > [!CAUTION]
 > **Périmètre du mode développeur**  
-> `--mockInterface`, `--mockIA` et `--python-bin` sans `--dev` lèvent une erreur bloquante.  
-> `--repo`, `--app-dir` et `--docker-llm` sont des options d'utilisation normale et restent accessibles sans `--dev`.
+> Seuls `--mockInterface` et `--mockIA` sans `--dev` lèvent une erreur bloquante.  
+> `--repo`, `--app-dir`, `--docker-llm` et `--python-bin` sont des options d'utilisation normale et restent accessibles sans `--dev`.
 
 > [!NOTE]
 > **Pourquoi séparer `--repo` et `--app-dir` ? (Isolation stricte)**  
@@ -63,6 +63,12 @@ Le binaire propose les options suivantes pour s'adapter à tous les contextes d'
 
 # 7. Lancement avec indication explicite de la racine de l'application :
 ./git-generator --repo /chemin/vers/projet --app-dir /chemin/vers/SAE_sujet_8_application_intelligente
+
+# 8. Lancement avec un interpréteur Python existant (usage normal, sans --dev) :
+./git-generator --python-bin /chemin/vers/python3
+
+# 9. Lancement avec le serveur Ollama local via Docker (usage normal, sans --dev) :
+./git-generator --docker-llm
 ```
 
 ### Exécuter les tests unitaires Go :

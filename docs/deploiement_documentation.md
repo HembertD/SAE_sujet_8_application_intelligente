@@ -40,7 +40,7 @@ Le build MkDocs transforme les fichiers Markdown en un site statique dans le dos
 	Le hook `pre-commit` régénère `documentation.pdf` lorsqu'une page de documentation change. Pandoc et XeLaTeX doivent être installés, sinon le commit est bloqué. Le PDF contient **uniquement la documentation utilisateur** : la documentation miroir technique est exclue par le script `scripts/generate_documentation_pdf.py`.
 
 	```bash
-	sudo apt-get update && sudo apt-get install -y pandoc texlive-xetex texlive-latex-recommended texlive-fonts-recommended lmodern
+	sudo apt-get update && sudo apt-get install -y pandoc texlive-xetex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended fonts-lato lmodern
 	```
 
 ## Workflow de déploiement

@@ -34,8 +34,8 @@
 % ---------- Table des matières ----------
 \renewcommand{\contentsname}{Table des matières}
 \makeatletter
-\renewcommand*\l@section{\@dottedtocline{1}{0.5em}{4em}}
-\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4em}}
+\renewcommand*\l@section{\@dottedtocline{1}{0.5em}{2.2em}}
+\renewcommand*\l@subsection{\@dottedtocline{2}{2.7em}{2.8em}}
 \renewcommand*\l@subsubsection{\@dottedtocline{3}{5em}{3.5em}}
 \let\OriginalTableOfContents\tableofcontents
 \renewcommand{\tableofcontents}{%
@@ -44,13 +44,14 @@
 
 % ---------- En-têtes et pieds de page ----------
 \usepackage{fancyhdr}
+\setlength{\footskip}{32pt}
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.8pt}
 \renewcommand{\footrulewidth}{0.4pt}
 \fancyhead[L]{\small\color{GitGrey} Gitelligence}
 \fancyhead[R]{\small\color{GitGrey} Documentation utilisateur}
-\fancyfoot[L]{\small\color{GitGrey} \today}
+\fancyfoot[L]{\small\color{GitGrey} \number\day/\number\month/\number\year}
 \fancyfoot[R]{\small\color{GitGrey} Page \thepage}
 \fancypagestyle{plain}{%
   \fancyhf{}
@@ -59,19 +60,13 @@
   \fancyfoot[R]{\small\color{GitGrey} Page \thepage}
 }
 
-% ---------- Encadrés ----------
-\usepackage{tcolorbox}
-\tcbuselibrary{skins}
-\newtcolorbox{infobox}{
-  colback=GitLight,
-  colframe=GitBlue,
-  boxrule=0.6pt,
-  arc=2pt,
-  left=8pt,
-  right=8pt,
-  top=6pt,
-  bottom=6pt,
-  breakable
+% ---------- Légendes des figures ----------
+\usepackage{caption}
+\captionsetup{
+  font=small,
+  labelfont={color=GitBlue,bf},
+  textfont={color=GitGrey},
+  justification=centering
 }
 
 % ---------- Liens ----------

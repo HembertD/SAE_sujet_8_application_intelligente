@@ -33,16 +33,14 @@ python -m pytest -q
 
 #### `go-tests`
 
-Ce job exécute les tests Go du projet :
+Ce job vérifie le CLI Go et exécute ses tests :
 
-1. configuration de Go à partir de `src/cli/go.mod`
-2. exécution de :
+1. configuration de Go à partir de `src/cli/go.mod`, avec cache des dépendances de `src/cli` et `test/cli` ;
+2. dans `src/cli` : `go build ./...` puis `go vet ./...`. Ce dossier ne contient aucun fichier de test : un `go test` lancé ici répond « no test files » et passait donc au vert sans rien vérifier ;
+3. installation de Python 3.12 et des dépendances du backend, car certains tests lancent le vrai backend Python sur le dépôt (`TestPythonClientRealIntegration`, `TestVerifyPythonEnvironmentReal`, `TestPythonClientStreamingCommitIntegration`) ;
+4. dans `test/cli` : `go test ./...`, avec `PYTHON_BIN` pointant sur l'interpréteur installé, puisqu'il n'y a pas de `.venv` en CI.
 
-```bash
-go test ./...
-```
-
-Il est lancé depuis le dossier `src/cli` pour vérifier le sous-projet Go.
+Les tests sont dans `test/cli` parce que c'est un **module Go séparé** (`test/cli/go.mod`, avec `replace sae-git-cli => ../../src/cli`) : un `go test ./...` lancé dans `src/cli` ne les exécute jamais. Sans ce job, `help_test.go`, `release_notes_test.go`, `fake_python_test.go`, `bridge_test.go`, `notification_test.go` et `progress_test.go` ne tournaient pas sur GitHub.
 
 ## Vérification locale
 
@@ -69,9 +67,11 @@ OLLAMA_BASE_URL=http://10.22.28.190:11434 python -m pytest -m slow -q -rs
 Pour lancer les tests Go :
 
 ```bash
-cd src/cli
+cd test/cli
 go test ./...
 ```
+
+Les tests trouvent l'interpréteur Python via le `.venv` de l'application (`scripts/setup_python_env.py`), ou via `PYTHON_BIN` s'il est défini.
 
 ## Intérêt du workflow CI
 

@@ -20,11 +20,13 @@ Le fichier `.github/workflows/ci.yml` est déclenché sur les `push` (toutes bra
 
 #### `go-tests`
 
-Ce job vérifie l'ensemble du code Go du CLI :
+Ce job vérifie le CLI Go et exécute ses tests :
 
-1. configuration de Go à partir de `src/cli/go.mod` et de Python (`GitPython`, `PyYAML`) pour les tests d'intégration du bridge ;
-2. exécution de `go test -v ./...` dans `src/cli` et de `go test -v -cover -coverpkg=sae-git-cli/...` dans `test/cli` avec résumé via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`) ;
-3. compilation du binaire CLI (`go build -o /tmp/git-generator .`).
+1. configuration de Go à partir de `src/cli/go.mod`, avec cache des dépendances de `src/cli` et `test/cli` ;
+2. dans `src/cli` : `go build ./...` puis `go vet ./...`. Ce dossier ne contient aucun fichier de test : un `go test` lancé ici répond « no test files » et passait donc au vert sans rien vérifier ;
+3. installation de Python 3.12 et des dépendances du backend (`GitPython`, `PyYAML`, `python-docx`, `pypdf`), car certains tests lancent le vrai backend Python sur le dépôt (`TestPythonClientRealIntegration`, `TestVerifyPythonEnvironmentReal`, `TestPythonClientStreamingCommitIntegration`) ;
+4. dans `test/cli` (`module` séparé avec `replace sae-git-cli => ../../src/cli`) : exécution de `go test -v -cover -coverpkg=sae-git-cli/...` avec `PYTHON_BIN` et `MOCK_AI=true`, publication via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`).
+5. compilation du binaire CLI (`go build -o /tmp/git-generator .`).
 
 #### `python-tests`
 
@@ -66,3 +68,29 @@ COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" ~/monen
 # Tests lents contre le vrai serveur Ollama
 ~/monenv/bin/pytest -m slow -q
 ```
+
+Pour viser un autre serveur le temps d'une exécution, sans modifier le `.env` :
+
+```bash
+OLLAMA_BASE_URL=http://10.22.28.190:11434 python -m pytest -m slow -q -rs
+```
+
+Avant de lancer ces tests, `test/conftest.py` vérifie une seule fois, en 3 secondes au plus, que le serveur Ollama configuré (`OLLAMA_BASE_URL`) répond (sinon les tests `slow` sont sautés automatiquement avec la raison affichée via `-rs`).
+
+Pour lancer les tests Go :
+
+```bash
+cd test/cli
+go test ./...
+```
+
+Les tests trouvent l'interpréteur Python via le `.venv` de l'application (`scripts/setup_python_env.py`), ou via `PYTHON_BIN` s'il est défini.
+
+## Intérêt du workflow CI
+
+Le workflow CI sert à :
+
+- détecter les régressions rapidement
+- vérifier les modifications avant fusion
+- garantir une certaine qualité de code sur les branches principales
+- conserver une exécution des tests lourds dans un cadre contrôlé

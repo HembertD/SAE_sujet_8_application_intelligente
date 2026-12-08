@@ -61,12 +61,24 @@ func (f *fakeViewClient) StageAll() (*models.ActionResult, error) {
 func (f *fakeViewClient) GenerateCommit(feedback string) (*models.CommitProposal, error) {
 	return f.commitProp, f.commitErr
 }
+func (f *fakeViewClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "generating"})
+	}
+	return f.GenerateCommit(feedback)
+}
 func (f *fakeViewClient) ApplyCommit(message string) (*models.ActionResult, error) {
 	return f.applyRes, f.applyErr
 }
 func (f *fakeViewClient) Push() (*models.ActionResult, error) { return f.pushRes, f.pushErr }
 func (f *fakeViewClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
 	return f.rnResp, f.rnErr
+}
+func (f *fakeViewClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "generating"})
+	}
+	return f.GetReleaseNotes(fromTag, toTag)
 }
 func (f *fakeViewClient) GetRecentCommits(limit int) (*models.CommitsResponse, error) {
 	return f.commitsResp, f.commitsErr

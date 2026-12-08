@@ -34,8 +34,10 @@ Ce fichier contient la suite de tests automatisés validant le pont Go ↔ Pytho
 
 Les tests 21 à 23 utilisent un faux interpréteur Python créé par `writeFakePython` (`fake_python_test.go`). C'est une copie du binaire de test Go lui-même, accompagnée d'un fichier annexe `.fake-python` qui donne la sortie à afficher et le code de sortie. Au démarrage, `TestMain` détecte ce fichier annexe et joue le faux Python au lieu de lancer les tests. Cette méthode fonctionne sur tous les OS. L'ancienne approche, un script `#!/bin/sh` nommé `python.exe`, était refusée par Windows (« version de %1 non compatible »), ce qui faisait échouer les tests 22 et 23. Le test 21 passait par chance : il attendait une erreur, et l'obtenait, mais pour une autre raison.
 24. **`TestForcedMockInterfaceOverridesEnvFile`** : garantit que le flag `--mockInterface` reste prioritaire sur un `MOCK_INTERFACE=false` présent dans le `.env`, y compris dans `GetConfig()`.
-25. **`TestSystemPythonCommandDependsOnOS`** : vérifie la commande affichée selon l'OS (`python` sous Windows, `python3` sous Linux et macOS) et le format de l'exemple `PYTHON_BIN` (chemin Windows en `\python.exe`, chemin Unix absolu en `python3`).
-26. **`TestMissingVenvErrorShowsOSSpecificCommand`** : sans `.venv` ni `PYTHON_BIN`, le message d'erreur de `ResolvePythonBin` contient la commande d'initialisation propre à l'OS courant.
+25. **`TestMockClientWithProgressAndMetrics`** : valide l'émission d'événements `GenerationProgress` et la population des métriques `GenerationMetrics` sur `MockClient.GenerateCommitWithProgress` et `GetReleaseNotesWithProgress`.
+26. **`TestPythonClientStreamingCommitIntegration`** : teste bout-en-bout le streaming NDJSON (`--stream`) entre `PythonClient.GenerateCommitWithProgress` et `core.py` sur un dépôt Git temporaire (`MOCK_AI=true`).
+27. **`TestSystemPythonCommandDependsOnOS`** : vérifie la commande affichée selon l'OS (`python` sous Windows, `python3` sous Linux et macOS) et le format de l'exemple `PYTHON_BIN` (chemin Windows en `\python.exe`, chemin Unix absolu en `python3`).
+28. **`TestMissingVenvErrorShowsOSSpecificCommand`** : sans `.venv` ni `PYTHON_BIN`, le message d'erreur de `ResolvePythonBin` contient la commande d'initialisation propre à l'OS courant.
 
 > [!NOTE]
 > `TestVerifyPythonEnvironmentMissingDep` et `TestVerifyPythonCandidate` échouent sous Windows, déjà sur `dev`. Ils fabriquent un faux interpréteur à partir d'un script shell, que Windows refuse d'exécuter comme un `.exe`. Ils passent sous Linux (CI).

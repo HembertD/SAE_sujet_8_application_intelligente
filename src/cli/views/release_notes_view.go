@@ -109,10 +109,10 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	fromRef := startCommit.Sha
 	toRef := arrivalCommit.Sha
 
-	spinner := ui.NewSpinner(fmt.Sprintf("Extraction des commits (%s ➔ %s) et rédaction par le LLM...", fromRef, toRef))
-	spinner.Start()
-	notes, err := client.GetReleaseNotes(fromRef, toRef)
-	spinner.Stop("")
+	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
+	progress.Start()
+	notes, err := client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
+	progress.Stop()
 
 	isError := (err != nil) || (notes != nil && (!notes.Success || notes.Markdown == ""))
 	if isError {
@@ -128,6 +128,10 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 			fmt.Sprintf("Vérifiez la validité de l'intervalle '%s ➔ %s'", fromRef, toRef),
 			"Vous pouvez retourner au menu principal avec [R]",
 		)
+		if notes != nil && notes.Metrics != nil && (notes.Metrics.DurationMs > 0 || notes.Metrics.TotalTokens > 0) {
+			ui.PrintInfo(fmt.Sprintf("Durée avant échec : %s  •  Tokens consommés : %d",
+				ui.FormatDurationMs(notes.Metrics.DurationMs), notes.Metrics.TotalTokens))
+		}
 
 		if notes == nil {
 			notes = &models.ReleaseNotesResponse{
@@ -147,6 +151,9 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 			lines = append(lines, l)
 		}
 		ui.PrintCard(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef), lines, width, ui.Magenta)
+		if notes.Metrics != nil {
+			ui.PrintGenerationMetricsCard(notes.Metrics, width)
+		}
 		fmt.Println()
 	}
 

@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -65,6 +66,46 @@ class _MockHTTPResponse:
         return self._body
 
     def __enter__(self) -> _MockHTTPResponse:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+
+class _MockStreamHTTPResponse:
+    """Réponse HTTP NDJSON simulée pour le mode streaming (`/api/chat` avec `stream=True`)."""
+
+    def __init__(
+        self,
+        chunks: list[dict[str, Any]],
+        delay: float = 0.0,
+        status: int = 200,
+    ) -> None:
+        self._lines = [
+            (json.dumps(chunk, ensure_ascii=False) + "\n").encode("utf-8")
+            for chunk in chunks
+        ]
+        self._delay = max(0.0, float(delay))
+        self._index = 0
+        self.status = status
+
+    def readline(self) -> bytes:
+        """Retourne la prochaine ligne NDJSON encodée en UTF-8 (ou `b''` en fin de flux)."""
+        if self._index >= len(self._lines):
+            return b""
+        if self._delay > 0 and self._index < len(self._lines) - 1:
+            time.sleep(self._delay)
+        line = self._lines[self._index]
+        self._index += 1
+        return line
+
+    def read(self) -> bytes:
+        """Retourne l'ensemble des lignes NDJSON restantes."""
+        remaining = b"".join(self._lines[self._index:])
+        self._index = len(self._lines)
+        return remaining
+
+    def __enter__(self) -> _MockStreamHTTPResponse:
         return self
 
     def __exit__(self, *exc: object) -> bool:
@@ -309,18 +350,58 @@ def _http_error(url: str, code: int, reason: str, detail: str) -> urllib.error.H
     )
 
 
+def _build_stream_chunks(
+    content_str: str,
+    metrics: dict[str, Any],
+    done: bool,
+    done_reason: str,
+) -> list[dict[str, Any]]:
+    """Découpe une réponse simulée en chunks NDJSON (réflexion, contenu, bilan final)."""
+    model_name = str(metrics["model"])
+    chunks: list[dict[str, Any]] = [
+        {"model": model_name, "message": {"role": "assistant", "thinking": "..."}, "done": False}
+        for _ in range(4)
+    ]
+
+    if content_str:
+        step = max(1, (len(content_str) + 5) // 6)
+        for i in range(0, len(content_str), step):
+            chunks.append({
+                "model": model_name,
+                "message": {"role": "assistant", "content": content_str[i:i + step]},
+                "done": False,
+            })
+
+    chunks.append({
+        "model": model_name,
+        "message": {"role": "assistant", "content": ""},
+        "done": done,
+        "done_reason": done_reason,
+        "prompt_eval_count": metrics["prompt_eval_count"],
+        "eval_count": metrics["eval_count"],
+        "thinking_tokens": metrics["thinking_tokens"],
+        "output_tokens": metrics["output_tokens"],
+        "total_duration": metrics["total_duration"],
+        "load_duration": metrics["load_duration"],
+        "prompt_eval_duration": metrics["prompt_eval_duration"],
+        "eval_duration": metrics["eval_duration"],
+    })
+    return chunks
+
+
 def mock_ollama_urlopen(
     request: urllib.request.Request | str,
     timeout: float = 0,
-) -> _MockHTTPResponse:
+    stream_delay: float = 0.0,
+) -> _MockHTTPResponse | _MockStreamHTTPResponse:
     """Simule `urllib.request.urlopen` pour les endpoints du serveur Ollama.
 
     Supporte :
     - `GET /api/version` : retourne la version simulée du serveur.
     - `GET /api/tags` : retourne la liste des modèles installés simulés.
-    - `POST /api/chat` : inspecte la requête JSON (`messages`, `format`) et
-      retourne une réponse Ollama complète (`done`, `done_reason`,
-      `message.content` sérialisé en JSON).
+    - `POST /api/chat` : inspecte la requête JSON (`messages`, `format`, `stream`)
+      et retourne une réponse Ollama complète (bloc JSON ou flux NDJSON) incluant
+      les métriques de tokens et de durée simulées.
 
     Comportement piloté dynamiquement par `MOCK_AI_SCENARIO`,
     `MOCK_AI_TRACE_FILE` et `MOCK_AI_CONTEXTUAL_RESPONSES`.
@@ -389,11 +470,11 @@ def mock_ollama_urlopen(
                 trace_entry["status"] = 400
                 raise _http_error(url, 400, "Bad Request", f"JSON invalide : {json_error}")
 
-            model_name = str(parsed_payload.get("model") or config.OLLAMA_MODEL)
+            req_model_name = str(parsed_payload.get("model") or config.OLLAMA_MODEL)
 
             if scenario == "model_missing":
                 trace_entry["status"] = 404
-                raise _http_error(url, 404, "Not Found", f"model '{model_name}' not found")
+                raise _http_error(url, 404, "Not Found", f"model '{req_model_name}' not found")
 
             if scenario == "http_500":
                 trace_entry["status"] = 500
@@ -406,37 +487,48 @@ def mock_ollama_urlopen(
 
             messages = parsed_payload.get("messages") or []
             json_schema = parsed_payload.get("format") or {}
+            use_stream = bool(parsed_payload.get("stream"))
             is_retry = _has_assistant_message(messages)
 
             if scenario == "malformed_always" or (scenario == "malformed_once" and not is_retry):
-                trace_entry["status"] = 200
-                return _MockHTTPResponse({
-                    "model": model_name,
-                    "message": {
-                        "role": "assistant",
-                        "content": "réponse brute non JSON",
-                    },
-                    "done": True,
-                    "done_reason": "stop",
-                })
-
-            if scenario == "invalid_schema_once" and not is_retry:
-                inner_content = _build_invalid_schema_content(json_schema)
+                content_str = "réponse brute non JSON"
+                done = True
+                done_reason = "stop"
             else:
-                inner_content = _build_chat_content(messages, json_schema, contextual=contextual)
+                if scenario == "invalid_schema_once" and not is_retry:
+                    inner_content = _build_invalid_schema_content(json_schema)
+                else:
+                    inner_content = _build_chat_content(messages, json_schema, contextual=contextual)
+                content_str = json.dumps(inner_content, ensure_ascii=False)
+                done = scenario != "incomplete_done"
+                done_reason = "stop" if done else "length"
 
-            done = scenario != "incomplete_done"
-            done_reason = "stop" if done else "length"
+            prompt_text = "\n".join(
+                str(m.get("content", "")) for m in messages if isinstance(m, dict)
+            )
+            metrics = mock_token_metrics(prompt_text, content_str)
 
             trace_entry["status"] = 200
+            if use_stream:
+                chunks = _build_stream_chunks(content_str, metrics, done, done_reason)
+                return _MockStreamHTTPResponse(chunks, delay=stream_delay)
+
             return _MockHTTPResponse({
-                "model": model_name,
+                "model": metrics["model"],
                 "message": {
                     "role": "assistant",
-                    "content": json.dumps(inner_content, ensure_ascii=False),
+                    "content": content_str,
                 },
                 "done": done,
                 "done_reason": done_reason,
+                "prompt_eval_count": metrics["prompt_eval_count"],
+                "eval_count": metrics["eval_count"],
+                "thinking_tokens": metrics["thinking_tokens"],
+                "output_tokens": metrics["output_tokens"],
+                "total_duration": metrics["total_duration"],
+                "load_duration": metrics["load_duration"],
+                "prompt_eval_duration": metrics["prompt_eval_duration"],
+                "eval_duration": metrics["eval_duration"],
             })
 
         trace_entry["status"] = 404
@@ -444,3 +536,22 @@ def mock_ollama_urlopen(
     finally:
         if trace_file:
             _write_trace_line(trace_file, trace_entry)
+
+
+def mock_token_metrics(prompt_text: str, output_text: str) -> dict[str, Any]:
+    """Construit des métriques Ollama simulées réalistes à partir des longueurs d'entrée/sortie."""
+    prompt_tokens = max(40, len(prompt_text) // 4)
+    output_tokens = max(20, len(output_text) // 4)
+    thinking_tokens = 18
+    eval_tokens = output_tokens + thinking_tokens
+    return {
+        "model": "mock-ia",
+        "prompt_eval_count": prompt_tokens,
+        "eval_count": eval_tokens,
+        "thinking_tokens": thinking_tokens,
+        "output_tokens": output_tokens,
+        "total_duration": 850_000_000,
+        "load_duration": 80_000_000,
+        "prompt_eval_duration": 180_000_000,
+        "eval_duration": 590_000_000,
+    }

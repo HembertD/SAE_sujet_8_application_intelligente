@@ -1,0 +1,82 @@
+# Configuration
+
+Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racine de l’application. Ils peuvent aussi être modifiés depuis l’interface, dans le menu **3 — Configuration**.
+
+> **Important** : le fichier `.env` de l’application est distinct du dépôt que vous analysez. Le drapeau `--repo` ne modifie jamais le `.env` du projet cible.
+
+## Variables disponibles
+
+| Variable | Valeur par défaut | Description |
+|---|---|---|
+| `OLLAMA_BASE_URL` | `http://10.22.28.190:11434` | Adresse du serveur Ollama. Remplacée par `http://localhost:11434` quand `USE_DOCKER_LLM=true`. |
+| `OLLAMA_MODEL` | `gemma4:26b` | Nom du modèle utilisé pour générer commits et release notes. |
+| `OLLAMA_TIMEOUT_S` | `300` | Délai maximal d’attente d’une réponse du modèle, en secondes. |
+| `OLLAMA_NUM_CTX` | `32768` | Fenêtre de contexte Ollama, en tokens. Une valeur trop basse tronque silencieusement les diffs volumineux. |
+| `MOCK_INTERFACE` | `false` | Bouchon de développement : simule l’interface avec des données fictives, sans Git ni Python. Réservé aux tests et aux démonstrations. |
+| `MOCK_AI` | `false` | Bouchon de développement : renvoie des réponses fictives prédéfinies, sans appel réseau ni analyse réelle du diff. Réservé aux tests et aux démonstrations. |
+| `USE_DOCKER_LLM` | `false` | Utilise le serveur Ollama local lancé par Docker Compose. |
+| `ENABLE_NOTIFICATIONS` | `true` | Affiche une notification système lorsque l’IA a terminé. |
+| `PYTHON_BIN` | vide | Chemin explicite vers l’interpréteur Python. Vide = détection automatique du `.venv`. |
+
+> **Important** : `MOCK_INTERFACE` et `MOCK_AI` ne sont pas des modes d’utilisation normaux. Ils produisent des résultats fictifs et sont réservés au développement, aux tests et aux démonstrations. Pour utiliser réellement Gitelligence en local sans le serveur de l’IUT, utilisez un serveur Ollama lancé via Docker (`USE_DOCKER_LLM=true` ou `--docker-llm`).
+
+## Modifier la configuration depuis l’interface
+
+Depuis le menu principal, choisissez **3 — Configuration**. L’écran affiche les valeurs actives, puis les actions suivantes :
+
+| Touche | Action |
+|---|---|
+| `T` | Tester la connexion Ollama (ping et modèles disponibles). |
+| `P` | Vérifier l’environnement Python et les dépendances. |
+| `M` | Modifier les paramètres et les sauvegarder dans le `.env`. |
+| `D` | Activer ou désactiver le serveur Ollama local via Docker. |
+| `R` | Revenir au menu principal. |
+
+Lors d’une modification avec `M`, laissez une valeur vide pour conserver la valeur actuelle.
+
+> **Mode développeur** : les réglages `Mock Interface` et `Mock IA` ne sont visibles et modifiables dans l’interface que si l’application est lancée avec `--dev`. Les drapeaux `--mockInterface` et `--mockIA` exigent eux aussi `--dev`.
+
+## Tester la connexion Ollama
+
+Appuyez sur `T` dans l’écran de configuration.
+
+- Si le test réussit, l’application affiche la latence en millisecondes et la liste des modèles installés.
+- Si le test échoue, vérifiez l’URL, le port, et que le serveur est démarré.
+
+Le modèle configuré doit exister sur le serveur. Par exemple, `smollm:135` n’est pas un nom valide, contrairement à `smollm:135m`.
+
+## Vérifier l’environnement Python
+
+Appuyez sur `P` dans l’écran de configuration.
+
+Le rapport affiche :
+
+- la version de Python utilisée ;
+- le binaire exécutable ;
+- le mode de détection (`.venv` automatique ou `PYTHON_BIN`) ;
+- la présence des dépendances requises ;
+- le chargement du backend Gitelligence.
+
+Si le rapport est invalide, relancez `python3 scripts/setup_python_env.py` ou corrigez `PYTHON_BIN`.
+
+## Choisir un modèle
+
+Le modèle par défaut est `gemma4:26b`, le modèle de référence du serveur IUT. Sur une machine limitée en mémoire, un modèle plus léger peut être utilisé avec Docker, par exemple `gemma4:12b`.
+
+Le nom du modèle doit correspondre exactement à un modèle installé sur le serveur Ollama. Utilisez le test `T` pour voir la liste disponible.
+
+## Notifications
+
+Quand `ENABLE_NOTIFICATIONS=true`, une notification système est envoyée à la fin d’une génération. Cela permet de lancer une génération longue et de faire autre chose en attendant.
+
+Si votre environnement de bureau ne prend pas en charge les notifications, l’échec est ignoré silencieusement : l’application continue de fonctionner normalement.
+
+## Réinitialiser la configuration
+
+Pour revenir aux valeurs par défaut :
+
+```bash
+cp .env.exemple .env
+```
+
+Puis relancez l’application. Si vous utilisiez un `PYTHON_BIN` personnalisé, pensez à le renseigner à nouveau ou à recréer le `.venv`.

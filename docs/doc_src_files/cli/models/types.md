@@ -30,7 +30,12 @@ Proposition de commit générée par le modèle LLM au format Conventional Commi
 - `Scope` (`string`, optionnel) : sous-système concerné ;
 - `Subject` (`string`) : message descriptif concis ;
 - `Body` (`string`, optionnel) : explications détaillées de la modification ;
-- `RawFormatted` (`string`) : message assemblé prêt pour `git commit`.
+- `RawFormatted` (`string`) : message assemblé prêt pour `git commit` ;
+- `Metrics` (`*GenerationMetrics`, optionnel) : consommation de tokens et durées mesurées par le backend.
+
+### GenerationMetrics & GenerationProgress
+- `GenerationMetrics` : bilan final transmis dans `CommitProposal` et `ReleaseNotesResponse` (`Model`, `PromptTokens`, `CompletionTokens`, `TotalTokens`, `ThinkingTokens`, `OutputTokens`, `DurationMs`, `ServerDurationMs`, `TokensPerSecond`, `Attempts`).
+- `GenerationProgress` : événement NDJSON temps réel reçu pendant le streaming (`Phase`, `Detail`, `Model`, `Attempt`, `PromptTokens`, `CompletionTokens`, `TotalTokens`, `ElapsedMs`, `TokensPerSecond`, `PromptEstimated`).
 
 ### ConfigResponse, PingResponse & DockerStatusResponse
 - `ConfigResponse` : paramètres de configuration lus dans le `.env` applicatif (`OllamaBaseURL`, `OllamaModel`, `TimeoutS`, `EnableNotifications`, `MockInterface`, `MockAI`, `DockerLLM`, `PythonBin`, `ResolvedPythonBin`).

@@ -100,16 +100,17 @@ def test_action_generate_commit_success():
     )
 
     with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
-        with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-            with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=fake_commit):
-                result = core.action_generate_commit(str(ROOT))
+        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
+            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=fake_commit):
+                    result = core.action_generate_commit(str(ROOT))
 
-                assert result["success"] is True
-                assert result["type"] == "feat"
-                assert result["scope"] == "calc"
-                assert result["subject"] == "ajout de la fonction addition"
-                assert "raw_formatted" in result
-                assert "feat(calc): ajout de la fonction addition" in result["raw_formatted"]
+                    assert result["success"] is True
+                    assert result["type"] == "feat"
+                    assert result["scope"] == "calc"
+                    assert result["subject"] == "ajout de la fonction addition"
+                    assert "raw_formatted" in result
+                    assert "feat(calc): ajout de la fonction addition" in result["raw_formatted"]
 
 
 def test_action_generate_commit_includes_image_description():
@@ -696,3 +697,76 @@ def test_core_main_unknown_action_and_uncaught_exception(monkeypatch, capsys):
     out_crash = json.loads(capsys.readouterr().out.strip())
     assert out_crash["success"] is False
     assert "crash main" in out_crash["error"]
+
+
+def test_action_generate_commit_includes_metrics():
+    fake_diff = [
+        DiffFile(path="calc.py", status="M", added=5, removed=1, is_binary=False, patch="+def add(a, b): return a + b")
+    ]
+    fake_commit = CommitMessage(
+        type="feat",
+        scope="calc",
+        subject="ajout de la fonction addition",
+        body="Permet d'effectuer des additions simples.",
+    )
+
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
+            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=fake_commit):
+                    result = core.action_generate_commit(str(ROOT))
+
+    assert result["success"] is True
+    assert "metrics" in result
+    assert isinstance(result["metrics"]["duration_ms"], int)
+    assert result["metrics"]["duration_ms"] >= 0
+    assert "prompt_tokens" in result["metrics"]
+    assert "completion_tokens" in result["metrics"]
+    assert "total_tokens" in result["metrics"]
+
+
+def test_core_stream_cli_emits_ndjson_progress_and_result(tmp_path):
+    import os
+
+    repo = Repo.init(tmp_path)
+    with repo.config_writer() as cw:
+        cw.set_value("user", "name", "Test")
+        cw.set_value("user", "email", "test@example.com")
+    sample = tmp_path / "app.py"
+    sample.write_text("print('hello')\n", encoding="utf-8")
+    repo.index.add(["app.py"])
+
+    env = dict(os.environ)
+    env["MOCK_AI"] = "true"
+    env["PYTHONPATH"] = str(ROOT / "src")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "git_commit_release_notes_generator.service.core",
+            "--action",
+            "generate-commit",
+            "--repo",
+            str(tmp_path),
+            "--stream",
+        ],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert proc.returncode == 0
+    lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    assert len(lines) >= 3
+    assert all(ev["event"] == "progress" for ev in lines[:-1])
+    assert lines[-1]["event"] == "result"
+
+    data = lines[-1]["data"]
+    assert data["success"] is True
+    assert data["metrics"]["model"] == "mock-ia"
+    assert data["metrics"]["prompt_tokens"] > 0
+    assert data["metrics"]["completion_tokens"] > 0
+    assert data["metrics"]["total_tokens"] == data["metrics"]["prompt_tokens"] + data["metrics"]["completion_tokens"]
+    assert data["metrics"]["duration_ms"] >= 0

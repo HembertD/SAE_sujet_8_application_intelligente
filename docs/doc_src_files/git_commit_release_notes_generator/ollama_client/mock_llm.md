@@ -45,7 +45,9 @@ Booléen opt-in (`false` par défaut) :
 | Symbole | Rôle |
 |---|---|
 | `_MockHTTPResponse` | Réponse HTTP simulée compatible avec le gestionnaire de contexte `urlopen` (`.read()`, `.status`, `__enter__`, `__exit__`). |
-| `mock_ollama_urlopen(request, timeout=0)` | Point d'entrée unique simulant `urllib.request.urlopen` pour `/api/version`, `/api/tags` et `/api/chat`. |
+| `_MockStreamHTTPResponse` | Réponse HTTP NDJSON simulée pour le streaming (`/api/chat` avec `stream=True`, `.readline()`, `.read()`). |
+| `mock_ollama_urlopen(request, timeout=0, stream_delay=0.0)` | Point d'entrée unique simulant `urllib.request.urlopen` pour `/api/version`, `/api/tags` et `/api/chat` (JSON et streaming NDJSON avec métriques). |
+| `mock_token_metrics(prompt_text, output_text)` | Produit des compteurs simulés (`prompt_eval_count`, `eval_count`, `thinking_tokens`, `output_tokens`, durées) cohérents pour le mode hors-ligne et le streaming. |
 
 ## Points clés
 

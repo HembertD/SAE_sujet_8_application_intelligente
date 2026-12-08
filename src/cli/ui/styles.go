@@ -100,3 +100,19 @@ func NeonGradient(text string, offset float64) string {
 	sb.WriteString(Reset)
 	return sb.String()
 }
+
+// ShimmerGradient applique un dégradé animé fluide de gauche à droite entre deux couleurs RGB TrueColor.
+func ShimmerGradient(text string, c1, c2 [3]int, offset float64) string {
+	var sb strings.Builder
+	idx := 0
+	for _, r := range text {
+		t := 0.5 + 0.5*math.Sin(float64(idx)*0.22-offset)
+		red := int(float64(c1[0]) + t*float64(c2[0]-c1[0]))
+		green := int(float64(c1[1]) + t*float64(c2[1]-c1[1]))
+		blue := int(float64(c1[2]) + t*float64(c2[2]-c1[2]))
+		sb.WriteString(fmt.Sprintf("\033[38;2;%d;%d;%dm%c", red, green, blue, r))
+		idx++
+	}
+	sb.WriteString(Reset)
+	return sb.String()
+}

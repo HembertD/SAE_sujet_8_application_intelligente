@@ -29,15 +29,50 @@ type DiffResponse struct {
 	StagedCount int        `json:"staged_count"`
 }
 
+// GenerationMetrics regroupe les métriques d'exécution et de consommation de tokens d'un appel LLM.
+type GenerationMetrics struct {
+	Model                string  `json:"model"`
+	PromptTokens         int     `json:"prompt_tokens"`
+	CompletionTokens     int     `json:"completion_tokens"`
+	TotalTokens          int     `json:"total_tokens"`
+	ThinkingTokens       int     `json:"thinking_tokens,omitempty"`
+	OutputTokens         int     `json:"output_tokens,omitempty"`
+	DurationMs           int64   `json:"duration_ms"`
+	ServerDurationMs     int64   `json:"server_duration_ms,omitempty"`
+	LoadDurationMs       int64   `json:"load_duration_ms,omitempty"`
+	PromptEvalDurationMs int64   `json:"prompt_eval_duration_ms,omitempty"`
+	EvalDurationMs       int64   `json:"eval_duration_ms,omitempty"`
+	TokensPerSecond      float64 `json:"tokens_per_second"`
+	Attempts             int     `json:"attempts,omitempty"`
+}
+
+// GenerationProgress représente un événement de progression émis en temps réel par le backend.
+type GenerationProgress struct {
+	Event            string  `json:"event"`
+	Phase            string  `json:"phase"`
+	Detail           string  `json:"detail,omitempty"`
+	Model            string  `json:"model,omitempty"`
+	Attempt          int     `json:"attempt,omitempty"`
+	PromptTokens     int     `json:"prompt_tokens"`
+	CompletionTokens int     `json:"completion_tokens"`
+	TotalTokens      int     `json:"total_tokens"`
+	ThinkingTokens   int     `json:"thinking_tokens,omitempty"`
+	OutputTokens     int     `json:"output_tokens,omitempty"`
+	ElapsedMs        int64   `json:"elapsed_ms"`
+	TokensPerSecond  float64 `json:"tokens_per_second"`
+	PromptEstimated  bool    `json:"prompt_estimated,omitempty"`
+}
+
 // CommitProposal représente la suggestion de commit au format Conventional Commits.
 type CommitProposal struct {
-	Success      bool   `json:"success"`
-	Error        string `json:"error,omitempty"`
-	Type         string `json:"type"`
-	Scope        string `json:"scope,omitempty"`
-	Subject      string `json:"subject"`
-	Body         string `json:"body,omitempty"`
-	RawFormatted string `json:"raw_formatted"`
+	Success      bool               `json:"success"`
+	Error        string             `json:"error,omitempty"`
+	Type         string             `json:"type"`
+	Scope        string             `json:"scope,omitempty"`
+	Subject      string             `json:"subject"`
+	Body         string             `json:"body,omitempty"`
+	RawFormatted string             `json:"raw_formatted"`
+	Metrics      *GenerationMetrics `json:"metrics,omitempty"`
 }
 
 // ActionResult représente le retour d'une action exécutée par Python (commit, stage, push, save).
@@ -58,12 +93,13 @@ type DockerStatusResponse struct {
 
 // ReleaseNotesResponse contient le texte Markdown synthétisé par le LLM.
 type ReleaseNotesResponse struct {
-	Success     bool   `json:"success"`
-	Error       string `json:"error,omitempty"`
-	FromTag     string `json:"from_tag"`
-	ToTag       string `json:"to_tag"`
-	Markdown    string `json:"markdown"`
-	CommitCount int    `json:"commit_count"`
+	Success     bool               `json:"success"`
+	Error       string             `json:"error,omitempty"`
+	FromTag     string             `json:"from_tag"`
+	ToTag       string             `json:"to_tag"`
+	Markdown    string             `json:"markdown"`
+	CommitCount int                `json:"commit_count"`
+	Metrics     *GenerationMetrics `json:"metrics,omitempty"`
 }
 
 // CommitItem représente un commit dans l'historique Git.

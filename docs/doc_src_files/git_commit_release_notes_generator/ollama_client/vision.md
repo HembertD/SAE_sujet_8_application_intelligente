@@ -29,7 +29,7 @@ Ce module ne lit ni n'écrit aucun fichier (les octets d'image lui sont fournis 
 - validation : le code rejette toute description vide ;
 - robustesse : même mécanisme de retry unique que les autres générateurs du module (validation métier ET contenu non-JSON) ;
 - réutilisation : s'appuie sur `llm.call_chat_json()` (socle HTTP partagé) — le champ `images` d'un message passe directement à travers, aucune modification du socle n'a été nécessaire ;
-- simulation hors-ligne : si `config.MOCK_AI` est activé, délègue à `mock_llm.mock_describe_image()` sans requête réseau ;
+- simulation hors-ligne : si `config.MOCK_AI` est activé, le transport HTTP dans `llm.py` simule la réponse `/api/chat`, permettant à `describe_image_change()` d'exécuter toute sa chaîne (encodage base64, prompts, `call_chat_json`, validation) ;
 - vérifié en conditions réelles contre le serveur Ollama partagé (`qwen3-vl:8b-instruct`) : une comparaison de deux images (fond blanc → fond gris) a produit une description correcte du changement.
 
 ## Fonctions exposées

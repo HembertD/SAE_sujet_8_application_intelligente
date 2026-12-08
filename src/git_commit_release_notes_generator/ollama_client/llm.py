@@ -33,12 +33,7 @@ from git_commit_release_notes_generator.ollama_client.exceptions import (
     MalformedResponseError,
     OllamaCallError,
 )
-from git_commit_release_notes_generator.ollama_client.mock_llm import (
-    mock_call_chat,
-    mock_generate_commit_message,
-    mock_ping,
-    mock_token_metrics,
-)
+from git_commit_release_notes_generator.ollama_client.mock_llm import mock_ollama_urlopen
 
 logger = logging.getLogger(__name__)
 
@@ -288,45 +283,6 @@ def track_generation(
         _ACTIVE_TRACKER.reset(token)
 
 
-def record_mock_call(prompt_text: str, output_text: str, phase_hint: str = "generating") -> None:
-    """Enregistre et simule (si streaming) un appel mocké sur le traceur actif."""
-    tracker = _ACTIVE_TRACKER.get()
-    if tracker is None:
-        return
-    metrics = mock_token_metrics(prompt_text, output_text)
-    tracker.model = str(metrics["model"])
-    tracker.begin_call([{"role": "user", "content": prompt_text}])
-
-    if tracker.stream:
-        thinking_steps = 4
-        output_steps = 6
-        thinking_total = int(metrics["thinking_tokens"])
-        output_total = int(metrics["output_tokens"])
-
-        if tracker.phase != "vision":
-            tracker.set_phase("thinking", detail="Simulation de réflexion IA...")
-        for step in range(1, thinking_steps + 1):
-            if _MOCK_STREAM_DELAY_S > 0:
-                time.sleep(_MOCK_STREAM_DELAY_S)
-            tracker.active_thinking_tokens = (thinking_total * step) // thinking_steps
-            tracker.active_completion_tokens = tracker.active_thinking_tokens
-            if tracker.active_first_token_time is None:
-                tracker.active_first_token_time = time.perf_counter()
-            if tracker.first_token_time is None:
-                tracker.first_token_time = tracker.active_first_token_time
-            tracker.emit(force=True)
-
-        if tracker.phase != "vision":
-            tracker.set_phase(phase_hint, detail="Simulation de rédaction...")
-        for step in range(1, output_steps + 1):
-            if _MOCK_STREAM_DELAY_S > 0:
-                time.sleep(_MOCK_STREAM_DELAY_S)
-            tracker.active_output_tokens = (output_total * step) // output_steps
-            tracker.active_completion_tokens = thinking_total + tracker.active_output_tokens
-            tracker.emit(force=True)
-
-    tracker.finish_call(metrics)
-
 _JSON_SCHEMA = {
     "type": "object",
     "properties": {
@@ -435,18 +391,13 @@ def check_ollama_reachable(
     if validate_model:
         fetch_models = True
 
-    if config.MOCK_AI:
-        mock_data = mock_ping()
-        models = mock_data.get("installed_models", []) if fetch_models else []
-        return PingResult(reachable=True, latency_ms=10, installed_models=models)
-
     start = time.perf_counter()
     try:
         req = urllib.request.Request(
             f"{OLLAMA_BASE_URL.rstrip('/')}/api/version",
             headers={"User-Agent": "SmartCommit/1.0"},
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _urlopen(req, timeout=timeout) as resp:
             _ = resp.read()
         latency_ms = int((time.perf_counter() - start) * 1000)
 
@@ -455,7 +406,7 @@ def check_ollama_reachable(
             try:
                 tags_url = f"{OLLAMA_BASE_URL.rstrip('/')}/api/tags"
                 req_t = urllib.request.Request(tags_url, headers={"User-Agent": "SmartCommit/1.0"})
-                with urllib.request.urlopen(req_t, timeout=timeout) as resp_t:
+                with _urlopen(req_t, timeout=timeout) as resp_t:
                     data = json.loads(resp_t.read().decode("utf-8"))
                     raw_models = data.get("models", [])
                     for m in raw_models:
@@ -526,14 +477,6 @@ def _generate_commit_message_with_tracker(
 ) -> CommitMessage:
     diff_summary = _build_diff_summary(diff_files)
 
-    if config.MOCK_AI:
-        mock_msg = mock_generate_commit_message(diff_files, feedback=feedback)
-        mock_output = f"{mock_msg.type}: {mock_msg.subject}\n{mock_msg.body or ''}"
-        record_mock_call(f"{diff_summary}\n{feedback}", mock_output)
-        result = _apply_forced_type(mock_msg, forced_type)
-        result.metrics = tracker.to_metrics()
-        return result
-
     system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
     messages: list[dict] = [
         {"role": "system", "content": system_prompt},
@@ -589,9 +532,14 @@ def _build_diff_summary(diff_files: list[DiffFile]) -> str:
     return "\n\n".join(parts)
 
 
-def _call_chat(messages: list[dict]) -> dict:
+def _urlopen(request: urllib.request.Request, timeout: float):
+    """Point de transport HTTP unique vers Ollama (délègue au mock si MOCK_AI=True)."""
     if config.MOCK_AI:
-        return mock_call_chat(messages)
+        return mock_ollama_urlopen(request, timeout=timeout, stream_delay=_MOCK_STREAM_DELAY_S)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def _call_chat(messages: list[dict]) -> dict:
     return call_chat_json(messages, _JSON_SCHEMA)
 
 
@@ -668,10 +616,9 @@ def call_chat_json(messages: list[dict], json_schema: dict) -> dict:
     """Appelle /api/chat avec un `format` JSON contraint et renvoie le contenu parsé.
 
     Socle d'appel réutilisable par d'autres sous-modules ollama_client (ex:
-    résolution de conflits de merge) qui ont besoin de la même robustesse
-    réseau avec un schéma JSON différent. Ne gère pas MOCK_AI : chaque
-    appelant connaît son propre format de simulation et doit brancher son
-    propre mock avant d'arriver ici.
+    résolution de conflits de merge, release notes, vision) qui ont besoin de
+    la même robustesse réseau avec un schéma JSON différent. Le mode `MOCK_AI`
+    est géré de manière transparente au niveau du transport HTTP (`_urlopen`).
     """
     tracker = get_active_tracker()
     use_stream = bool(tracker is not None and tracker.stream)
@@ -696,7 +643,7 @@ def call_chat_json(messages: list[dict], json_schema: dict) -> dict:
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=OLLAMA_TIMEOUT_S) as response:
+        with _urlopen(request, timeout=OLLAMA_TIMEOUT_S) as response:
             final_payload, content = _consume_chat_response(response, use_stream, tracker)
     except urllib.error.HTTPError as e:
         if tracker is not None:

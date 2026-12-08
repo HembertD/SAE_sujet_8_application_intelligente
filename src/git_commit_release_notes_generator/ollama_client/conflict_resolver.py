@@ -22,14 +22,12 @@ import json
 import logging
 from pathlib import Path
 
-from git_commit_release_notes_generator import config
 from git_commit_release_notes_generator.models import ConflictResolution, ConflictSection
 from git_commit_release_notes_generator.ollama_client.exceptions import (
     ConflictResolutionError,
     MalformedResponseError,
 )
 from git_commit_release_notes_generator.ollama_client import llm
-from git_commit_release_notes_generator.ollama_client.mock_llm import mock_conflict_resolution
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +58,6 @@ def suggest_conflict_resolution(conflict: ConflictSection) -> ConflictResolution
         raise ValueError(
             "suggest_conflict_resolution() nécessite au moins un côté du conflit non vide."
         )
-
-    if config.MOCK_AI:
-        return mock_conflict_resolution(conflict)
 
     system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
     messages: list[dict] = [

@@ -138,7 +138,7 @@ def build_markdown() -> Path:
     pages = collect_user_pages(config)
 
     content = [
-        "# Documentation utilisateur - Gitelligence",
+        "# Documentation utilisateur - Gitelligence {-}",
         "",
         f"Date de génération : {date.today().isoformat()}",
         "",

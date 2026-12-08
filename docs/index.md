@@ -38,7 +38,7 @@ Si vous savez déjà utiliser un terminal, suivez la page [Démarrage rapide](ut
 
 Le guide utilisateur complet est aussi disponible sous forme de document unique :
 
-- <a href="../documentation.pdf" download>Télécharger la documentation utilisateur au format PDF</a>
+- <a href="documentation.pdf" download>Télécharger la documentation utilisateur au format PDF</a>
 
 Ce PDF contient uniquement la documentation utilisateur. La documentation technique n’y est pas incluse.
 <!-- PDF-EXCLUDE:END -->

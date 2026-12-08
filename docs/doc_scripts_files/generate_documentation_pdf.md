@@ -23,7 +23,7 @@ La documentation miroir technique n’est plus incluse dans le PDF : elle reste 
 - Les blocs délimités par `<!-- PDF-EXCLUDE:START -->` et `<!-- PDF-EXCLUDE:END -->` sont retirés du PDF (par exemple le lien de téléchargement du PDF dans l’accueil).
 - Les liens Markdown relatifs vers une autre page `.md` sont convertis en ancres internes `#titre-de-page`, afin d’être cliquables dans le PDF.
 - Les images sont limitées à 95 % de la largeur imprimable pour ne pas déborder de la page.
-- La couverture indique la date de génération et le résultat de `git describe` (ou le commit court, ou `inconnue`).
+- La couverture indique la date de génération et le résultat de `git describe` (ou le commit court, ou `inconnue`). Son titre H1 porte `{-}` pour ne pas être numéroté par Pandoc.
 - La table des matières garde la police normale (10 pt) et la même encre noire que le corps ; seul l’interlignage est ajusté pour éviter une page presque vide.
 - Les largeurs de colonne sont configurées pour que les numéros à deux chiffres (`11.10`, etc.) ne collent pas au titre.
 - Le script ne dépend que de `pathlib`, `shutil`, `subprocess`, `datetime`, `re`, `yaml` et des outils système Pandoc/XeLaTeX.

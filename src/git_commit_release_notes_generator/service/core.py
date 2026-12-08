@@ -49,7 +49,12 @@ def action_status(repo_path: str = ".") -> dict:
     """Renvoie l'état du dépôt Git pour le TUI Go.
 
     Format attendu côté Go :
-    {"is_git_repo": bool, "repo_path": str, "branch": str, "staged_count": int, "unstaged_count": int}
+    {"is_git_repo": bool, "repo_path": str, "branch": str, "staged_count": int, "unstaged_count": int,
+     "operation": str, "conflict_count": int, "merge_message": str}
+
+    `operation` vaut none, merge, rebase, cherry-pick ou revert : l'interface
+    doit orienter vers la résolution des conflits plutôt que vers un commit
+    classique tant que `conflict_count` > 0.
     """
     try:
         wrapper = GitWrapper(repo_path)
@@ -65,12 +70,21 @@ def action_status(repo_path: str = ".") -> dict:
         except Exception:
             branch = "HEAD"
 
-        # Nombre de fichiers indexés (staged)
+        # Nombre de fichiers indexés (staged). Les fichiers en conflit (U) sont
+        # exclus : ils ne sont pas prêts à être commités, et l'interface
+        # affichait sinon "Staged : 1" avec une liste de fichiers vide.
         try:
-            staged_lines = [l for l in repo.git.diff("--cached", "--name-only").splitlines() if l.strip()]
-            staged_count = len(staged_lines)
+            staged_count = len(wrapper.get_staged_file_names())
         except Exception:
             staged_count = 0
+
+        try:
+            state = wrapper.get_git_state()
+            operation = state.operation
+            conflict_count = len(wrapper.get_unmerged_paths())
+            merge_message = wrapper.get_merge_message()
+        except Exception:
+            operation, conflict_count, merge_message = "none", 0, ""
 
         # Nombre de fichiers non indexés (unstaged + untracked)
         try:
@@ -85,6 +99,9 @@ def action_status(repo_path: str = ".") -> dict:
             "branch": branch,
             "staged_count": staged_count,
             "unstaged_count": unstaged_count,
+            "operation": operation,
+            "conflict_count": conflict_count,
+            "merge_message": merge_message,
         }
     except Exception as e:
         logger.debug(f"action_status non git repo: {e}")
@@ -144,6 +161,17 @@ def action_stage_all(repo_path: str = ".") -> dict:
     """
     try:
         wrapper = GitWrapper(repo_path)
+        # Pendant un conflit, `git add -A` indexerait les fichiers avec leurs
+        # marqueurs <<<<<<< et Git les considérerait comme résolus.
+        unresolved = wrapper.get_unmerged_paths()
+        if unresolved:
+            return {
+                "success": False,
+                "error": (
+                    f"Conflits non résolus ({', '.join(unresolved)}) : résolvez-les avant d'indexer, "
+                    "sinon les marqueurs de conflit seraient indexés comme une résolution."
+                ),
+            }
         wrapper.repo.git.add("-A")
         return {
             "success": True,
@@ -434,14 +462,18 @@ def action_list_conflicts(repo_path: str = ".") -> dict:
     """Liste les fichiers en conflit de merge (ou rebase, cherry-pick...).
 
     Format attendu côté Go :
-    {"success": bool, "operation": str, "in_progress": bool,
+    {"success": bool, "operation": str, "in_progress": bool, "merge_message": str,
      "conflicts": [{"path", "conflict_type", "resolution_supported", "is_binary",
                     "reason", "section_count"}]}
+
+    `merge_message` est le message préparé par Git (ex: "Merge branch 'feature'"),
+    à proposer pour le commit qui termine le merge.
     """
     try:
         wrapper = GitWrapper(repo_path)
         state = wrapper.get_git_state()
         conflict_files = wrapper.get_conflict_files()
+        merge_message = wrapper.get_merge_message()
     except Exception as e:
         logger.error(f"action_list_conflicts error: {e}")
         return {"success": False, "error": str(e), "conflicts": []}
@@ -450,6 +482,7 @@ def action_list_conflicts(repo_path: str = ".") -> dict:
         "success": True,
         "operation": state.operation,
         "in_progress": state.in_progress,
+        "merge_message": merge_message,
         "conflicts": [
             {
                 "path": cf.path,
@@ -564,6 +597,55 @@ def action_apply_conflict(repo_path: str = ".", file_path: str = "", content_fil
     }
 
 
+def action_take_side(repo_path: str = ".", file_path: str = "", side: str = "") -> dict:
+    """Résout un conflit en gardant entièrement une version du fichier.
+
+    `side` : "ours" (version de la branche courante) ou "theirs" (version
+    entrante). Seule résolution possible pour un conflit binaire ou de
+    suppression. À n'appeler qu'après confirmation de l'utilisateur.
+
+    Format attendu côté Go :
+    {"success": bool, "message": str, "result": "kept" | "deleted"}
+    """
+    if not file_path.strip():
+        return {"success": False, "error": "Le paramètre --file (fichier en conflit) est requis."}
+    try:
+        wrapper = GitWrapper(repo_path)
+        result = wrapper.resolve_with_side(file_path, side)
+    except Exception as e:
+        logger.error(f"action_take_side error: {e}")
+        return {"success": False, "error": str(e)}
+
+    version = "votre version" if side == "ours" else "la version entrante"
+    detail = "fichier supprimé" if result == "deleted" else f"{version} conservée"
+    return {
+        "success": True,
+        "result": result,
+        "message": f"'{file_path}' résolu ({detail}) et marqué comme résolu (git add).",
+    }
+
+
+def action_abort_operation(repo_path: str = ".") -> dict:
+    """Annule le merge / rebase / cherry-pick / revert en cours (`git <op> --abort`).
+
+    Revient à l'état d'avant l'opération. À n'appeler qu'après confirmation.
+
+    Format attendu côté Go :
+    {"success": bool, "message": str, "operation": str}
+    """
+    try:
+        wrapper = GitWrapper(repo_path)
+        operation = wrapper.abort_operation()
+    except Exception as e:
+        logger.error(f"action_abort_operation error: {e}")
+        return {"success": False, "error": str(e)}
+    return {
+        "success": True,
+        "operation": operation,
+        "message": f"{operation} annulé : le dépôt est revenu à l'état d'avant l'opération.",
+    }
+
+
 def action_save_config(base_url: str = "", model: str = "", timeout: str = "", language: str = "") -> dict:
     """Action de notification de la sauvegarde de configuration.
 
@@ -626,6 +708,7 @@ def main() -> None:
     )
     parser.add_argument("--file", default="", help="Chemin (relatif au dépôt) du fichier en conflit")
     parser.add_argument("--resolved-content-file", default="", help="Fichier contenant la résolution validée à écrire")
+    parser.add_argument("--side", default="", help="Version à garder pour un conflit : ours ou theirs")
 
     args = parser.parse_args()
 
@@ -652,6 +735,8 @@ def main() -> None:
         "apply-conflict": lambda: action_apply_conflict(
             args.repo, file_path=args.file, content_file=args.resolved_content_file
         ),
+        "take-side": lambda: action_take_side(args.repo, file_path=args.file, side=args.side),
+        "abort-operation": lambda: action_abort_operation(args.repo),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,
         "check-env": action_check_env,

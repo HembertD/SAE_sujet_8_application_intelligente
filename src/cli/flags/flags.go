@@ -6,11 +6,11 @@ import "flag"
 // Tout drapeau déclaré ici est automatiquement enregistré dans le registre standard flag.CommandLine
 // et découvert dynamiquement par le système d'aide (--help).
 var (
-	Dev           = flag.Bool("dev", false, "Active le mode développement (débloque les options de mock pour développer l'application)")
-	MockInterface = flag.Bool("mockInterface", false, "Active le mockage complet de l'interface pour le développement (mode sans Git ni Python, requiert --dev)")
-	MockIA        = flag.Bool("mockIA", false, "Active le mockage de l'IA pour le développement (sans serveur Ollama, requiert --dev)")
-	DockerLLM     = flag.Bool("docker-llm", false, "Force l'usage du serveur Ollama local via Docker")
-	Repo          = flag.String("repo", ".", "Dépôt Git cible à analyser")
-	AppDir        = flag.String("app-dir", "", "Racine de l'application Gitelligence contenant le .env")
-	PythonBin     = flag.String("python-bin", "", "Chemin explicite vers l'interpréteur Python à utiliser (surcharge le .env et .venv)")
+	Dev           = flag.Bool("dev", false, "Active le mode développement (débloque les options avancées et de mock)")
+	MockInterface = flag.Bool("mockInterface", false, "Mock complet de l'interface pour les tests et démonstrations (requiert --dev, données fictives)")
+	MockIA        = flag.Bool("mockIA", false, "Mock de l'IA pour les tests et démonstrations (requiert --dev, réponses fictives)")
+	DockerLLM     = flag.Bool("docker-llm", false, "Utilise le serveur Ollama local via Docker (mode d'utilisation normal)")
+	Repo          = flag.String("repo", ".", "Dépôt Git cible à analyser (mode d'utilisation normal)")
+	AppDir        = flag.String("app-dir", "", "Racine de l'application Gitelligence contenant le .env (mode d'utilisation normal)")
+	PythonBin     = flag.String("python-bin", "", "Interpréteur Python explicite, option avancée de développement (requiert --dev ; sinon PYTHON_BIN dans le .env)")
 )

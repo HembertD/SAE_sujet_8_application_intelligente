@@ -10,13 +10,15 @@ Ce module centralise la déclaration de l'ensemble des options et drapeaux de la
 
 Toutes les options sont enregistrées directement dans le registre standard `flag.CommandLine` de Go :
 
-- **`Dev`** (`*bool`) : active le mode développeur, autorisant les drapeaux de simulation et débloquant l'accès à la modification des réglages de mock dans la configuration (défaut : `false`) ;
-- **`MockInterface`** (`*bool`) : force la simulation complète de l'interface en mode autonome, sans solliciter Git ni exécuter le backend Python (requiert `--dev`, défaut : `false`) ;
-- **`MockIA`** (`*bool`) : active la simulation déterministe des réponses du LLM hors-ligne sans serveur Ollama (requiert `--dev`, défaut : `false`) ;
-- **`DockerLLM`** (`*bool`) : force l'utilisation du serveur Ollama local conteneurisé sous Docker (défaut : `false`) ;
-- **`Repo`** (`*string`) : chemin vers le répertoire du dépôt Git cible à analyser (défaut : `"."`) ;
-- **`AppDir`** (`*string`) : chemin explicite vers la racine de l'application Gitelligence hébergeant le code Python et le fichier `.env` applicatif (auto-détecté par défaut) ;
-- **`PythonBin`** (`*string`) : chemin explicite vers l'interpréteur Python à utiliser, surchargeant le `.env` et le `.venv` (auto-détecté par défaut).
+- **Options d’utilisation normale** (accessibles sans `--dev`) :
+  - **`Repo`** (`*string`) : chemin vers le dépôt Git cible (défaut : `"."`) ;
+  - **`AppDir`** (`*string`) : racine de l’application Gitelligence contenant le `.env` (auto-détectée) ;
+  - **`DockerLLM`** (`*bool`) : utilise le serveur Ollama local conteneurisé sous Docker — c’est un vrai mode d’utilisation, pas un mock (défaut : `false`).
+- **Options de développement** (protégées par `--dev`) :
+  - **`Dev`** (`*bool`) : active le mode développeur et débloque les options avancées et de mock (défaut : `false`) ;
+  - **`MockInterface`** (`*bool`) : mock complet de l’interface pour les tests et démonstrations, sans Git ni Python (requiert `--dev`, défaut : `false`) ;
+  - **`MockIA`** (`*bool`) : mock du LLM renvoyant des réponses fictives, sans analyse réelle du diff (requiert `--dev`, défaut : `false`) ;
+  - **`PythonBin`** (`*string`) : interpréteur Python explicite, option avancée de développement (requiert `--dev` ; sinon définir `PYTHON_BIN` dans le `.env` ou utiliser le `.venv` détecté automatiquement).
 
 ## Guide Développeur : Ajouter un nouveau drapeau CLI
 

@@ -48,6 +48,29 @@ func main() {
 		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
 	}
 
+	// Options réservées au développement : --mockIA, --mockInterface et
+	// --python-bin. Les options d'utilisation normale (--repo, --app-dir,
+	// --docker-llm) restent accessibles sans --dev.
+	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag || *pythonBinFlag != "") {
+		flagsList := make([]string, 0, 3)
+		if *mockIAFlag {
+			flagsList = append(flagsList, "--mockIA")
+		}
+		if *mockInterfaceFlag {
+			flagsList = append(flagsList, "--mockInterface")
+		}
+		if *pythonBinFlag != "" {
+			flagsList = append(flagsList, "--python-bin")
+		}
+		ui.PrintErrorCard(
+			"Mode Développeur Requis",
+			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", strings.Join(flagsList, ", ")),
+			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s ...", strings.Join(flagsList, " ")),
+			"Pour un usage normal, configurez PYTHON_BIN dans le .env ou utilisez le .venv détecté automatiquement.",
+		)
+		os.Exit(1)
+	}
+
 	// Gestion rigoureuse des signaux OS pour restaurer le terminal (Ctrl+C)
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
@@ -57,21 +80,6 @@ func main() {
 		os.Exit(0)
 	}()
 	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
-
-	// En CLI, les flags de mock nécessitent impérativement le mode --dev
-	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
-		flagName := "--mockIA"
-		if *mockInterfaceFlag && *mockIAFlag {
-			flagName = "--mockIA et --mockInterface"
-		} else if *mockInterfaceFlag {
-			flagName = "--mockInterface"
-		}
-		ui.PrintErrorCard("Mode Développeur Requis",
-			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
-			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
-		)
-		os.Exit(1)
-	}
 
 	forceMockInterface := *mockInterfaceFlag
 	forceMockIA := *mockIAFlag

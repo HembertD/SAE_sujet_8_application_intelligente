@@ -26,10 +26,38 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: src/cli/go.mod
+          cache-dependency-path: |
+            src/cli/go.sum
+            test/cli/go.sum
 
-      - name: Run Go tests
+      # src/cli ne contient aucun test (go test y répond "no test files") :
+      # on y vérifie seulement que le CLI compile et passe go vet.
+      - name: Build and vet CLI
         working-directory: src/cli
-        run: go test ./...
+        run: |
+          go build ./...
+          go vet ./...
+
+      # Certains tests de test/cli lancent le vrai backend Python sur ce dépôt.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install GitPython "PyYAML>=6.0.3" "python-docx>=1.1.0" "pypdf>=5.0.0"
+
+      # test/cli est un module Go séparé (replace sae-git-cli => ../../src/cli) :
+      # un go test lancé dans src/cli ne l'exécute jamais. Pas de .venv en CI,
+      # d'où PYTHON_BIN vers l'interpréteur installé ci-dessus.
+      - name: Run Go tests (test/cli)
+        working-directory: test/cli
+        run: |
+          export PYTHON_BIN="$(command -v python)"
+          go test ./...
 
   python-tests:
     name: Python tests (module C)

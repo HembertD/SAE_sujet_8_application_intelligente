@@ -3,20 +3,21 @@ import pytest
 
 from git_commit_release_notes_generator import config
 from git_commit_release_notes_generator.ollama_client import llm
-from git_commit_release_notes_generator.service import core
 
 
 _SLOW_PING_TIMEOUT_S = 3.0
 
 
 @pytest.hookimpl(trylast=True)
-def pytest_collection_modifyitems(items):
-    """Saute les tests `slow` si le serveur Ollama ne répond pas.
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Saute les tests `slow` si le serveur Ollama ne répond pas, ou si le
+    modèle configuré (`OLLAMA_MODEL`) n'y est pas installé.
 
     Hors du réseau de l'IUT, chaque test `slow` attendait ~21 s que la
     connexion abandonne, puis échouait : plusieurs minutes perdues pour rien.
-    Un seul ping court suffit à le savoir. `trylast` : on s'exécute après le
-    filtre `-m "not slow"` de pytest.ini, donc aucun ping dans un run normal.
+    Un modèle absent les faisait tous échouer en 404. Un seul ping court
+    suffit à le savoir. `trylast` : on s'exécute après le filtre
+    `-m "not slow"` de pytest.ini, donc aucun ping dans un run normal.
     """
     slow_items = [item for item in items if item.get_closest_marker("slow")]
     if not slow_items:
@@ -27,14 +28,14 @@ def pytest_collection_modifyitems(items):
     mock_ai = config.MOCK_AI
     config.MOCK_AI = False
     try:
-        ping = llm.check_ollama_reachable(timeout=_SLOW_PING_TIMEOUT_S)
+        ping = llm.check_ollama_reachable(timeout=_SLOW_PING_TIMEOUT_S, validate_model=True)
     finally:
         config.MOCK_AI = mock_ai
     if ping.reachable:
         return
 
     skip = pytest.mark.skip(
-        reason=f"serveur Ollama injoignable ({llm.OLLAMA_BASE_URL}), tests réseau ignorés : {ping.error}"
+        reason=f"serveur Ollama inutilisable ({llm.OLLAMA_BASE_URL}), tests réseau ignorés : {ping.error}"
     )
     for item in slow_items:
         item.add_marker(skip)

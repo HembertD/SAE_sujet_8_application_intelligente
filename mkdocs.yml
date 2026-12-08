@@ -1,5 +1,5 @@
 site_name: Gitelligence - Application intelligente
-site_description: Documentation technique de Gitelligence
+site_description: Documentation utilisateur et technique de Gitelligence
 site_url: https://hembertd.github.io/SAE_sujet_8_application_intelligente/
 
 theme:
@@ -13,13 +13,25 @@ extra_javascript:
   - javascripts/dev_marker.js
 
 nav:
-  - Accueil: index.md
+  - Documentation utilisateur:
+      - Accueil: index.md
+      - Démarrage rapide: utilisateur/demarrage-rapide.md
+      - Installation: utilisateur/installation.md
+      - Configuration: utilisateur/configuration.md
+      - Prise en main: utilisateur/prise-en-main.md
+      - Générer un message de commit: utilisateur/generer-un-commit.md
+      - Générer des release notes: utilisateur/generer-des-release-notes.md
+      - Conflits Git: utilisateur/conflits-git.md
+      - Ollama et Docker: utilisateur/ollama-et-docker.md
+      - Dépannage: utilisateur/depannage.md
 
   - Documentation technique:
       - Code source:
           - Présentation: doc_src_files/README.md
           - CLI Go:
               - Point d'entrée: doc_src_files/cli/main.md
+              - Version: doc_src_files/cli/version/version.md
+              - Drapeaux CLI: doc_src_files/cli/flags/flags.md
               - Module Go: doc_src_files/cli/go_mod.md
               - Bridge:
                   - Client: doc_src_files/cli/bridge/client.md
@@ -31,8 +43,11 @@ nav:
               - UI:
                   - Boîtes: doc_src_files/cli/ui/box.md
                   - Notifications: doc_src_files/cli/ui/notification.md
+                  - Progression temps réel: doc_src_files/cli/ui/progress.md
                   - Spinner: doc_src_files/cli/ui/spinner.md
                   - Styles: doc_src_files/cli/ui/styles.md
+                  - Sélecteur: doc_src_files/cli/ui/selector.md
+                  - Aide: doc_src_files/cli/ui/help.md
               - Vues:
                   - Menu: doc_src_files/cli/views/menu_view.md
                   - Commit: doc_src_files/cli/views/commit_view.md
@@ -69,8 +84,7 @@ nav:
           - Dockerfile: doc_src_files/Dockerfile.md
           - Docker Compose: doc_src_files/docker-compose.md
           - Entrypoint: doc_src_files/entrypoint.md
-      - CLI Go (guide): explication_go_cli.md
-
+      - CLI Go (référence technique): explication_go_cli.md
       - Tests:
           - Présentation: doc_test_files/README.md
           - Core (point d'entrée): doc_test_files/test_core.md
@@ -89,24 +103,24 @@ nav:
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
               - Notifications: doc_test_files/cli/notification_test.md
+              - Progression temps réel: doc_test_files/cli/progress_test.md
+              - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md
           - Tests de situation:
               - Initialisation: doc_test_files/situation_test/init_test.md
               - Désinitialisation: doc_test_files/situation_test/deinit_test.md
-
       - CI et déploiement:
           - Déploiement de la documentation: deploiement_documentation.md
           - Tests automatiques via GitHub Actions: deploiement_tests_workflows.md
-
-  - Monitoring:
-      - Sprint 00: monitoring/sprint-00.md
-      - Sprint 01: monitoring/sprint-01.md
-      - Sprint 02: monitoring/sprint-02.md
-      - Sprint 03: monitoring/sprint-03.md
-      - Sprint 04: monitoring/sprint-04.md
-      - Sprint 05: monitoring/sprint-05.md
-      - Sprint 06: monitoring/sprint-06.md
-      - Sprint 07: monitoring/sprint-07.md
-      - Sprint 08: monitoring/sprint-08.md
-      - Sprint 09: monitoring/sprint-09.md
+      - Monitoring:
+          - Sprint 00: monitoring/sprint-00.md
+          - Sprint 01: monitoring/sprint-01.md
+          - Sprint 02: monitoring/sprint-02.md
+          - Sprint 03: monitoring/sprint-03.md
+          - Sprint 04: monitoring/sprint-04.md
+          - Sprint 05: monitoring/sprint-05.md
+          - Sprint 06: monitoring/sprint-06.md
+          - Sprint 07: monitoring/sprint-07.md
+          - Sprint 08: monitoring/sprint-08.md
+          - Sprint 09: monitoring/sprint-09.md

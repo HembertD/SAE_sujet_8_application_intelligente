@@ -9,8 +9,8 @@ Ce module orchestre le workflow interactif de génération, de validation et d'a
 ## Workflow en 4 étapes
 
 1. **Analyse du diff** : demande au backend Python la liste des fichiers modifiés et les affiche. Si aucun fichier n'est indexé, propose une indexation automatique (`git add -A`) via Python.
-2. **Génération par le LLM** : déclenche le spinner d'attente pendant que Python interroge le modèle distant.
-3. **Restitution structurée** : affiche la carte du message proposé au format Conventional Commits.
+2. **Génération par le LLM** : déclenche l'afficheur temps réel `ui.LiveProgress` (`GenerateCommitWithProgress`) montrant le chronomètre, les tokens consommés et le débit en direct pendant que Python interroge Ollama.
+3. **Restitution structurée** : affiche la carte du message proposé au format Conventional Commits ainsi que la carte de bilan `PrintGenerationMetricsCard` (durée et consommation exacte de tokens).
 4. **Boucle de décision utilisateur** :
    - `[V]` **Valider** : applique le commit via Git et propose d'enchaîner sur un `git push` (option masquée et bloquée si le message est en erreur, jusqu'à modification manuelle [M], régénération [R] ou imposition d'un type [T]) ;
    - `[R]` **Régénérer avec consigne** : demande à l'utilisateur un texte de feedback libre (avec astuce pour imposer un type ex: "type: fix", "c'est un feat") et relance l'inférence LLM avec ce contexte ;

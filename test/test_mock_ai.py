@@ -521,3 +521,25 @@ def test_mock_ai_contextual_responses_commit_and_release_notes(monkeypatch):
     assert "## Changements" in md
     assert "- [111aaaa] feat(cli): ajout du mode trace" in md
     assert "- [222bbbb] fix(bridge): corrige le timeout" in md
+
+
+def test_mock_generation_populates_metrics_and_streams(monkeypatch):
+    """En mode MOCK_AI, generate_commit_message et le flux --stream exposent des métriques cohérentes."""
+    monkeypatch.setattr(urllib.request, "urlopen", _forbid_network)
+    diff = [DiffFile(path="src/cli/main.go", status="M", added=12, removed=2, patch="+ func stream() {}")]
+    monkeypatch.setattr(llm, "_MOCK_STREAM_DELAY_S", 0.0)
+    events = []
+
+    with patch.object(config, "MOCK_AI", True):
+        with llm.track_generation(on_progress=events.append, stream=True):
+            msg = llm.generate_commit_message(diff)
+
+    assert msg.metrics is not None
+    assert msg.metrics.model == "mock-ia"
+    assert msg.metrics.prompt_tokens > 0
+    assert msg.metrics.completion_tokens > 0
+    assert msg.metrics.total_tokens == msg.metrics.prompt_tokens + msg.metrics.completion_tokens
+    assert len(events) >= 4
+    assert any(e["phase"] == "thinking" for e in events)
+    assert any(e["phase"] == "generating" for e in events)
+    assert events[-1]["prompt_estimated"] is False

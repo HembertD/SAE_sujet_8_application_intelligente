@@ -31,6 +31,7 @@ Ce fichier contient la suite de tests automatisés validant le simulateur HTTP O
 21. **`test_mock_ai_scenario_invalid_schema_once_retries_all_modules`** : valide la détection par `_validate()` puis la réussite au retry dans les 4 modules.
 22. **`test_mock_ai_scenario_incomplete_done_raises`** : valide le rejet d'une réponse tronquée (`done=False`, `done_reason="length"`).
 23. **`test_mock_ai_contextual_responses_commit_and_release_notes`** : valide l'activation de `MOCK_AI_CONTEXTUAL_RESPONSES=true` pour les commits et release notes.
+24. **`test_mock_generation_populates_metrics_and_streams`** : vérifie que le mode `MOCK_AI` alimente `CommitMessage.metrics` et émet les événements de progression NDJSON (`thinking`, `generating`) lorsque `track_generation(..., stream=True)` est actif.
 
 ## Stratégie de test
 

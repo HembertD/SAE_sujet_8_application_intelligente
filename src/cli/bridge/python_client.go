@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -44,10 +45,11 @@ func NewPythonClient(repoRoot string) *PythonClient {
 // programme avant d'en arriver là quand le mode mock-interface n'est pas actif.
 func NewPythonClientWithAppRoot(repoRoot, appRoot string) *PythonClient {
 	if appRoot == "" {
-		appRoot = FindAppRoot(repoRoot)
-	}
-	if isTestDir(repoRoot) {
-		appRoot = repoRoot
+		if isTestDir(repoRoot) {
+			appRoot = repoRoot
+		} else {
+			appRoot = FindAppRoot(repoRoot)
+		}
 	}
 	pyBin, err := resolvePythonBin(appRoot)
 
@@ -295,8 +297,8 @@ func resolvePythonBin(appRoot string) (string, error) {
 	return ResolvePythonBin(appRoot)
 }
 
-// runPythonCommand exécute la commande Python et récupère stdout
-func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
+// buildPythonCommand prépare la commande Python avec PYTHONPATH et variables d'environnement applicatives.
+func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	if p.pythonBinErr != nil {
 		return nil, p.pythonBinErr
 	}
@@ -374,17 +376,98 @@ func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
 		fmt.Sprintf("SMART_COMMIT_APP_ROOT=%s", p.appRoot),
 	)
 	cmd.Env = env
+	return cmd, nil
+}
+
+// runPythonCommand exécute la commande Python et récupère stdout
+func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
+	cmd, err := p.buildPythonCommand(args...)
+	if err != nil {
+		return nil, err
+	}
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
-	if err != nil {
+	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("%v (détail stderr : %s)", err, strings.TrimSpace(stderr.String()))
 	}
 
 	return stdout.Bytes(), nil
+}
+
+type pythonStreamEnvelope struct {
+	Event string          `json:"event"`
+	Data  json.RawMessage `json:"data,omitempty"`
+}
+
+// runPythonStreamingCommand exécute le backend Python avec --stream et remonte les événements de progression en temps réel.
+func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.GenerationProgress), args ...string) ([]byte, error) {
+	streamArgs := append(append([]string(nil), args...), "--stream")
+	cmd, err := p.buildPythonCommand(streamArgs...)
+	if err != nil {
+		return nil, err
+	}
+
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("impossible d'ouvrir le flux stdout Python : %w", err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("impossible de démarrer Python : %w", err)
+	}
+
+	scanner := bufio.NewScanner(stdoutPipe)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+
+	var finalPayload []byte
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+
+		var env pythonStreamEnvelope
+		if errUnmarshal := json.Unmarshal(line, &env); errUnmarshal != nil {
+			continue
+		}
+
+		switch env.Event {
+		case "progress":
+			if onProgress != nil {
+				var prog models.GenerationProgress
+				if json.Unmarshal(line, &prog) == nil {
+					onProgress(prog)
+				}
+			}
+		case "result":
+			if len(env.Data) > 0 {
+				finalPayload = append([]byte(nil), env.Data...)
+			}
+		default:
+			if env.Event == "" {
+				finalPayload = append([]byte(nil), line...)
+			}
+		}
+	}
+
+	scanErr := scanner.Err()
+	waitErr := cmd.Wait()
+	if waitErr != nil {
+		return nil, fmt.Errorf("%v (détail stderr : %s)", waitErr, strings.TrimSpace(stderr.String()))
+	}
+	if scanErr != nil {
+		return nil, fmt.Errorf("erreur de lecture du flux Python : %w", scanErr)
+	}
+	if len(finalPayload) == 0 {
+		return nil, fmt.Errorf("réponse finale absente du backend Python (stderr : %s)", strings.TrimSpace(stderr.String()))
+	}
+
+	return finalPayload, nil
 }
 
 // IsMock indique si le client est en mode test.
@@ -439,12 +522,23 @@ func (p *PythonClient) StageAll() (*models.ActionResult, error) {
 
 // GenerateCommit demande au backend Python d'interroger le LLM avec le diff
 func (p *PythonClient) GenerateCommit(feedback string) (*models.CommitProposal, error) {
+	return p.GenerateCommitWithProgress(feedback, nil)
+}
+
+// GenerateCommitWithProgress interroge le backend Python en mode streaming lorsque onProgress est fourni.
+func (p *PythonClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
 	args := []string{"--action", "generate-commit"}
 	if strings.TrimSpace(feedback) != "" {
 		args = append(args, "--feedback", feedback)
 	}
 
-	out, err := p.runPythonCommand(args...)
+	var out []byte
+	var err error
+	if onProgress != nil {
+		out, err = p.runPythonStreamingCommand(onProgress, args...)
+	} else {
+		out, err = p.runPythonCommand(args...)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -493,7 +587,19 @@ func (p *PythonClient) Push() (*models.ActionResult, error) {
 
 // GetReleaseNotes demande à Python de générer les notes de version entre deux tags
 func (p *PythonClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
-	out, err := p.runPythonCommand("--action", "release-notes", "--from", fromTag, "--to", toTag)
+	return p.GetReleaseNotesWithProgress(fromTag, toTag, nil)
+}
+
+// GetReleaseNotesWithProgress génère les notes de version en remontant la progression en temps réel.
+func (p *PythonClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	args := []string{"--action", "release-notes", "--from", fromTag, "--to", toTag}
+	var out []byte
+	var err error
+	if onProgress != nil {
+		out, err = p.runPythonStreamingCommand(onProgress, args...)
+	} else {
+		out, err = p.runPythonCommand(args...)
+	}
 	if err != nil {
 		return nil, err
 	}

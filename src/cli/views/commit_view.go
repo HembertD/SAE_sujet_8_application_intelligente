@@ -72,6 +72,9 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		if !isError {
 			fmt.Println()
 			ui.PrintCommitCard(proposal.Type, proposal.Scope, proposal.Subject, proposal.Body, width)
+			if proposal.Metrics != nil {
+				ui.PrintGenerationMetricsCard(proposal.Metrics, width)
+			}
 			fmt.Println()
 		}
 
@@ -177,17 +180,17 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	}
 }
 
-// generateCommit encapsule l'appel au LLM avec spinner et gestion standardisée des erreurs
+// generateCommit encapsule l'appel au LLM avec affichage temps réel (tokens/durée) et gestion standardisée des erreurs
 func generateCommit(client bridge.BackendClient, feedback string) (*models.CommitProposal, bool) {
-	actionLabel := "Génération du message de commit avec le LLM..."
+	actionLabel := "Génération du commit"
 	if feedback != "" {
-		actionLabel = fmt.Sprintf("Régénération avec consigne : \"%s\"...", feedback)
+		actionLabel = "Régénération avec consigne"
 	}
 
-	spinnerLLM := ui.NewSpinner(actionLabel)
-	spinnerLLM.Start()
-	proposal, errGen := client.GenerateCommit(feedback)
-	spinnerLLM.Stop("")
+	progress := ui.NewLiveProgress(actionLabel)
+	progress.Start()
+	proposal, errGen := client.GenerateCommitWithProgress(feedback, progress.Update)
+	progress.Stop()
 
 	isError := (errGen != nil) || (proposal != nil && (!proposal.Success || proposal.Subject == "" || strings.ToLower(proposal.Type) == "erreur"))
 	if isError {
@@ -204,6 +207,10 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 			"Ou saisissez manuellement votre message [M]",
 			"Vous pouvez aussi annuler l'opération et revenir au menu principal [A]",
 		)
+		if proposal != nil && proposal.Metrics != nil && (proposal.Metrics.DurationMs > 0 || proposal.Metrics.TotalTokens > 0) {
+			ui.PrintInfo(fmt.Sprintf("Durée avant échec : %s  •  Tokens consommés : %d",
+				ui.FormatDurationMs(proposal.Metrics.DurationMs), proposal.Metrics.TotalTokens))
+		}
 
 		if proposal == nil {
 			proposal = &models.CommitProposal{
@@ -425,4 +432,3 @@ func promptForcedType(reader *bufio.Reader, client bridge.BackendClient) (*model
 	proposal, isErr := generateCommit(client, feedback)
 	return proposal, isErr, false
 }
-

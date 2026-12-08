@@ -3,6 +3,7 @@ package cli_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -1002,6 +1003,81 @@ func TestVerifyPythonCandidate(t *testing.T) {
 	}
 	if len(reportInvalid.MissingDeps) != 2 {
 		t.Errorf("attendu 2 dépendances manquantes, obtenu %v", reportInvalid.MissingDeps)
+	}
+}
+
+func TestMockClientWithProgressAndMetrics(t *testing.T) {
+	mock := bridge.NewMockClient("/tmp/fake-repo")
+	mock.SimulateDelay = false
+
+	var commitEvents []models.GenerationProgress
+	proposal, err := mock.GenerateCommitWithProgress("", func(p models.GenerationProgress) {
+		commitEvents = append(commitEvents, p)
+	})
+	if err != nil {
+		t.Fatalf("GenerateCommitWithProgress échoué : %v", err)
+	}
+	if len(commitEvents) == 0 {
+		t.Errorf("attendu au moins un événement de progression sur GenerateCommitWithProgress")
+	}
+	if proposal.Metrics == nil || proposal.Metrics.TotalTokens <= 0 {
+		t.Errorf("attendu des métriques tokens sur CommitProposal, obtenu : %+v", proposal.Metrics)
+	}
+
+	var rnEvents []models.GenerationProgress
+	notes, err := mock.GetReleaseNotesWithProgress("v0.1.0", "v1.0.0", func(p models.GenerationProgress) {
+		rnEvents = append(rnEvents, p)
+	})
+	if err != nil {
+		t.Fatalf("GetReleaseNotesWithProgress échoué : %v", err)
+	}
+	if len(rnEvents) == 0 {
+		t.Errorf("attendu au moins un événement de progression sur GetReleaseNotesWithProgress")
+	}
+	if notes.Metrics == nil || notes.Metrics.TotalTokens <= 0 {
+		t.Errorf("attendu des métriques tokens sur ReleaseNotesResponse, obtenu : %+v", notes.Metrics)
+	}
+}
+
+func TestPythonClientStreamingCommitIntegration(t *testing.T) {
+	appRoot := bridge.FindAppRoot()
+	repoDir := t.TempDir()
+
+	// Prépare un dépôt Git minimal avec un fichier staged pour tester le flux --stream Go <-> Python
+	runGit := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repoDir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v échoué : %v (%s)", args, err, string(out))
+		}
+	}
+	runGit("init")
+	runGit("config", "user.name", "Test")
+	runGit("config", "user.email", "test@example.com")
+	if err := os.WriteFile(filepath.Join(repoDir, "hello.py"), []byte("print('hi')\n"), 0644); err != nil {
+		t.Fatalf("écriture hello.py : %v", err)
+	}
+	runGit("add", "hello.py")
+
+	// Force MOCK_AI=true sur l'environnement du sous-processus pour un test déterministe sans réseau
+	t.Setenv("MOCK_AI", "true")
+
+	client := bridge.NewPythonClientWithAppRoot(repoDir, appRoot)
+	var events []models.GenerationProgress
+	proposal, err := client.GenerateCommitWithProgress("", func(p models.GenerationProgress) {
+		events = append(events, p)
+	})
+	if err != nil {
+		t.Fatalf("GenerateCommitWithProgress PythonClient échoué : %v", err)
+	}
+	if !proposal.Success || proposal.Subject == "" {
+		t.Fatalf("proposition invalide : %+v", proposal)
+	}
+	if len(events) < 2 {
+		t.Errorf("attendu plusieurs événements streamés par Python, obtenu %d", len(events))
+	}
+	if proposal.Metrics == nil || proposal.Metrics.TotalTokens <= 0 {
+		t.Errorf("attendu métriques tokens peuplées par Python, obtenu : %+v", proposal.Metrics)
 	}
 }
 

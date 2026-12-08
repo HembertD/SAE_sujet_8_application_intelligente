@@ -20,6 +20,17 @@ Champs importants :
 - is_binary : indique si le fichier est binaire ;
 - patch : contenu brut du diff.
 
+### GenerationMetrics
+
+Regroupe les métriques d'exécution et de consommation de tokens d'une génération LLM :
+
+- `model` : nom du modèle Ollama utilisé ;
+- `prompt_tokens`, `completion_tokens`, `total_tokens` : compteurs de tokens en entrée, générés et total ;
+- `thinking_tokens`, `output_tokens` : ventilation optionnelle entre réflexion et contenu final ;
+- `duration_ms`, `server_duration_ms`, `load_duration_ms`, `prompt_eval_duration_ms`, `eval_duration_ms` : durées mesurées côté client et serveur Ollama (en ms) ;
+- `tokens_per_second` : débit moyen de génération ;
+- `attempts` : nombre d'appels effectués (incluant d'éventuels retries).
+
 ### CommitMessage
 
 Représente le message final de commit produit par le modèle.
@@ -29,7 +40,8 @@ Champs importants :
 - type : type Conventional Commits (feat, fix, docs, chore, etc.) ;
 - scope : portée optionnelle ;
 - subject : sujet principal ;
-- body : description détaillée optionnelle.
+- body : description détaillée optionnelle ;
+- metrics : objet `GenerationMetrics | None` optionnel (non inclus dans la comparaison par défaut).
 
 ### ConflictSection
 

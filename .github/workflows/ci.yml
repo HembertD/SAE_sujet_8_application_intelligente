@@ -40,15 +40,26 @@ jobs:
 
       # Certains tests de test/cli lancent le vrai backend Python sur ce dépôt.
       - name: Setup Python (pour les tests d'intégration du bridge Go)
+        id: setup-py
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install minimal Python bridge dependencies
+      - name: Cache Python virtualenv (.venv-go-bridge)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv-go-bridge
+          key: venv-go-bridge-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-v1
+
+      - name: Create .venv-go-bridge and install minimal dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
         run: |
-          python -m pip install --upgrade pip
-          pip install GitPython "PyYAML>=6.0.3" "python-docx>=1.1.0" "pypdf>=5.0.0"
+          python -m venv "${{ runner.temp }}/.venv-go-bridge"
+          "${{ runner.temp }}/.venv-go-bridge/bin/pip" install GitPython "PyYAML>=6.0.3" "python-docx>=1.1.0" "pypdf>=5.0.0"
+
+      - name: Activate .venv-go-bridge
+        run: echo "${{ runner.temp }}/.venv-go-bridge/bin" >> "$GITHUB_PATH"
 
       # test/cli est un module Go séparé (replace sae-git-cli => ../../src/cli) :
       # un go test lancé dans src/cli ne l'exécute jamais. Pas de .venv en CI,
@@ -95,15 +106,26 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Python
+        id: setup-py
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install dependencies
+      - name: Cache Python virtualenv (.venv)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Create .venv and install dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m venv "${{ runner.temp }}/.venv"
+          "${{ runner.temp }}/.venv/bin/pip" install -r requirements.txt
+
+      - name: Activate .venv
+        run: echo "${{ runner.temp }}/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Run pytest unit tests with coverage (hors slow et e2e)
         run: |
@@ -131,17 +153,31 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: src/cli/go.mod
+          cache-dependency-path: |
+            src/cli/go.sum
+            test/cli/go.sum
 
       - name: Setup Python
+        id: setup-py
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install dependencies
+      - name: Cache Python virtualenv (.venv)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Create .venv and install dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m venv "${{ runner.temp }}/.venv"
+          "${{ runner.temp }}/.venv/bin/pip" install -r requirements.txt
+
+      - name: Activate .venv
+        run: echo "${{ runner.temp }}/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Run E2E + full Python & CLI Go coverage
         env:
@@ -198,15 +234,26 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Python
+        id: setup-py
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install MkDocs
+      - name: Cache MkDocs virtualenv (.venv-docs)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv-docs
+          key: venv-docs-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-v1
+
+      - name: Create .venv-docs and install MkDocs
+        if: steps.cache-venv.outputs.cache-hit != 'true'
         run: |
-          python -m pip install --upgrade pip
-          pip install "mkdocs>=1.6.1" "mkdocs-material>=9.6.4" "PyYAML>=6.0.3"
+          python -m venv "${{ runner.temp }}/.venv-docs"
+          "${{ runner.temp }}/.venv-docs/bin/pip" install "mkdocs>=1.6.1" "mkdocs-material>=9.6.4" "PyYAML>=6.0.3"
+
+      - name: Activate .venv-docs
+        run: echo "${{ runner.temp }}/.venv-docs/bin" >> "$GITHUB_PATH"
 
       - name: Set documentation metadata
         id: meta

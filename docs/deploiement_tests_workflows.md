@@ -10,7 +10,7 @@ Le projet utilise l’intégration continue pour vérifier automatiquement la qu
 
 Un seul workflow est présent dans le dossier `.github/workflows/` :
 
-- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) avec résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`), seuils bloquants équilibrés (`>= 80 %` Go unitaire, `>= 85 %` Python unitaire, `>= 90 %` Python combiné et `>= 88 %` Go combiné) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`).
+- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) avec mise en cache des environnements virtuels Python (`actions/cache@v4` sur `.venv`) et des modules Go (`cache-dependency-path`), résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`), seuils bloquants équilibrés (`>= 80 %` Go unitaire, `>= 85 %` Python unitaire, `>= 90 %` Python combiné et `>= 88 %` Go combiné) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`).
 
 ## Workflow CI
 

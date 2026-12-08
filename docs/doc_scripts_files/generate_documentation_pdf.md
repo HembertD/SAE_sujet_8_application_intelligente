@@ -13,7 +13,7 @@ La documentation miroir technique n’est plus incluse dans le PDF : elle reste 
 1. `collect_pages()` parcourt récursivement une entrée de navigation (dictionnaires et listes) et collecte les couples `(titre, chemin relatif)` sans doublon.
 2. `collect_user_pages()` repère dans `mkdocs.yml` la section clé `Documentation utilisateur` et n’appelle `collect_pages()` que sur cette section. Une erreur explicite est levée si la section est absente ou vide.
 3. `build_markdown()` lit chaque page, résout les images locales par rapport au fichier Markdown source, ajoute une couverture avec la date du jour et la version Git du dépôt, puis écrit le résultat dans `.tmp-doc/documentation.md`.
-4. `main()` vérifie la présence de `pandoc` et `xelatex` (message d’installation `apt-get` sinon), puis lance `pandoc` avec les options `--from=markdown+raw_tex --standalone --number-sections --pdf-engine=xelatex`, des marges de 0,6 pouce, des liens colorés en bleu et les polices `DejaVu Sans` / `DejaVu Sans Mono`, vers `documentation.pdf` à la racine. La table des matières est insérée une seule fois via `\tableofcontents`, avec la police normale du document et un interlignage ajusté pour répartir les entrées sur deux pages équilibrées.
+4. `main()` vérifie la présence de `pandoc` et `xelatex` (message d’installation `apt-get` sinon), puis lance `pandoc` avec les options `--from=markdown+raw_tex --standalone --number-sections --pdf-engine=xelatex`, des marges de 0,6 pouce, des liens internes en noir et les polices `Lato` / `DejaVu Sans Mono`, vers `documentation.pdf` à la racine. Le fichier `assets/pdf/style.tex` est injecté via `--include-in-header` : il définit la palette Gitelligence, les titres, la table des matières, les en-têtes/pieds de page et la page de couverture.
 
 ## Points clés
 
@@ -22,8 +22,9 @@ La documentation miroir technique n’est plus incluse dans le PDF : elle reste 
 - Toute page référencée mais introuvable lève `FileNotFoundError` avec le chemin fautif.
 - Les liens Markdown relatifs vers une autre page `.md` sont convertis en ancres internes `#titre-de-page`, afin d’être cliquables dans le PDF.
 - Les images sont limitées à 95 % de la largeur imprimable pour ne pas déborder de la page.
-- La couverture indique la date de génération et le résultat de `git describe` (ou le commit court, ou `inconnue`). Son titre H1 porte `{-}` pour ne pas être numéroté par Pandoc.
-- La table des matières garde la police normale (10 pt) et la même encre noire que le corps ; seul l’interlignage est ajusté pour éviter une page presque vide.
+- La couverture est une vraie page de titre LaTeX avec le nom Gitelligence, la mention « Documentation utilisateur », la date et la version du dépôt. Elle n’est pas numérotée.
+- Le style `assets/pdf/style.tex` applique une palette bleu/cyan issue de l’interface, des titres colorés avec filet cyan, des en-têtes/pieds de page et des légendes de figures.
+- La table des matières garde la même encre noire que le corps ; son interlignage est ajusté pour répartir les entrées sur deux pages équilibrées.
 - Les largeurs de colonne sont configurées pour que les numéros à deux chiffres (`11.10`, etc.) ne collent pas au titre.
 - Le script ne dépend que de `pathlib`, `shutil`, `subprocess`, `datetime`, `re`, `yaml` et des outils système Pandoc/XeLaTeX.
 

@@ -55,7 +55,7 @@ def collect_user_pages(config: dict[str, Any]) -> list[tuple[str, str]]:
 def git_version() -> str:
     """Renvoie une version lisible du dépôt pour la page de couverture."""
     commands = (
-        ["git", "describe", "--tags", "--always", "--dirty"],
+        ["git", "describe", "--tags", "--always"],
         ["git", "rev-parse", "--short", "HEAD"],
     )
     for command in commands:
@@ -135,12 +135,23 @@ def build_markdown() -> Path:
     pages = collect_user_pages(config)
 
     content = [
-        "# Documentation utilisateur - Gitelligence {-}",
-        "",
-        f"Date de génération : {date.today().isoformat()}",
-        "",
-        f"Version du dépôt : {git_version()}",
-        "",
+        r"\begin{titlepage}",
+        r"\centering",
+        r"\vspace*{2.5cm}",
+        r"{\color{GitBlue}\fontsize{42}{50}\selectfont\bfseries Gitelligence}",
+        r"",
+        r"\vspace{0.4cm}",
+        r"{\color{GitCyan}\fontsize{20}{26}\selectfont Documentation utilisateur}",
+        r"",
+        r"\vspace{1.2cm}",
+        r"{\large Assistant Git intelligent}",
+        r"",
+        r"\vfill",
+        rf"Date de génération : {date.today().isoformat()}",
+        r"",
+        rf"Version du dépôt : {git_version()}",
+        r"",
+        r"\end{titlepage}",
         r"\newpage",
         "",
         r"\tableofcontents",
@@ -207,22 +218,11 @@ def main() -> None:
             "-V",
             "urlcolor=blue",
             "-V",
-            "mainfont=DejaVu Sans",
+            "mainfont=Lato",
             "-V",
             "monofont=DejaVu Sans Mono",
-            "-V",
-            (
-                r"header-includes=\renewcommand{\contentsname}{Table des matières}"
-                r"\makeatletter"
-                r"\renewcommand*\l@section{\@dottedtocline{1}{0.5em}{4em}}"
-                r"\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4em}}"
-                r"\renewcommand*\l@subsubsection{\@dottedtocline{3}{5em}{3.5em}}"
-                r"\let\OriginalTableOfContents\tableofcontents"
-                # Police inchangée (10 pt) : on ajuste seulement l'interlignage
-                # pour répartir le sommaire sur deux pages sans page trop vide.
-                r"\renewcommand{\tableofcontents}{\begingroup\fontsize{10pt}{13pt}\selectfont\OriginalTableOfContents\endgroup}"
-                r"\makeatother"
-            ),
+            "--include-in-header",
+            str(ROOT / "assets" / "pdf" / "style.tex"),
             "-o",
             "documentation.pdf",
         ],

@@ -100,6 +100,7 @@ nav:
           - Vision (images): doc_test_files/test_vision.md
           - Golden diffs: doc_test_files/fixtures/golden_diffs.md
           - Golden diffs (slow, réseau réel): doc_test_files/test_golden_diffs_slow.md
+          - Entrypoint Docker: doc_test_files/test_entrypoint.md
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
               - Notifications: doc_test_files/cli/notification_test.md

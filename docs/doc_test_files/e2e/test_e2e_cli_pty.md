@@ -15,6 +15,10 @@ Compile le vrai binaire CLI Go (`git-generator` depuis `src/cli`) et le pilote d
 5. **`test_cli_pty_config_ping_python_check_and_save_env`** : pilote `[3]` (`T` ping Ollama, `P` vérif Python, `M` modification et sauvegarde `.env` dans `--app-dir`).
 6. **`test_cli_pty_error_unreachable_and_retry_malformed_once`** : vérifie le comportement du TUI face à `MOCK_AI_SCENARIO=unreachable` et le retry transparent sur `malformed_once`.
 7. **`test_cli_pty_chained_pdf_image_large_into_release_notes`** : enchaîne deux commits réels via le TUI (PDF puis image + gros texte) suivis de la génération et sauvegarde des release notes.
+8. **`test_cli_refuses_mock_interface_and_bad_python_bin`** : valide le refus `--mockInterface` sans `--dev` et l'arrêt contrôlé sur un `--python-bin` introuvable.
+9. **`test_cli_pty_select_commit_arrows_scroll_and_cancel`** : teste toutes les touches de navigation (`j`/`k`, flèches, `PageUp`/`PageDown`, `Home`/`End`, `g`/`G`, `q`) sur plus de 10 commits.
+10. **`test_cli_pty_commit_with_real_push_and_mock_interface`** : exécute un vrai `git push` vers un dépôt bare local ainsi qu'une session `--dev --mockInterface`.
+11. **`test_cli_pty_main_flags_signal_and_selector_step2_cancel`** : couvre `--mockIA`, `--docker-llm`, les sondes Python en échec au démarrage (`missing_deps` / `app_load_error`), l'annulation à l'étape 2 du sélecteur (`Échap`) et l'arrêt propre sur `SIGTERM`.
 
 ## Exécution
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -490,3 +491,208 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
     assert any(t["has_images"] for t in chat_traces)
     assert any("Rapport technique PDF" in "\n".join(t["user_contents"]) for t in chat_traces)
     assert any(t["schema_keys"] == ["markdown"] for t in chat_traces)
+
+
+def test_cli_refuses_mock_interface_and_bad_python_bin(cli_binary: Path, tmp_path: Path) -> None:
+    """Vérifie le refus de --mockInterface sans --dev et l'erreur Python invalide au démarrage."""
+    repo_dir = create_text_repo(tmp_path / "repo_bad_py", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    proc_no_dev = subprocess.run(
+        [str(cli_binary), "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_no_dev.returncode == 1
+
+    proc_both = subprocess.run(
+        [str(cli_binary), "--mockInterface", "--mockIA", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_both.returncode == 1
+
+    proc_bad_py = subprocess.run(
+        [
+            str(cli_binary),
+            "--dev",
+            "--repo",
+            str(repo_dir),
+            "--app-dir",
+            str(app_dir),
+            "--python-bin",
+            str(tmp_path / "missing_python"),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_bad_py.returncode == 1
+    assert "Environnement Python Invalide" in proc_bad_py.stdout
+
+
+def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_path: Path) -> None:
+    """Teste toutes les touches de navigation du sélecteur (flèches, PageUp/Down, Home/End, j/k, q) sur >10 commits."""
+    repo_dir = create_release_notes_repo(tmp_path / "repo_scroll", commit_count=15, with_tags=True)
+    Repo(repo_dir).create_tag("v1.0.0-alpha.beta.gamma.delta.epsilon.omega.release")
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        child.expect("Choisissez une option")
+        child.send("2\r")
+        child.expect("Sélection du commit de DÉPART")
+        # Navigation complète dans le viewport (>10 commits) en attendant chaque re-rendu
+        for key in ("k", "j", "\x1b[B", "\x1b[A", "\x1b[6~", "\x1b[5~", "\x1b[F", "j", "\x1b[H", "G", "g", "z"):
+            child.send(key)
+            child.expect(r"Commit \d+/16")
+        child.send("q")        # Annulation
+        child.expect("Opération annulée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+    assert child.exitstatus == 0
+
+
+def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_path: Path) -> None:
+    """Teste un vrai git push depuis [1] (remote bare local) ainsi que le mode --mockInterface."""
+    bare = tmp_path / "remote.git"
+    Repo.init(bare, bare=True)
+    repo_dir = create_text_repo(tmp_path / "repo_push", staged=True)
+    repo = Repo(repo_dir)
+    repo.create_remote("origin", str(bare))
+    branch = repo.active_branch.name
+    repo.git.push("-u", "origin", branch)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        child.expect("Choisissez une option")
+        child.send("1\r")
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("V\r")
+        child.expect("Commit créé avec succès")
+        child.expect(r"git push.*\[o/N\]")
+        child.send("o\r")
+        child.expect("poussées avec succès")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+    assert child.exitstatus == 0
+
+    # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [4]
+    env = build_mock_env()
+    env["TERM"] = "xterm-256color"
+    mock_child = pexpect.spawn(
+        str(cli_binary),
+        ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=str(ROOT),
+        env=env,
+        encoding="utf-8",
+        timeout=25,
+        dimensions=(40, 120),
+    )
+    try:
+        mock_child.expect("Choisissez une option")
+        mock_child.send("1\r")
+        mock_child.expect(r"Votre choix \(V/R/T/M/A\)")
+        mock_child.send("V\r")
+        mock_child.expect(r"git push.*\[o/N\]")
+        mock_child.send("o\r")
+        mock_child.expect("Appuyez sur Entrée pour continuer")
+        mock_child.send("\r")
+        mock_child.expect("Choisissez une option")
+        mock_child.send("4\r")
+        mock_child.expect(pexpect.EOF)
+    finally:
+        mock_child.close()
+    assert mock_child.exitstatus == 0
+
+
+def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, tmp_path: Path) -> None:
+    """Couvre les branches restantes de main.go (--mockIA, --docker-llm, SIGTERM, choix invalide) et l'annulation à l'étape 2 du sélecteur."""
+    repo_dir = create_release_notes_repo(tmp_path / "repo_sig", commit_count=4, with_tags=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    # 1. --mockIA seul sans --dev
+    proc_mock_ia = subprocess.run(
+        [str(cli_binary), "--mockIA", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_mock_ia.returncode == 1
+
+    # 2. --python-bin avec missing_deps puis app_load_error
+    for name, payload in (
+        ("py_missing_deps.sh", '{"executable":"/p","version":"3.14","missing_deps":["git"],"app_load_error":"","success":false}'),
+        ("py_app_err.sh", '{"executable":"/p","version":"3.14","missing_deps":[],"app_load_error":"import boom","success":false}'),
+    ):
+        script = tmp_path / name
+        script.write_text(f"#!/bin/sh\necho '{payload}'\n", encoding="utf-8")
+        script.chmod(0o755)
+        proc = subprocess.run(
+            [str(cli_binary), "--repo", str(repo_dir), "--app-dir", str(app_dir), "--python-bin", str(script)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 1
+        assert "Environnement Python Invalide" in proc.stdout
+
+    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [4]
+    env = build_mock_env()
+    env["TERM"] = "xterm-256color"
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, extra_cli_args=["--docker-llm"])
+    try:
+        child.expect("Choisissez une option")
+        child.send("9\r")
+        child.expect("Choisissez une option")
+        child.send("2\r")
+        child.expect("Sélection du commit de DÉPART")
+        child.send("\r")
+        child.expect("Sélection du commit d'ARRIVÉE")
+        child.send("\x1b")
+        child.expect("Opération annulée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+    assert child.exitstatus == 0
+
+    # 4. Signal SIGTERM capturé proprement par main.go
+    sig_child = pexpect.spawn(
+        str(cli_binary),
+        ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=str(ROOT),
+        env=env,
+        encoding="utf-8",
+        timeout=25,
+        dimensions=(40, 120),
+    )
+    try:
+        sig_child.expect("Choisissez une option")
+        sig_child.kill(signal.SIGTERM)
+        sig_child.expect("Arrêt de Gitelligence")
+        sig_child.expect(pexpect.EOF)
+    finally:
+        sig_child.close()
+    assert sig_child.exitstatus == 0

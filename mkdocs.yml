@@ -88,7 +88,9 @@ nav:
           - Golden diffs (slow, réseau réel): doc_test_files/test_golden_diffs_slow.md
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
+              - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
               - Notifications: doc_test_files/cli/notification_test.md
+              - Vues & UI: doc_test_files/cli/ui_views_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md
           - Tests E2E:

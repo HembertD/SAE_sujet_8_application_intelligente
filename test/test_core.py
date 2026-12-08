@@ -538,3 +538,161 @@ def test_action_commits_error():
         assert result["success"] is False
         assert "Git repository unreadable" in result["error"]
         assert result["commits"] == []
+
+
+def test_action_status_detached_head_unborn_and_diff_errors(tmp_path):
+    # Dépôt vide (HEAD invalide) : active_branch.name vaut master par défaut,
+    # puis on vérifie le repli "HEAD" si active_branch lève TypeError/Exception.
+    empty_repo = tmp_path / "empty_repo"
+    Repo.init(empty_repo)
+    st_empty = core.action_status(str(empty_repo))
+    assert st_empty["is_git_repo"] is True
+    assert st_empty["branch"]
+
+    # Detached HEAD
+    detached_repo = tmp_path / "detached"
+    repo = Repo.init(detached_repo)
+    repo.config_writer().set_value("user", "name", "T").set_value("user", "email", "t@t.fr").set_value("commit", "gpgsign", "false").release()
+    (detached_repo / "a.txt").write_text("hi\n", encoding="utf-8")
+    repo.index.add(["a.txt"])
+    c = repo.index.commit("init")
+    repo.git.checkout("--detach", c.hexsha)
+    st_det = core.action_status(str(detached_repo))
+    assert st_det["branch"] == c.hexsha[:7]
+
+    # Branches TypeError (HEAD invalide) / Exception sur active_branch et erreurs git.diff
+    class _BrokenGit:
+        def diff(self, *_a, **_k):
+            raise RuntimeError("diff broken")
+
+    class _RaiseTypeErrorBranch:
+        @property
+        def name(self):
+            raise TypeError("detached")
+
+    class _RaiseRuntimeBranch:
+        @property
+        def name(self):
+            raise RuntimeError("branch error")
+
+    with patch.object(core, "GitWrapper") as mock_gw:
+        mock_gw.return_value.repo.working_tree_dir = str(detached_repo)
+        mock_gw.return_value.repo.git_dir = str(detached_repo / ".git")
+        mock_gw.return_value.repo.active_branch = _RaiseTypeErrorBranch()
+        mock_gw.return_value.repo.head.is_valid.return_value = False
+        mock_gw.return_value.repo.git = _BrokenGit()
+        mock_gw.return_value.repo.untracked_files = []
+        st_err = core.action_status(str(detached_repo))
+        assert st_err["branch"] == "HEAD"
+        assert st_err["staged_count"] == 0
+        assert st_err["unstaged_count"] == 0
+
+        mock_gw.return_value.repo.active_branch = _RaiseRuntimeBranch()
+        st_err2 = core.action_status(str(detached_repo))
+        assert st_err2["branch"] == "HEAD"
+
+
+def test_core_error_paths_on_non_git_and_exceptions(tmp_path):
+    non_git = str(tmp_path / "not_a_repo")
+    (tmp_path / "not_a_repo").mkdir()
+
+    assert core.action_diff(non_git)["success"] is False
+    assert core.action_stage_all(non_git)["success"] is False
+    assert core.action_generate_commit(non_git)["success"] is False
+    assert core.action_apply_commit(non_git, "feat: msg")["success"] is False
+    assert core.action_list_conflicts(non_git)["success"] is False
+    assert core.action_resolve_conflict(non_git, file_path="a.py")["success"] is False
+
+    # action_generate_commit avec image absente de diff_files + exception inattendue
+    fake_diff = [DiffFile(path="code.py", status="M", added=1, removed=0, patch="+x")]
+    extra_img = ImageChange(path="absent.png", status="A", old_bytes=None, new_bytes=b"\x89PNG")
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[extra_img]):
+            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("git_commit_release_notes_generator.service.core.describe_image_change", return_value="img desc"):
+                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=CommitMessage("feat", None, "ok", None)) as spy_gen:
+                        res = core.action_generate_commit(str(ROOT))
+                        assert res["success"] is True
+                        assert any(df.path == "absent.png" for df in spy_gen.call_args.args[0])
+
+                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=RuntimeError("boom")):
+                        res_boom = core.action_generate_commit(str(ROOT))
+                        assert res_boom["success"] is False
+                        assert "boom" in res_boom["error"]
+
+
+def test_action_push_success_and_failure_with_bare_remote(tmp_path):
+    bare = tmp_path / "remote.git"
+    Repo.init(bare, bare=True)
+    local_dir = tmp_path / "local"
+    local = Repo.init(local_dir)
+    local.config_writer().set_value("user", "name", "T").set_value("user", "email", "t@t.fr").set_value("commit", "gpgsign", "false").release()
+    (local_dir / "f.txt").write_text("1\n", encoding="utf-8")
+    local.index.add(["f.txt"])
+    local.index.commit("init")
+    local.create_remote("origin", str(bare))
+    branch = local.active_branch.name
+    local.git.push("-u", "origin", branch)
+
+    (local_dir / "f.txt").write_text("2\n", encoding="utf-8")
+    local.index.add(["f.txt"])
+    local.index.commit("second")
+    ok_res = core.action_push(str(local_dir))
+    assert ok_res["success"] is True
+
+    # Force l'échec du push (remote invalide)
+    local.remotes.origin.set_url(str(tmp_path / "missing_remote.git"))
+    err_res = core.action_push(str(local_dir))
+    assert err_res["success"] is False
+    assert "git push" in err_res["error"]
+
+
+def test_action_release_notes_default_tags_and_conflict_edge_cases(tmp_path):
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_commits_between_tags", return_value=[]):
+        rn = core.action_release_notes(str(ROOT), from_tag="", to_tag="")
+        assert rn["success"] is True
+        assert rn["from_tag"] == "v0.1.0"
+        assert rn["to_tag"] == "HEAD"
+
+    # action_resolve_conflict sur conflit tronqué et erreur inattendue
+    from git_commit_release_notes_generator.models import ConflictFile, ConflictSection
+
+    repo = _make_merge_conflict(tmp_path)
+    trunc_cf = ConflictFile(
+        path="calc.py",
+        conflict_type="both_modified",
+        resolution_supported=True,
+        truncated=True,
+        sections=[ConflictSection(file_path="calc.py", ours="a", theirs="b")],
+    )
+    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_conflict_files", return_value=[trunc_cf]):
+        res_trunc = core.action_resolve_conflict(str(repo), file_path="calc.py")
+        assert res_trunc["success"] is False
+        assert "volumineux" in res_trunc["error"]
+
+    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+        with patch("git_commit_release_notes_generator.service.core.suggest_conflict_resolution", side_effect=RuntimeError("unexpected")):
+            res_unexp = core.action_resolve_conflict(str(repo), file_path="calc.py")
+            assert res_unexp["success"] is False
+            assert "unexpected" in res_unexp["error"]
+
+    # action_apply_conflict sur fichier non en conflit
+    res_file = tmp_path / "res.txt"
+    res_file.write_text("clean\n", encoding="utf-8")
+    res_apply_err = core.action_apply_conflict(str(repo), file_path="README.md", content_file=str(res_file))
+    assert res_apply_err["success"] is False
+
+
+def test_core_main_unknown_action_and_uncaught_exception(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["core.py", "--action", "action-bidon"])
+    core.main()
+    out_unknown = json.loads(capsys.readouterr().out.strip())
+    assert out_unknown["success"] is False
+    assert "action inconnue" in out_unknown["error"]
+
+    monkeypatch.setattr(sys, "argv", ["core.py", "--action", "check-env"])
+    with patch.object(core, "action_check_env", side_effect=RuntimeError("crash main")):
+        core.main()
+    out_crash = json.loads(capsys.readouterr().out.strip())
+    assert out_crash["success"] is False
+    assert "crash main" in out_crash["error"]

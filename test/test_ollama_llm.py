@@ -361,3 +361,66 @@ def test_diff_summary_marks_binary_files_explicitly():
 
     assert "archive.zip (statut=A, binaire" in summary
     assert "app.py (statut=M, +1/-0)\n+x = 1" in summary
+
+
+def test_diff_file_rejects_conflicting_is_binary_and_binary():
+    with pytest.raises(TypeError):
+        DiffFile(path="a.bin", status="M", added=0, removed=0, is_binary=True, binary=False)
+
+
+def test_ping_result_indexing_equality_and_non_dict_tags(monkeypatch):
+    res = llm.PingResult(reachable=True, error=None, latency_ms=12, installed_models=["m1"])
+    assert res[0] is True
+    assert res[1] is None
+    assert (res == res) is True
+    assert (res == "autre") is False
+
+    responses = [
+        _FakeResponse({"version": "0.1.30"}),
+        _FakeResponse({"models": ["pas-un-dict", {"id": 1}, {"name": "m1"}]}),
+    ]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+    ping = llm.check_ollama_reachable(fetch_models=True)
+    assert ping.installed_models == ["m1"]
+
+
+def test_call_chat_json_handles_http_error_unreadable_plain_text_invalid_json_and_bad_content(monkeypatch):
+    import io
+
+    err_unreadable = urllib.error.HTTPError("http://x", 502, "Bad Gateway", None, None)
+    err_unreadable.read = lambda: (_ for _ in ()).throw(OSError("stream closed"))  # type: ignore[assignment]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(err_unreadable))
+    with pytest.raises(llm.OllamaCallError, match="502"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+    err_plain = urllib.error.HTTPError("http://x", 503, "Unavailable", None, io.BytesIO(b"serveur surcharge"))
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(err_plain))
+    with pytest.raises(llm.OllamaCallError, match="serveur surcharge"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+    class _RawResp:
+        def __init__(self, raw: bytes):
+            self._raw = raw
+        def read(self):
+            return self._raw
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _RawResp(b"{not json"))
+    with pytest.raises(llm.OllamaCallError, match="Réponse non-JSON"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+    monkeypatch.setattr(
+        llm.urllib.request,
+        "urlopen",
+        lambda *a, **k: _FakeResponse({"done": True, "done_reason": "stop", "message": {"content": None}}),
+    )
+    with pytest.raises(llm.OllamaCallError, match="sans contenu exploitable"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+
+def test_validate_rejects_empty_and_too_long_subject():
+    assert "manquant ou vide" in (llm._validate({"type": "feat", "subject": "   "}) or "")
+    assert "trop long" in (llm._validate({"type": "feat", "subject": "a" * 73}) or "")

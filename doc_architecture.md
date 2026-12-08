@@ -148,7 +148,10 @@ Exemples :
 │     ├─ cli/
 │     │  ├─ go_mod.md
 │     │  ├─ bridge_test.md
-│     │  └─ notification_test.md
+│     │  ├─ bridge_docker_test.md
+│     │  ├─ notification_test.md
+│     │  ├─ release_notes_test.md
+│     │  └─ ui_views_test.md
 │     ├─ test_core.md
 │     ├─ test_git_wrapper.md
 │     ├─ test_ollama_llm.md
@@ -169,7 +172,11 @@ Exemples :
 │  ├─ cli/
 │  │  ├─ go.mod
 │  │  ├─ bridge_test.go
-│  │  └─ notification_test.go
+│  │  ├─ bridge_docker_test.go
+│  │  ├─ fake_python_test.go
+│  │  ├─ notification_test.go
+│  │  ├─ release_notes_test.go
+│  │  └─ ui_views_test.go
 │  ├─ test_core.py
 │  ├─ test_git_wrapper.py
 │  ├─ test_ollama_llm.py

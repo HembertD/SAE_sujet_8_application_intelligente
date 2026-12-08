@@ -17,7 +17,15 @@ def _reload_with_env(monkeypatch, tmp_path: Path, env_content: str):
     """Recharge `config` avec un `.env` isolé et sans variables système."""
     (tmp_path / ".env").write_text(env_content, encoding="utf-8")
     monkeypatch.setenv("GITELLIGENCE_APP_ROOT", str(tmp_path))
-    for key in ("OLLAMA_BASE_URL", "OLLAMA_MODEL", "USE_DOCKER_LLM"):
+    for key in (
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_S",
+        "OLLAMA_NUM_CTX",
+        "USE_DOCKER_LLM",
+        "APP_LANGUAGE",
+        "MOCK_AI",
+    ):
         monkeypatch.delenv(key, raising=False)
     return importlib.reload(config)
 
@@ -65,4 +73,39 @@ def test_default_model_remains_iut_reference(monkeypatch, tmp_path):
         assert cfg.OLLAMA_MODEL == "gemma4:26b"
         assert cfg.OLLAMA_BASE_URL == "http://10.22.28.190:11434"
     finally:
+        _restore_config(monkeypatch)
+
+
+def test_load_env_ignores_comments_empty_keys_and_handles_open_error(monkeypatch, tmp_path):
+    try:
+        cfg = _reload_with_env(
+            monkeypatch,
+            tmp_path,
+            "# commentaire\n\ninvalide_sans_egal\n=valeur_sans_cle\n"
+            "OLLAMA_TIMEOUT_S=45\nOLLAMA_NUM_CTX=16384\nAPP_LANGUAGE=en\nMOCK_AI=true\n",
+        )
+        assert cfg.OLLAMA_TIMEOUT_S == 45.0
+        assert cfg.OLLAMA_NUM_CTX == 16384
+        assert cfg.APP_LANGUAGE == "en"
+        assert cfg.MOCK_AI is True
+
+        # Déduplication quand GITELLIGENCE_APP_ROOT pointe sur la racine du dépôt
+        root_dir = Path(__file__).resolve().parent.parent
+        monkeypatch.setenv("GITELLIGENCE_APP_ROOT", str(root_dir))
+        monkeypatch.setenv("OLLAMA_MODEL", "custom:7b")
+        with monkeypatch.context() as mp:
+            mp.setattr(Path, "is_file", lambda _self: False)
+            env_data = cfg.load_env()
+        assert env_data["OLLAMA_MODEL"] == "custom:7b"
+
+        # Erreur de lecture ignorée proprement
+        monkeypatch.setenv("GITELLIGENCE_APP_ROOT", str(tmp_path))
+
+        def _fail_open(*_a, **_k):
+            raise OSError("permission denied")
+
+        monkeypatch.setattr("builtins.open", _fail_open)
+        assert isinstance(cfg.load_env(), dict)
+    finally:
+        monkeypatch.delenv("OLLAMA_MODEL", raising=False)
         _restore_config(monkeypatch)

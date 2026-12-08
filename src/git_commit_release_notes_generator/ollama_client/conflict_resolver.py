@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import textwrap
 from pathlib import Path
 
 from git_commit_release_notes_generator import config
@@ -93,7 +95,8 @@ def suggest_conflict_resolution(conflict: ConflictSection) -> ConflictResolution
         error = _validate(raw)
         if error is None:
             return ConflictResolution(
-                resolved_code=raw["resolved_code"], explanation=raw["explanation"]
+                resolved_code=_realign_indentation(conflict, raw["resolved_code"]),
+                explanation=raw["explanation"],
             )
 
         last_error = error
@@ -116,6 +119,34 @@ def _build_conflict_prompt(conflict: ConflictSection) -> str:
     if conflict.context_after:
         parts.append(f"Contexte juste après le conflit (lecture seule) :\n{conflict.context_after}")
     return "\n\n".join(parts)
+
+
+def _common_indent(text: str) -> str:
+    """Préfixe d'indentation (espaces/tabulations) commun à toutes les lignes non vides."""
+    indents = [line[: len(line) - len(line.lstrip(" \t"))] for line in text.splitlines() if line.strip()]
+    return os.path.commonprefix(indents) if indents else ""
+
+
+def _realign_indentation(conflict: ConflictSection, resolved_code: str) -> str:
+    """Réapplique l'indentation des deux côtés du conflit si le LLM l'a perdue.
+
+    Le code résolu remplace tel quel la section dans le fichier : un LLM qui
+    "normalise" l'extrait en retirant les espaces de tête (constaté en réel sur
+    un corps de fonction Python) produit un fichier invalide. L'indentation
+    relative entre les lignes du bloc est conservée ; seule la base commune est
+    rétablie. Garanti par le code, pas seulement par la consigne du prompt.
+    """
+    sides = "\n".join(side for side in (conflict.ours, conflict.theirs) if side.strip())
+    expected = _common_indent(sides)
+    if not expected or _common_indent(resolved_code).startswith(expected):
+        return resolved_code
+
+    logger.warning(
+        "Indentation perdue par le LLM dans la résolution de %s : réalignée sur %r.",
+        conflict.file_path,
+        expected,
+    )
+    return textwrap.indent(textwrap.dedent(resolved_code), expected)
 
 
 def _validate(raw: dict) -> str | None:

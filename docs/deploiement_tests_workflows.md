@@ -10,7 +10,7 @@ Le projet utilise l’intégration continue pour vérifier automatiquement la qu
 
 Un seul workflow est présent dans le dossier `.github/workflows/` :
 
-- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) avec résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`, sans seuil bloquant) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`).
+- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) avec résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`), seuils bloquants équilibrés (`>= 80 %` Go unitaire, `>= 85 %` Python unitaire, `>= 90 %` Python combiné et `>= 88 %` Go combiné) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`).
 
 ## Workflow CI
 
@@ -23,7 +23,7 @@ Le fichier `.github/workflows/ci.yml` est déclenché sur les `push` (toutes bra
 Ce job vérifie l'ensemble du code Go du CLI :
 
 1. configuration de Go à partir de `src/cli/go.mod` et de Python (`GitPython`, `PyYAML`) pour les tests d'intégration du bridge ;
-2. exécution de `go test -v ./...` dans `src/cli` et de `go test -v -cover -coverpkg=sae-git-cli/...` dans `test/cli` avec résumé via `go tool cover -func` ;
+2. exécution de `go test -v ./...` dans `src/cli` et de `go test -v -cover -coverpkg=sae-git-cli/...` dans `test/cli` avec résumé via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`) ;
 3. compilation du binaire CLI (`go build -o /tmp/git-generator .`).
 
 #### `python-tests`
@@ -33,17 +33,18 @@ Ce job exécute les tests unitaires rapides du backend Python avec mesure de cou
 ```bash
 python -m pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
 python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+python -m coverage report --fail-under=85
 ```
 
 #### `e2e-scenarios`
 
-Ce job exécute les tests Python (unitaires + E2E) et instrumente le binaire CLI Go (`go build -cover` + `GOCOVERDIR`) avec `COVERAGE_PROCESS_START` pour inclure les sous-processus `core.py` dans la couverture :
+Ce job exécute les tests Python (unitaires + E2E) et instrumente le binaire CLI Go (`go build -cover` + `GOCOVERDIR`) avec `COVERAGE_PROCESS_START` pour inclure les sous-processus `core.py` dans la couverture, puis fusionne la couverture Go unitaire + E2E :
 
 ```bash
 python -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
 ```
 
-Le résumé Markdown natif (`coverage report --format=markdown`) et la couverture du binaire Go (`go tool covdata percent`) sont publiés dans `$GITHUB_STEP_SUMMARY` sans seuil bloquant.
+Le résumé Markdown natif (`coverage report --format=markdown`) et la couverture Go combinée (`go tool covdata percent`) sont publiés dans `$GITHUB_STEP_SUMMARY`, puis les seuils minimaux sont vérifiés (`--fail-under=90` en Python et `>= 88 %` en Go combiné).
 
 *(Le job `e2e-gui-playwright` viendra compléter ce pipeline dès le raccordement de la branche `feature/gui`, en réutilisant la même fabrique de dépôts et `MOCK_AI_TRACE_FILE`.)*
 

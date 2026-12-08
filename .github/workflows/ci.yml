@@ -57,6 +57,20 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Enforce Go unit coverage threshold (>= 80%)
+        working-directory: src/cli
+        run: |
+          python - "${{ runner.temp }}/go-unit.out" << 'EOF'
+          import re, subprocess, sys
+          out = subprocess.check_output(["go", "tool", "cover", "-func", sys.argv[1]], text=True)
+          m = re.search(r"^total:\s+\(statements\)\s+([0-9.]+)%", out, re.M)
+          assert m, f"Ligne total introuvable dans go tool cover:\n{out}"
+          pct = float(m.group(1))
+          print(f"Couverture Go unitaire : {pct:.1f}% (seuil minimal : 80.0%)")
+          if pct < 80.0:
+              sys.exit(f"ÉCHEC : couverture Go unitaire {pct:.1f}% < 80.0%")
+          EOF
+
       - name: Build CLI binary
         working-directory: src/cli
         run: go build -o /tmp/git-generator .
@@ -91,6 +105,9 @@ jobs:
             python -m coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Enforce Python unit coverage threshold (>= 85%)
+        run: python -m coverage report --fail-under=85
+
   e2e-scenarios:
     name: E2E tests (backend + CLI PTY avec Mock IA)
     runs-on: ubuntu-latest
@@ -115,14 +132,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run E2E + full Python & CLI PTY coverage
+      - name: Run E2E + full Python & CLI Go coverage
         env:
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
           COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
           GOCOVERDIR: ${{ runner.temp }}/gocov-e2e
         run: |
-          mkdir -p "$GOCOVERDIR"
+          mkdir -p "$GOCOVERDIR" "${{ runner.temp }}/gocov-unit"
           python -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
+          (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
 
       - name: Publish combined coverage summary
         run: |
@@ -130,11 +149,27 @@ jobs:
             echo "### Python (unitaires + E2E + sous-processus \`core.py\`)"
             python -m coverage report --format=markdown
             echo ""
-            echo "### Go (binaire \`git-generator\` via E2E PTY)"
+            echo "### Go (unitaires + binaire \`git-generator\` via E2E PTY)"
             echo '```text'
-            (cd src/cli && go tool covdata percent -i="${{ runner.temp }}/gocov-e2e")
+            (cd src/cli && go tool covdata percent -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e")
+            (cd src/cli && go tool cover -func="${{ runner.temp }}/gocov-merged.out" | tail -n 1)
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce combined coverage thresholds (>= 90% Python, >= 88% Go)
+        run: |
+          python -m coverage report --fail-under=90
+          (cd src/cli && python - "${{ runner.temp }}/gocov-merged.out" << 'EOF'
+          import re, subprocess, sys
+          out = subprocess.check_output(["go", "tool", "cover", "-func", sys.argv[1]], text=True)
+          m = re.search(r"^total:\s+\(statements\)\s+([0-9.]+)%", out, re.M)
+          assert m, f"Ligne total introuvable dans go tool cover:\n{out}"
+          pct = float(m.group(1))
+          print(f"Couverture Go combinée : {pct:.1f}% (seuil minimal : 88.0%)")
+          if pct < 88.0:
+              sys.exit(f"ÉCHEC : couverture Go combinée {pct:.1f}% < 88.0%")
+          EOF
+          )
 
   # Le job e2e-gui-playwright sera branché ici dès le merge de feature/gui
   # sur dev, en réutilisant test/e2e/repo_factory.py et MOCK_AI_TRACE_FILE.

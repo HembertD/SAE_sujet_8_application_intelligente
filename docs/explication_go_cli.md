@@ -72,7 +72,7 @@ go test -v ./...
 
 ## Comment Go communique avec Python (Le Pont / Bridge)
 
-Toute la communication repose sur le paquet [`src/cli/bridge/`](file:///SAE_sujet_8_application_intelligente/src/cli/bridge/), structuré autour de l'interface Go idiomatique `BackendClient`.
+Toute la communication repose sur le module partagé [`src/bridge/`](file:///SAE_sujet_8_application_intelligente/src/bridge/), structuré autour de l'interface Go idiomatique `BackendClient`. Utilisé à la fois par le CLI (`src/cli/`) et la GUI (`src/gui/`), ce pont découple totalement les interfaces du backend Python.
 
 ### Le mécanisme d'appel système (`exec.Command`)
 Go n'utilise pas de socket réseau ou de serveur HTTP local pour parler à Python (ce qui serait lourd et risquerait des conflits de ports).  
@@ -173,23 +173,29 @@ Lorsque l'utilisateur modifie la configuration depuis l'écran `[3]` de la CLI (
 
 ---
 
-## Architecture Interne du Code Go (`src/cli/`)
+## Architecture Interne du Code Go (`src/bridge/` & `src/cli/`)
 
 ### Arborescence détaillée
 ```text
-src/cli/
-├── go.mod                     # Définition du module Go (go 1.22, 0 dépendance externe)
-├── main.go                    # Point d'entrée, capture Ctrl+C, boucle du menu
+src/bridge/                    # Module Go partagé par le CLI et la GUI (sae-git-bridge)
+├── go.mod                     # Définition du module partagé (go 1.22)
+├── client.go                  # Interface BackendClient et coordinateur BridgeClient
+├── python_client.go           # Implémentation réelle (exec.Command & unmarshal JSON)
+├── mock_client.go             # Implémentation simulation / mock pour mode démo & tests
+├── env.go                     # Gestionnaire autonome du fichier .env (lecture/écriture)
 ├── models/
 │   └── types.go               # Structs Go typées mappées sur les schémas JSON
-├── bridge/
-│   ├── client.go              # Interface BackendClient et coordinateur BridgeClient
-│   ├── python_client.go       # Implémentation réelle (exec.Command & unmarshal JSON)
-│   ├── mock_client.go         # Implémentation simulation / mock pour mode démo & tests
-│   └── env.go                 # Gestionnaire autonome du fichier .env (lecture/écriture)
+└── notifications/
+    └── notification.go        # Notifications système de bureau multi-plateformes
+
+src/cli/                       # Frontend terminal TUI (sae-git-cli, dépend de sae-git-bridge)
+├── go.mod                     # Déclare la dépendance vers ../bridge
+├── main.go                    # Point d'entrée, capture Ctrl+C, boucle du menu
 ├── ui/
 │   ├── styles.go              # Codes ANSI, TrueColor, calcul VisualLen, StripANSI
 │   ├── box.go                 # Tracé des fenêtres, bordures Unicode, tableaux
+│   ├── notification.go        # Délégation vers sae-git-bridge/notifications
+│   ├── selector.go            # Sélecteur interactif au clavier
 │   └── spinner.go             # Goroutine de chargement dynamique avec chronomètre
 └── views/
     ├── menu_view.go           # Écran 1 : Accueil et affichage du contexte dépôt
@@ -199,10 +205,11 @@ src/cli/
 ```
 
 ### Rôle de chaque paquet :
-* **`models`** : Ne contient aucune logique. Seulement les définitions de structures (`RepoStatus`, `DiffFile`, `CommitProposal`, `ConfigResponse`, etc.).
-* **`bridge`** : Expose l'interface `BackendClient` et orchestre les communications avec Python ou le mock.
-* **`ui`** : La boîte à outils graphique. Gère l'affichage à l'écran, les couleurs, les bordures et les animations.
-* **`views`** : Contient les 4 écrans interactifs. Chaque vue prend en paramètre le `bufio.Reader`, l'interface `BackendClient` et le `RepoStatus`.
+* **`sae-git-bridge/models`** : Ne contient aucune logique. Seulement les définitions de structures (`RepoStatus`, `DiffFile`, `CommitProposal`, `ConfigResponse`, etc.).
+* **`sae-git-bridge`** : Expose l'interface `BackendClient` et orchestre les communications avec Python ou le mock pour le CLI et la GUI.
+* **`sae-git-bridge/notifications`** : Gère les notifications de bureau multi-plateformes partagées entre CLI et GUI.
+* **`sae-git-cli/ui`** : La boîte à outils graphique terminal. Gère l'affichage à l'écran, les couleurs, les bordures et les animations.
+* **`sae-git-cli/views`** : Contient les 4 écrans interactifs. Chaque vue prend en paramètre le `bufio.Reader`, l'interface `BackendClient` et le `RepoStatus`.
 
 
 ## Fonctionnement Écran par Écran

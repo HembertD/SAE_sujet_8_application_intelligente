@@ -9,10 +9,9 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
-	"sae-git-cli/ui"
-	"sae-git-cli/views"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
+	"sae-git-bridge/notifications"
 )
 
 // App structure centrale orchestrant l'application Wails et le pontage vers le backend Python.
@@ -44,15 +43,22 @@ func NewApp(repoRoot, appRoot string, devMode, forceMockInterface, forceMockIA, 
 
 // startup est appelé par Wails au démarrage du cycle de vie de l'application.
 func (a *App) startup(ctx context.Context) {
+	a.mu.Lock()
 	a.ctx = ctx
-	ui.SetNotificationsEnabled(bridge.ReadEnableNotificationsFromEnv(a.appRoot))
+	appRoot := a.appRoot
+	a.mu.Unlock()
+	notifications.SetNotificationsEnabled(bridge.ReadEnableNotificationsFromEnv(appRoot))
 }
 
 // initClient initialise ou réinitialise le BackendClient en fonction du dépôt actuel.
 func (a *App) initClient() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.initClientLocked()
+}
 
+// initClientLocked réinitialise a.client ; l'appelant doit détenir a.mu.Lock().
+func (a *App) initClientLocked() {
 	if a.appRoot == "" {
 		a.appRoot = bridge.FindAppRoot()
 	}
@@ -67,10 +73,13 @@ func (a *App) initClient() {
 
 // ChooseDirectory ouvre un sélecteur natif de répertoire du système d'exploitation.
 func (a *App) ChooseDirectory() (string, error) {
-	if a.ctx == nil {
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if ctx == nil {
 		return "", fmt.Errorf("contexte wails non initialisé")
 	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+	dir, err := wailsRuntime.OpenDirectoryDialog(ctx, wailsRuntime.OpenDialogOptions{
 		Title: "Sélectionner un dépôt Git",
 	})
 	if err != nil {
@@ -84,8 +93,10 @@ func (a *App) SetTargetRepo(repoPath string) (*models.RepoStatus, error) {
 	if repoPath == "" {
 		return nil, fmt.Errorf("chemin de dépôt vide")
 	}
+	a.mu.Lock()
 	a.repoRoot = repoPath
-	a.initClient()
+	a.initClientLocked()
+	a.mu.Unlock()
 	return a.GetRepoStatus()
 }
 
@@ -140,7 +151,7 @@ func (a *App) StageAll() (*models.ActionResult, error) {
 	}
 	res, err := client.StageAll()
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Tous les fichiers ont été indexés (git add -A)")
+		notifications.NotifySuccess("Tous les fichiers ont été indexés (git add -A)")
 	}
 	return res, err
 }
@@ -162,27 +173,27 @@ func (a *App) GenerateCommit(feedback string) (*models.CommitProposal, error) {
 			_, _ = client.StageAll()
 		} else if status.StagedCount == 0 && status.UnstagedCount == 0 {
 			errEmpty := fmt.Errorf("aucune modification détectée dans le dépôt (ni indexée, ni non-indexée)")
-			ui.NotifyCommitGenerated(false, errEmpty.Error())
+			notifications.NotifyCommitGenerated(false, errEmpty.Error())
 			return nil, errEmpty
 		}
 	}
 
 	proposal, err := client.GenerateCommit(feedback)
 	if err != nil {
-		ui.NotifyCommitGenerated(false, err.Error())
+		notifications.NotifyCommitGenerated(false, err.Error())
 		return nil, err
 	}
 	if proposal != nil && !proposal.Success {
-		ui.NotifyCommitGenerated(false, proposal.Error)
+		notifications.NotifyCommitGenerated(false, proposal.Error)
 	} else {
-		ui.NotifyCommitGenerated(true)
+		notifications.NotifyCommitGenerated(true)
 	}
 	return proposal, nil
 }
 
 // ImposeCommitType régénère une proposition de commit en imposant un type Conventional Commit strict (comme l'option [T] du CLI).
 func (a *App) ImposeCommitType(chosenType string, comment string) (*models.CommitProposal, error) {
-	feedback := views.BuildForcedTypeFeedback(chosenType, comment)
+	feedback := bridge.BuildForcedTypeFeedback(chosenType, comment)
 	return a.GenerateCommit(feedback)
 }
 
@@ -196,7 +207,7 @@ func (a *App) ApplyCommit(message string) (*models.ActionResult, error) {
 	}
 	res, err := client.ApplyCommit(message)
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Commit créé et enregistré avec succès !")
+		notifications.NotifySuccess("Commit créé et enregistré avec succès !")
 	}
 	return res, err
 }
@@ -211,7 +222,7 @@ func (a *App) Push() (*models.ActionResult, error) {
 	}
 	res, err := client.Push()
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Branches poussées vers le dépôt distant avec succès !")
+		notifications.NotifySuccess("Branches poussées vers le dépôt distant avec succès !")
 	}
 	return res, err
 }
@@ -226,13 +237,13 @@ func (a *App) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesRespon
 	}
 	notes, err := client.GetReleaseNotes(fromTag, toTag)
 	if err != nil {
-		ui.NotifyReleaseNotesGenerated(false, err.Error())
+		notifications.NotifyReleaseNotesGenerated(false, err.Error())
 		return nil, err
 	}
 	if notes != nil && !notes.Success {
-		ui.NotifyReleaseNotesGenerated(false, notes.Error)
+		notifications.NotifyReleaseNotesGenerated(false, notes.Error)
 	} else {
-		ui.NotifyReleaseNotesGenerated(true)
+		notifications.NotifyReleaseNotesGenerated(true)
 	}
 	return notes, nil
 }
@@ -269,7 +280,7 @@ func (a *App) SaveConfig(baseURL, model string, timeout float64, mockInterface b
 	}
 	res, err := client.SaveConfigWithDockerLLM(baseURL, model, timeout, mockInterface, dockerLLM, mockAI)
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Configuration mise à jour dans le .env")
+		notifications.NotifySuccess("Configuration mise à jour dans le .env")
 		a.initClient()
 	}
 	return res, err
@@ -280,7 +291,7 @@ func (a *App) SaveNotifications(enabled bool) (*models.ActionResult, error) {
 	a.mu.RLock()
 	appRoot := a.appRoot
 	a.mu.RUnlock()
-	ui.SetNotificationsEnabled(enabled)
+	notifications.SetNotificationsEnabled(enabled)
 	if err := bridge.WriteNotificationsSetting(appRoot, enabled); err != nil {
 		return &models.ActionResult{Success: false, Error: err.Error()}, err
 	}
@@ -337,16 +348,7 @@ func (a *App) SavePythonBin(candidatePyBin string, isAuto bool) (*models.ActionR
 	}
 
 	// Réinitialise le client pour activer le nouvel interpréteur
-	if a.appRoot == "" {
-		a.appRoot = bridge.FindAppRoot()
-	}
-	a.client = bridge.NewBackendClientWithAppRoot(
-		a.repoRoot,
-		a.appRoot,
-		a.forceMockInterface,
-		a.forceMockIA,
-		a.forceDockerLLM,
-	)
+	a.initClientLocked()
 
 	return &models.ActionResult{
 		Success: true,
@@ -375,7 +377,7 @@ func (a *App) SaveReleaseNotesMarkdown(filename, content string) error {
 	}
 	err := client.SaveMarkdownFile(filename, content)
 	if err == nil {
-		ui.NotifySuccess(fmt.Sprintf("Fichier %s enregistré avec succès !", filename))
+		notifications.NotifySuccess(fmt.Sprintf("Fichier %s enregistré avec succès !", filename))
 	}
 	return err
 }
@@ -401,7 +403,7 @@ func (a *App) StartDockerOllama() (*models.ActionResult, error) {
 	}
 	res, err := client.StartDockerOllama()
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Conteneur Ollama démarré avec succès !")
+		notifications.NotifySuccess("Conteneur Ollama démarré avec succès !")
 	}
 	return res, err
 }
@@ -416,7 +418,7 @@ func (a *App) StopDockerOllama() (*models.ActionResult, error) {
 	}
 	res, err := client.StopDockerOllama()
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Conteneur Ollama arrêté !")
+		notifications.NotifySuccess("Conteneur Ollama arrêté !")
 	}
 	return res, err
 }
@@ -431,7 +433,7 @@ func (a *App) RestartDockerOllama() (*models.ActionResult, error) {
 	}
 	res, err := client.RestartDockerOllama()
 	if err == nil && res != nil && res.Success {
-		ui.NotifySuccess("Conteneur Ollama redémarré !")
+		notifications.NotifySuccess("Conteneur Ollama redémarré !")
 	}
 	return res, err
 }

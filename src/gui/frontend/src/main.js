@@ -465,6 +465,17 @@ async function changeRepository(newPath) {
     try {
         const status = await appApi.SetTargetRepo(newPath);
         showToast("Dépôt cible mis à jour : " + newPath, "success");
+
+        // Réinitialisation des caches et panneaux liés au dépôt précédent
+        selectedDiffIndex = 0;
+        rnAllCommits = [];
+        rnSelectedStartSha = "";
+        rnSelectedEndSha = "";
+        const rnResult = document.getElementById('rn-result-area');
+        if (rnResult) rnResult.style.display = 'none';
+        const postPrompt = document.getElementById('post-commit-push-prompt');
+        if (postPrompt) postPrompt.style.display = 'none';
+
         updateRepoStatusDisplay(status);
         await refreshAll();
     } catch (err) {
@@ -624,10 +635,11 @@ async function checkOllamaStatus() {
     try {
         const ping = await appApi.PingOllama();
         if (ping && kpiStatus) {
-            kpiStatus.textContent = ping.available 
-                ? `En ligne (${ping.latency_ms} ms)` 
+            const isReachable = !!(ping.reachable || ping.available);
+            kpiStatus.textContent = isReachable
+                ? `En ligne (${ping.latency_ms} ms)`
                 : "Indisponible / Hors-ligne";
-            kpiStatus.style.color = ping.available ? "#34d399" : "#fb7185";
+            kpiStatus.style.color = isReachable ? "#34d399" : "#fb7185";
         }
     } catch (err) {
         if (kpiStatus) {
@@ -806,55 +818,49 @@ async function handlePush() {
 // --------------------------------------------------------------------------
 // 8. GÉNÉRATEUR CONVENTIONAL COMMITS
 // --------------------------------------------------------------------------
-async function triggerCommitGeneration(feedback = "") {
+async function runCommitGeneration(fetchProposal, errorPrefix, successToast = "") {
     if (!appApi) return;
     const loadingEl = document.getElementById('commit-loading');
     const proposalArea = document.getElementById('commit-proposal-area');
     const feedbackArea = document.getElementById('commit-feedback-area');
     const forcedTypeArea = document.getElementById('commit-forced-type-area');
+    const postPrompt = document.getElementById('post-commit-push-prompt');
     const genBtn = document.getElementById('commit-generate-btn');
 
     if (loadingEl) loadingEl.style.display = 'flex';
     if (proposalArea) proposalArea.style.display = 'none';
     if (feedbackArea) feedbackArea.style.display = 'none';
     if (forcedTypeArea) forcedTypeArea.style.display = 'none';
+    if (postPrompt) postPrompt.style.display = 'none';
     if (genBtn) genBtn.disabled = true;
 
     try {
-        const proposal = await appApi.GenerateCommit(feedback);
+        const proposal = await fetchProposal();
         applyCommitProposalToView(proposal);
+        if (successToast && proposal && proposal.success) {
+            showToast(successToast, "info");
+        }
     } catch (err) {
-        showToast("Erreur génération commit : " + err, "error");
+        showToast(`${errorPrefix} : ${err}`, "error");
     } finally {
         if (loadingEl) loadingEl.style.display = 'none';
         if (genBtn) genBtn.disabled = false;
     }
 }
 
+async function triggerCommitGeneration(feedback = "") {
+    return runCommitGeneration(
+        () => appApi.GenerateCommit(feedback),
+        "Erreur génération commit"
+    );
+}
+
 async function triggerCommitGenerationWithType(chosenType, comment = "") {
-    if (!appApi) return;
-    const loadingEl = document.getElementById('commit-loading');
-    const proposalArea = document.getElementById('commit-proposal-area');
-    const feedbackArea = document.getElementById('commit-feedback-area');
-    const forcedTypeArea = document.getElementById('commit-forced-type-area');
-    const genBtn = document.getElementById('commit-generate-btn');
-
-    if (loadingEl) loadingEl.style.display = 'flex';
-    if (proposalArea) proposalArea.style.display = 'none';
-    if (feedbackArea) feedbackArea.style.display = 'none';
-    if (forcedTypeArea) forcedTypeArea.style.display = 'none';
-    if (genBtn) genBtn.disabled = true;
-
-    try {
-        const proposal = await appApi.ImposeCommitType(chosenType, comment);
-        applyCommitProposalToView(proposal);
-        showToast(`Commit régénéré avec le type imposé : ${chosenType}`, "info");
-    } catch (err) {
-        showToast("Erreur type imposé : " + err, "error");
-    } finally {
-        if (loadingEl) loadingEl.style.display = 'none';
-        if (genBtn) genBtn.disabled = false;
-    }
+    return runCommitGeneration(
+        () => appApi.ImposeCommitType(chosenType, comment),
+        "Erreur type imposé",
+        `Commit régénéré avec le type imposé : ${chosenType}`
+    );
 }
 
 function applyCommitProposalToView(proposal) {
@@ -1962,6 +1968,7 @@ function setupFallbackApi() {
             };
         },
         GetRecentCommits: async () => ({
+            success: true,
             commits: mockCommits
         }),
         GetConfig: async () => ({ ...mockConfig }),
@@ -1979,9 +1986,9 @@ function setupFallbackApi() {
             return { success: true };
         },
         PingOllama: async () => ({
-            available: true,
+            success: true,
+            reachable: true,
             latency_ms: 14,
-            version: "0.6.2",
             installed_models: ["gemma4:26b", "gemma4:12b", "smollm:135m"]
         }),
         SaveReleaseNotesMarkdown: async (filename, content) => {

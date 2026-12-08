@@ -11,7 +11,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 
-	"sae-git-cli/bridge"
+	bridge "sae-git-bridge"
 )
 
 //go:embed all:frontend/dist

@@ -4,7 +4,7 @@ Fichier source associé : `src/gui/app.go`
 
 ## Description
 
-Le fichier `app.go` implémente la structure principale `App` qui centralise et expose l'ensemble des méthodes métier du backend vers l'interface utilisateur Wails (HTML/CSS/JS). Il réutilise directement l'interface `BackendClient` et assure le pontage asynchrone avec le backend Python et le serveur Ollama.
+Le fichier `app.go` implémente la structure principale `App` qui centralise et expose l'ensemble des méthodes métier du backend vers l'interface utilisateur Wails (HTML/CSS/JS). Il réutilise directement le module partagé `sae-git-bridge` (`BackendClient`, `models`, `notifications`) sans aucune dépendance envers le CLI, et assure le pontage asynchrone avec le backend Python et le serveur Ollama.
 
 ## Responsabilités
 

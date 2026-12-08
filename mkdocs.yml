@@ -18,19 +18,22 @@ nav:
   - Documentation technique:
       - Code source:
           - Présentation: doc_src_files/README.md
+          - Bridge Go (partagé):
+              - Module Go: doc_src_files/bridge/go_mod.md
+              - Client: doc_src_files/bridge/client.md
+              - Backend: doc_src_files/bridge/backend_client.md
+              - Environnement: doc_src_files/bridge/env.md
+              - Mock: doc_src_files/bridge/mock_client.md
+              - Client Python: doc_src_files/bridge/python_client.md
+              - Modèles: doc_src_files/bridge/models/types.md
+              - Notifications: doc_src_files/bridge/notifications/notification.md
           - CLI Go:
               - Point d'entrée: doc_src_files/cli/main.md
               - Module Go: doc_src_files/cli/go_mod.md
-              - Bridge:
-                  - Client: doc_src_files/cli/bridge/client.md
-                  - Backend: doc_src_files/cli/bridge/backend_client.md
-                  - Environnement: doc_src_files/cli/bridge/env.md
-                  - Mock: doc_src_files/cli/bridge/mock_client.md
-                  - Client Python: doc_src_files/cli/bridge/python_client.md
-              - Modèles: doc_src_files/cli/models/types.md
               - UI:
                   - Boîtes: doc_src_files/cli/ui/box.md
                   - Notifications: doc_src_files/cli/ui/notification.md
+                  - Sélecteur: doc_src_files/cli/ui/selector.md
                   - Spinner: doc_src_files/cli/ui/spinner.md
                   - Styles: doc_src_files/cli/ui/styles.md
               - Vues:

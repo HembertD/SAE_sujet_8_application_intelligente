@@ -35,14 +35,8 @@ python -m pytest -q
 
 Ce job exécute les tests Go du projet :
 
-1. configuration de Go à partir de `src/cli/go.mod`
-2. exécution de :
-
-```bash
-go test ./...
-```
-
-Il est lancé depuis le dossier `src/cli` pour vérifier le sous-projet Go.
+1. configuration de Go à partir de `src/bridge/go.mod`
+2. exécution de `go test ./...` sur `src/bridge`, `src/cli` et `test/cli`.
 
 ## Vérification locale
 
@@ -61,8 +55,10 @@ python -m pytest -m slow -q
 Pour lancer les tests Go :
 
 ```bash
-cd src/cli
-go test ./...
+(cd src/bridge && go test ./...)
+(cd src/cli && go test ./...)
+(cd test/cli && go test ./...)
+(cd src/gui && go test ./...)
 ```
 
 ## Intérêt du workflow CI

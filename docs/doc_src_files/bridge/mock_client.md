@@ -1,6 +1,6 @@
 # Implémentation Simulée MockClient
 
-Fichier source associé : src/cli/bridge/mock_client.go
+Fichier source associé : src/bridge/mock_client.go
 
 ## Description
 

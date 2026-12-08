@@ -1,6 +1,6 @@
 # Implémentation Réelle PythonClient
 
-Fichier source associé : src/cli/bridge/python_client.go
+Fichier source associé : src/bridge/python_client.go
 
 ## Description
 

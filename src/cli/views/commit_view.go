@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 )
 
@@ -377,11 +377,7 @@ func ResolveForcedType(input string) (string, bool) {
 
 // BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42)
 func BuildForcedTypeFeedback(chosenType, comment string) string {
-	comment = strings.TrimSpace(comment)
-	if comment == "" {
-		return fmt.Sprintf("type: %s", chosenType)
-	}
-	return fmt.Sprintf("type: %s. %s", chosenType, comment)
+	return bridge.BuildForcedTypeFeedback(chosenType, comment)
 }
 
 // promptForcedType guide l'utilisateur pour sélectionner explicitement un type Conventional Commits à imposer à l'IA

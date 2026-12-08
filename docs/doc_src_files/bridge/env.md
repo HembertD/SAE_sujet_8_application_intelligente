@@ -1,6 +1,6 @@
 # Gestionnaire d'Environnement (.env)
 
-Fichier source associé : src/cli/bridge/env.go
+Fichier source associé : src/bridge/env.go
 
 ## Description
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"sae-git-cli/bridge"
+	bridge "sae-git-bridge"
 	"sae-git-cli/ui"
 	"sae-git-cli/views"
 )

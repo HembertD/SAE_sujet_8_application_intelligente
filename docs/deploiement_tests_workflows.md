@@ -63,10 +63,10 @@ Un `Makefile` à la racine regroupe les commandes standard :
 make coverage
 
 # Uniquement Python (avec lignes manquantes)
-COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" ~/monenv/bin/pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-report=term-missing
+COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" .venv/bin/pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-report=term-missing
 
 # Tests lents contre le vrai serveur Ollama
-~/monenv/bin/pytest -m slow -q
+.venv/bin/pytest -m slow -q
 ```
 
 Pour viser un autre serveur le temps d'une exécution, sans modifier le `.env` :

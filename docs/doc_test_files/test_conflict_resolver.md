@@ -14,6 +14,12 @@ Ce module couvre la logique de validation et d'interaction du module `conflict_r
 - le retry sur une réponse non-JSON malgré le format contraint, puis succès (même mécanisme que pour la génération de commit) ;
 - le rejet d'un conflit dont les deux côtés (`ours`/`theirs`) sont vides ;
 - les règles de validation (`_validate`) isolément de la génération ;
+- le rétablissement de l'indentation perdue par le LLM (review de la PR #76) :
+  - le cas réel, de bout en bout via `suggest_conflict_resolution` : corps de fonction Python indenté de 4 espaces, renvoyé sans indentation, puis rétabli ;
+  - l'indentation relative conservée à l'intérieur du bloc ;
+  - aucune modification quand l'indentation est déjà correcte ou plus profonde, ou pour du code de premier niveau ;
+  - les tabulations, avec les lignes vides ignorées ;
+  - un seul côté non vide (l'autre supprimé) ;
 - la construction du prompt (`_build_conflict_prompt`) : le contexte avant/après le conflit est inclus et placé dans le bon ordre (avant, ours/theirs, après), et omis quand il est vide ;
 - la délégation au mock (`mock_conflict_resolution`) sans appel réseau quand `MOCK_AI=True`.
 

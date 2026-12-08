@@ -18,6 +18,9 @@ Réponds uniquement avec un objet JSON respectant strictement le schéma fourni 
   marqueur de conflit (<<<<<<<, =======, >>>>>>>) dans "resolved_code", et
   n'y recopie JAMAIS les lignes de contexte : "resolved_code" remplace
   uniquement la section en conflit, le contexte serait sinon dupliqué.
+  Conserve exactement l'indentation (espaces ou tabulations en début de
+  ligne) des versions "ours" et "theirs" : le code est réinséré tel quel à
+  sa place dans le fichier, une indentation perdue le rendrait invalide.
 - "explanation" : explique en français ce que faisait chaque côté du
   conflit, pourquoi tu as choisi cette résolution, et signale explicitement
   si les deux côtés semblaient incompatibles (l'utilisateur doit vérifier

@@ -24,6 +24,7 @@ Ce module fournit une implémentation simulée (Mock) des fonctionnalités d'int
 | `mock_release_notes` | `commits`, `from_tag`, `to_tag` | `str` | Renvoie une note de version Markdown statique déterministe. |
 | `mock_describe_image` | `file_path`, `has_old` | `str` | Renvoie une description d'image statique, différenciant ajout/suppression (`has_old=False`) de modification (`has_old=True`). |
 | `mock_ping` | — | `dict` | Renvoie un diagnostic de connectivité simulé réussi avec latence de 10 ms. |
+| `mock_token_metrics` | `prompt_text`, `output_text` | `dict` | Produit des compteurs simulés (`prompt_eval_count`, `eval_count`, `thinking_tokens`, `output_tokens`, durées) cohérents pour le mode hors-ligne et le streaming. |
 
 ## Points clés
 

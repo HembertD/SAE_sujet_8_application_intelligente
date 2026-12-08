@@ -39,10 +39,10 @@ Précisions issues des commentaires retirés de `mock_client.go` :
 - `MockClient.GetRepoStatus()` : Retourne un statut de dépôt simulé.
 - `MockClient.GetDiff()` : Retourne un diff simulé avec secrets et binaires.
 - `MockClient.StageAll()` : Simule l'indexation de tous les fichiers.
-- `MockClient.GenerateCommit()` : Génère une proposition de commit simulée adaptée au retour (avec détection déterministe d'un type forcé via `extractForcedType` si une intention explicite est formulée).
+- `MockClient.GenerateCommit()` / `GenerateCommitWithProgress()` : Génère une proposition de commit simulée adaptée au retour (avec simulation progressive des tokens/durée et métriques `GenerationMetrics`).
 - `MockClient.ApplyCommit()` : Simule l'application du commit sur la branche courante.
 - `MockClient.Push()` : Simule la poussée vers la branche distante.
-- `MockClient.GetReleaseNotes()` : Génère des notes de version simulées entre deux tags.
+- `MockClient.GetReleaseNotes()` / `GetReleaseNotesWithProgress()` : Génère des notes de version simulées entre deux tags avec progression temps réel et métriques.
 - `MockClient.GetConfig()` : Charge la configuration simulée depuis l'environnement.
 - `MockClient.SaveConfig()` : Persiste la configuration simulée dans le .env applicatif.
 - `MockClient.PingOllama()` : Retourne un diagnostic Ollama simulé.

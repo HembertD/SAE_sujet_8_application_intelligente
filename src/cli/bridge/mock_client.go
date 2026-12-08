@@ -148,8 +148,104 @@ func (m *MockClient) StageAll() (*models.ActionResult, error) {
 	}, nil
 }
 
+// simulateGenerationStream simule une inférence progressive avec tokens et chronomètre.
+func (m *MockClient) simulateGenerationStream(
+	modelName string,
+	promptTokens int,
+	thinkingTokens int,
+	outputTokens int,
+	totalDelay time.Duration,
+	onProgress func(models.GenerationProgress),
+) *models.GenerationMetrics {
+	start := time.Now()
+	type stepSpec struct {
+		phase     string
+		thinking  int
+		output    int
+		estimated bool
+	}
+	steps := []stepSpec{
+		{phase: "prompt", thinking: 0, output: 0, estimated: true},
+		{phase: "thinking", thinking: thinkingTokens / 3, output: 0, estimated: true},
+		{phase: "thinking", thinking: (thinkingTokens * 2) / 3, output: 0, estimated: true},
+		{phase: "thinking", thinking: thinkingTokens, output: 0, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: outputTokens / 4, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: (outputTokens * 2) / 4, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: (outputTokens * 3) / 4, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: outputTokens, estimated: false},
+	}
+
+	if m.SimulateDelay {
+		stepDelay := totalDelay / time.Duration(len(steps))
+		for _, s := range steps {
+			m.sleep(stepDelay)
+			if onProgress != nil {
+				elapsed := time.Since(start)
+				completion := s.thinking + s.output
+				tps := 0.0
+				if completion > 0 && elapsed > 0 {
+					tps = float64(completion) / elapsed.Seconds()
+				}
+				onProgress(models.GenerationProgress{
+					Event:            "progress",
+					Phase:            s.phase,
+					Model:            modelName,
+					Attempt:          1,
+					PromptTokens:     promptTokens,
+					CompletionTokens: completion,
+					TotalTokens:      promptTokens + completion,
+					ThinkingTokens:   s.thinking,
+					OutputTokens:     s.output,
+					ElapsedMs:        elapsed.Milliseconds(),
+					TokensPerSecond:  tps,
+					PromptEstimated:  s.estimated,
+				})
+			}
+		}
+	} else if onProgress != nil {
+		completion := thinkingTokens + outputTokens
+		onProgress(models.GenerationProgress{
+			Event:            "progress",
+			Phase:            "generating",
+			Model:            modelName,
+			Attempt:          1,
+			PromptTokens:     promptTokens,
+			CompletionTokens: completion,
+			TotalTokens:      promptTokens + completion,
+			ThinkingTokens:   thinkingTokens,
+			OutputTokens:     outputTokens,
+			ElapsedMs:        0,
+			TokensPerSecond:  0,
+			PromptEstimated:  false,
+		})
+	}
+
+	elapsedMs := time.Since(start).Milliseconds()
+	completionTotal := thinkingTokens + outputTokens
+	tps := 0.0
+	if elapsedMs > 0 {
+		tps = float64(completionTotal) / (float64(elapsedMs) / 1000.0)
+	}
+	return &models.GenerationMetrics{
+		Model:            modelName,
+		PromptTokens:     promptTokens,
+		CompletionTokens: completionTotal,
+		TotalTokens:      promptTokens + completionTotal,
+		ThinkingTokens:   thinkingTokens,
+		OutputTokens:     outputTokens,
+		DurationMs:       elapsedMs,
+		TokensPerSecond:  tps,
+		Attempts:         1,
+	}
+}
+
 // GenerateCommit renvoie une proposition de commit au format Conventional Commits.
 func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, error) {
+	return m.GenerateCommitWithProgress(feedback, nil)
+}
+
+// GenerateCommitWithProgress simule la génération d'un commit avec remontée temps réel.
+func (m *MockClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -157,7 +253,7 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 		return m.CustomCommitProposal, nil
 	}
 
-	m.sleep(1400 * time.Millisecond)
+	metrics := m.simulateGenerationStream("mock-ia", 312, 42, 64, 1400*time.Millisecond, onProgress)
 
 	commitType := "refactor"
 	if forced := extractForcedType(feedback); forced != "" {
@@ -172,6 +268,7 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 			Subject:      "simplification du flux d'authentification et masquage des secrets",
 			Body:         fmt.Sprintf("Ajusté suite à la consigne : \"%s\".\nRevue des fonctions de token et séparation des couches.", feedback),
 			RawFormatted: fmt.Sprintf("%s(auth): simplification du flux d'authentification et masquage des secrets", commitType),
+			Metrics:      metrics,
 		}, nil
 	}
 
@@ -182,6 +279,7 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 		Subject:      "ajout de l'authentification OAuth2 sécurisée",
 		Body:         "Intègre la gestion des jetons d'accès et filtre automatiquement les variables d'environnement sensibles.",
 		RawFormatted: "feat(auth): ajout de l'authentification OAuth2 sécurisée\n\nIntègre la gestion des jetons d'accès et filtre automatiquement les variables d'environnement sensibles.",
+		Metrics:      metrics,
 	}, nil
 }
 
@@ -212,6 +310,11 @@ func (m *MockClient) Push() (*models.ActionResult, error) {
 
 // GetReleaseNotes synthétise les notes de version Markdown entre deux tags.
 func (m *MockClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
+	return m.GetReleaseNotesWithProgress(fromTag, toTag, nil)
+}
+
+// GetReleaseNotesWithProgress simule la génération de release notes avec progression temps réel.
+func (m *MockClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -219,7 +322,7 @@ func (m *MockClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNote
 		return m.CustomReleaseNotes, nil
 	}
 
-	m.sleep(1600 * time.Millisecond)
+	metrics := m.simulateGenerationStream("mock-ia", 540, 56, 148, 1600*time.Millisecond, onProgress)
 	md := fmt.Sprintf(`# Release Notes (%s ➔ %s)
 Date : %s
 
@@ -241,6 +344,7 @@ Date : %s
 		ToTag:       toTag,
 		Markdown:    md,
 		CommitCount: 14,
+		Metrics:     metrics,
 	}, nil
 }
 

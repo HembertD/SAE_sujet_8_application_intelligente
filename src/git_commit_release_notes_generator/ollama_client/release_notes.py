@@ -51,7 +51,9 @@ def generate_release_notes(commits: list[Any], from_tag: str, to_tag: str) -> st
         raise ValueError("generate_release_notes() nécessite au moins un commit.")
 
     if config.MOCK_AI:
-        return mock_release_notes(commits, from_tag, to_tag)
+        md = mock_release_notes(commits, from_tag, to_tag)
+        llm.record_mock_call(_build_commits_prompt(commits, from_tag, to_tag), md)
+        return md
 
     system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
     messages: list[dict] = [

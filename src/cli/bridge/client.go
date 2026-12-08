@@ -33,9 +33,11 @@ type BackendClient interface {
 	GetDiff() (*models.DiffResponse, error)
 	StageAll() (*models.ActionResult, error)
 	GenerateCommit(feedback string) (*models.CommitProposal, error)
+	GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error)
 	ApplyCommit(message string) (*models.ActionResult, error)
 	Push() (*models.ActionResult, error)
 	GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error)
+	GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error)
 	GetRecentCommits(limit int) (*models.CommitsResponse, error)
 	GetConfig() (*models.ConfigResponse, error)
 	SaveConfig(baseURL, model string, timeout float64, mockInterface bool, mockAI ...bool) (*models.ActionResult, error)
@@ -153,6 +155,11 @@ func (b *BridgeClient) GenerateCommit(feedback string) (*models.CommitProposal, 
 	return b.activeDelegate().GenerateCommit(feedback)
 }
 
+// GenerateCommitWithProgress délègue l'inférence avec remontée temps réel de la progression (tokens/durée).
+func (b *BridgeClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
+	return b.activeDelegate().GenerateCommitWithProgress(feedback, onProgress)
+}
+
 // ApplyCommit délègue l'exécution du commit au client actif
 func (b *BridgeClient) ApplyCommit(message string) (*models.ActionResult, error) {
 	return b.activeDelegate().ApplyCommit(message)
@@ -166,6 +173,11 @@ func (b *BridgeClient) Push() (*models.ActionResult, error) {
 // GetReleaseNotes délègue la génération des release notes au client actif
 func (b *BridgeClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
 	return b.activeDelegate().GetReleaseNotes(fromTag, toTag)
+}
+
+// GetReleaseNotesWithProgress délègue la génération des release notes avec remontée temps réel.
+func (b *BridgeClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	return b.activeDelegate().GetReleaseNotesWithProgress(fromTag, toTag, onProgress)
 }
 
 // GetRecentCommits délègue la récupération des commits récents au client actif

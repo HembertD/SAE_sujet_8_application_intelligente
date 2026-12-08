@@ -88,3 +88,22 @@ def mock_ping() -> dict:
         ],
         "mock": True,
     }
+
+
+def mock_token_metrics(prompt_text: str, output_text: str) -> dict[str, Any]:
+    """Construit des métriques Ollama simulées réalistes à partir des longueurs d'entrée/sortie."""
+    prompt_tokens = max(40, len(prompt_text) // 4)
+    output_tokens = max(20, len(output_text) // 4)
+    thinking_tokens = 18
+    eval_tokens = output_tokens + thinking_tokens
+    return {
+        "model": "mock-ia",
+        "prompt_eval_count": prompt_tokens,
+        "eval_count": eval_tokens,
+        "thinking_tokens": thinking_tokens,
+        "output_tokens": output_tokens,
+        "total_duration": 850_000_000,
+        "load_duration": 80_000_000,
+        "prompt_eval_duration": 180_000_000,
+        "eval_duration": 590_000_000,
+    }

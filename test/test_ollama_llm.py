@@ -361,3 +361,161 @@ def test_diff_summary_marks_binary_files_explicitly():
 
     assert "archive.zip (statut=A, binaire" in summary
     assert "app.py (statut=M, +1/-0)\n+x = 1" in summary
+
+
+def test_call_chat_json_extracts_token_and_duration_metrics(monkeypatch):
+    valid = {"type": "feat", "scope": "cli", "subject": "ajout métriques tokens", "body": None}
+    payload = {
+        "model": "gemma4:26b",
+        "message": {"role": "assistant", "content": json.dumps(valid)},
+        "done": True,
+        "done_reason": "stop",
+        "prompt_eval_count": 320,
+        "eval_count": 48,
+        "total_duration": 2_400_000_000,
+        "load_duration": 200_000_000,
+        "prompt_eval_duration": 600_000_000,
+        "eval_duration": 1_600_000_000,
+    }
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse(payload))
+
+    result = llm.generate_commit_message(SAMPLE_DIFF)
+
+    assert result.metrics is not None
+    assert result.metrics.model == "gemma4:26b"
+    assert result.metrics.prompt_tokens == 320
+    assert result.metrics.completion_tokens == 48
+    assert result.metrics.total_tokens == 368
+    assert result.metrics.server_duration_ms == 2400
+    assert result.metrics.tokens_per_second == 30.0
+    assert result.metrics.attempts == 1
+
+
+def test_track_generation_streams_live_ndjson_progress(monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    valid_json = json.dumps({"type": "feat", "scope": "ui", "subject": "affiche tokens en direct", "body": None})
+    mid = len(valid_json) // 2
+    chunks = [
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": "", "thinking": "Analyse "}, "done": False},
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": "", "thinking": "diff"}, "done": False},
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": valid_json[:mid]}, "done": False},
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": valid_json[mid:]}, "done": False},
+        {
+            "model": "gemma4:12b",
+            "message": {"role": "assistant", "content": ""},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 210,
+            "eval_count": 4,
+            "total_duration": 900_000_000,
+            "eval_duration": 400_000_000,
+        },
+    ]
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            for ch in chunks:
+                self.wfile.write((json.dumps(ch) + "\n").encode("utf-8"))
+                self.wfile.flush()
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        monkeypatch.setattr(llm, "OLLAMA_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
+        monkeypatch.setattr(llm, "_PROGRESS_EMIT_INTERVAL_S", 0.0)
+        events = []
+        with llm.track_generation(on_progress=events.append, stream=True) as tracker:
+            msg = llm.generate_commit_message(SAMPLE_DIFF)
+            metrics = tracker.to_metrics()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert msg.type == "feat"
+    assert metrics.prompt_tokens == 210
+    assert metrics.completion_tokens == 4
+    assert metrics.total_tokens == 214
+    assert metrics.thinking_tokens == 2
+    assert metrics.output_tokens == 2
+    phases = [e["phase"] for e in events]
+    assert "prompt" in phases
+    assert "thinking" in phases
+    assert "generating" in phases
+    assert events[-1]["prompt_estimated"] is False
+    assert events[-1]["total_tokens"] == 214
+
+
+def test_track_generation_accumulates_tokens_across_retry(monkeypatch):
+    invalid = {"type": "banana", "scope": None, "subject": "test.", "body": None}
+    valid = {"type": "fix", "scope": None, "subject": "corrige calcul tokens", "body": None}
+    responses = [
+        {
+            "model": "gemma4:12b",
+            "message": {"role": "assistant", "content": json.dumps(invalid)},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 100,
+            "eval_count": 12,
+        },
+        {
+            "model": "gemma4:12b",
+            "message": {"role": "assistant", "content": json.dumps(valid)},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 130,
+            "eval_count": 18,
+        },
+    ]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse(responses.pop(0)))
+
+    with llm.track_generation(stream=False) as tracker:
+        msg = llm.generate_commit_message(SAMPLE_DIFF)
+        metrics = tracker.to_metrics()
+
+    assert msg.type == "fix"
+    assert metrics.attempts == 2
+    assert metrics.prompt_tokens == 230
+    assert metrics.completion_tokens == 30
+    assert metrics.total_tokens == 260
+
+
+def test_call_chat_json_stream_interrupted_without_done_raises(monkeypatch):
+    class _StreamLinesResponse:
+        def __init__(self, lines):
+            self._lines = list(lines)
+
+        def readline(self):
+            return self._lines.pop(0) if self._lines else b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    partial_chunk = json.dumps({
+        "model": "gemma4:12b",
+        "message": {"role": "assistant", "content": "{\"type\":"},
+        "done": False,
+    }).encode("utf-8") + b"\n"
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _StreamLinesResponse([partial_chunk]))
+
+    with llm.track_generation(stream=True) as tracker:
+        with pytest.raises(OllamaCallError, match="interrompu"):
+            llm.call_chat_json([{"role": "user", "content": "x"}], {"type": "object"})
+        metrics = tracker.to_metrics()
+
+    assert metrics.completion_tokens == 1

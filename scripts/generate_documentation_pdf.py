@@ -19,9 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 USER_SECTION = "Documentation utilisateur"
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
-EXCLUDE_BLOCK_RE = re.compile(
-    r"<!--\s*PDF-EXCLUDE:START\s*-->.*?<!--\s*PDF-EXCLUDE:END\s*-->", re.S
-)
 
 
 def collect_pages(entry: Any, pages: list[tuple[str, str]], seen: set[str]) -> None:
@@ -162,8 +159,6 @@ def build_markdown() -> Path:
             )
 
         text = file_path.read_text(encoding="utf-8").strip()
-        # Le bloc "Version PDF" n'a pas de sens à l'intérieur du PDF lui-même.
-        text = EXCLUDE_BLOCK_RE.sub("", text)
         text = rewrite_markdown_links(text, file_path)
         text = rewrite_image_paths(text, file_path)
         # La plupart des pages commencent déjà par leur propre titre H1 : ne pas

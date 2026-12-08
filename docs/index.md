@@ -33,16 +33,6 @@ Si vous savez déjà utiliser un terminal, suivez la page [Démarrage rapide](ut
 7. [Conflits Git](utilisateur/conflits-git.md)
 8. [Dépannage](utilisateur/depannage.md)
 
-<!-- PDF-EXCLUDE:START -->
-## Version PDF
-
-Le guide utilisateur complet est aussi disponible sous forme de document unique :
-
-- [Télécharger la documentation utilisateur au format PDF](documentation.pdf)
-
-Ce PDF contient uniquement la documentation utilisateur. La documentation technique n’y est pas incluse.
-<!-- PDF-EXCLUDE:END -->
-
 ## Documentation technique
 
 La documentation technique est regroupée dans la seconde partie du site :

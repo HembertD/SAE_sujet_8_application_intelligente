@@ -6,6 +6,8 @@ Fichier source associé : `test/e2e/repo_factory.py`
 
 Génère de façon déterministe et isolée dans `tmp_path` des dépôts Git réels couvrant l'ensemble des cas d'usage de Gitelligence sans versionner de sous-dépôts binaires dans Git.
 
+Les sorties de commandes Git (`git merge`) sont lues en UTF-8 explicite (`encoding="utf-8"`), indépendamment de l'encodage de la console Windows (cp1252).
+
 ## Scénarios générés
 
 - **`create_text_repo`** : ajout, modification, suppression, renommage, fichier vide et secrets synthétiques (`ghp_...`, JWT, `API_KEY`).

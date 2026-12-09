@@ -405,6 +405,7 @@ def create_conflict_repo(repo_dir: Path, style: str = "merge") -> Path:
         cwd=repo_dir,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     if proc.returncode == 0:
         raise RuntimeError("Le merge de test aurait dû produire un conflit Git.")

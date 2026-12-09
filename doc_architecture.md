@@ -47,6 +47,7 @@ Exemples :
 ├─ .gitignore
 ├─ pytest.ini
 ├─ requirements.txt
+├─ requirements-dev.txt
 ├─ README.md
 ├─ contributing.md
 ├─ doc_architecture.md

@@ -6,6 +6,8 @@ Fichier source associé : `test/e2e/test_e2e_cli_pty.py`
 
 Compile le vrai binaire CLI Go (`git-generator` depuis `src/cli`) et le pilote dans un pseudo-terminal interactif (PTY) via `pexpect`, en appuyant sur les touches réelles des menus avec `MOCK_AI=true` et un `--app-dir` isolé.
 
+Le module est marqué `e2e` et entièrement sauté lorsque `pexpect.spawn` est indisponible (Windows, pas de PTY POSIX) : ces tests s'exécutent en CI Linux. Les sorties de sous-processus sont décodées explicitement en UTF-8.
+
 ## Ce qui est testé
 
 1. **`test_cli_refuses_mock_flags_without_dev`** : vérifie que `--mockIA` sans `--dev` échoue avec code `1`.

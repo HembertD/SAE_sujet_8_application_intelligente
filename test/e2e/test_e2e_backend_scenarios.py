@@ -67,7 +67,7 @@ def _run_core_cli(
         str(repo_dir),
         *(extra_args or []),
     ]
-    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", check=False)
     assert proc.returncode == 0, f"core.py a quitté avec {proc.returncode} (stderr={proc.stderr!r})"
 
     raw_stdout = proc.stdout.strip()

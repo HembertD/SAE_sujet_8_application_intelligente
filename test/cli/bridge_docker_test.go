@@ -374,12 +374,16 @@ func TestBridgeClientWrappersSaveMarkdownAndPythonProbes(t *testing.T) {
 		t.Errorf("VerifyPythonCandidate auto sans .venv devrait échouer")
 	}
 	probeDir := t.TempDir()
-	venvBin := filepath.Join(probeDir, ".venv", "bin")
-	if err := os.MkdirAll(venvBin, 0755); err != nil {
+	venvDir := filepath.Join(probeDir, ".venv", "bin")
+	probePy := filepath.Join(venvDir, "python")
+	if runtime.GOOS == "windows" {
+		venvDir = filepath.Join(probeDir, ".venv", "Scripts")
+		probePy = filepath.Join(venvDir, "python.exe")
+	}
+	if err := os.MkdirAll(venvDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	probePy := filepath.Join(venvBin, "python")
-	_ = os.WriteFile(probePy, []byte("#!/bin/sh\necho '{\"executable\":\"/venv/python\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"\",\"success\":true}'\n"), 0755)
+	writeFakePython(t, probePy, `{"executable":"/venv/python","version":"3.14","missing_deps":[],"app_load_error":"","success":true}`, 0)
 	t.Setenv("PYTHON_BIN", "")
 	if err := bridge.CheckPythonEnvironment(probeDir); err != nil {
 		t.Errorf("CheckPythonEnvironment .venv valide échoué : %v", err)
@@ -390,12 +394,20 @@ func TestBridgeClientWrappersSaveMarkdownAndPythonProbes(t *testing.T) {
 
 	// CheckPythonEnvironment avec app_load_error et dépendances manquantes
 	probeErrPy := filepath.Join(probeDir, "err_py")
-	_ = os.WriteFile(probeErrPy, []byte("#!/bin/sh\necho '{\"executable\":\"/p\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"boom\",\"success\":false}'\n"), 0755)
+	if runtime.GOOS == "windows" {
+		probeErrPy += ".exe"
+	}
+	writeFakePython(t, probeErrPy, `{"executable":"/p","version":"3.14","missing_deps":[],"app_load_error":"boom","success":false}`, 0)
 	_ = bridge.WritePythonBinSetting(probeDir, probeErrPy)
 	if err := bridge.CheckPythonEnvironment(probeDir); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("CheckPythonEnvironment app_load_error attendu, obtenu : %v", err)
 	}
-	_ = os.WriteFile(probeErrPy, []byte("#!/bin/sh\necho '{\"executable\":\"/p\",\"version\":\"3.14\",\"missing_deps\":[\"yaml\"],\"app_load_error\":\"\",\"success\":false}'\n"), 0755)
+	probeDepsPy := filepath.Join(probeDir, "err_deps_py")
+	if runtime.GOOS == "windows" {
+		probeDepsPy += ".exe"
+	}
+	writeFakePython(t, probeDepsPy, `{"executable":"/p","version":"3.14","missing_deps":["yaml"],"app_load_error":"","success":false}`, 0)
+	_ = bridge.WritePythonBinSetting(probeDir, probeDepsPy)
 	if err := bridge.CheckPythonEnvironment(probeDir); err == nil || !strings.Contains(err.Error(), "yaml") {
 		t.Errorf("CheckPythonEnvironment missing_deps attendu, obtenu : %v", err)
 	}
@@ -507,19 +519,30 @@ func TestBridgeEnvMockAndPythonEdgeCases(t *testing.T) {
 	// 4. VerifyPythonCandidate avec activate valide + runPythonProbe erreur exit / JSON invalide
 	candDir := t.TempDir()
 	actPath := filepath.Join(candDir, "activate")
-	_ = os.WriteFile(actPath, []byte("#!/bin/sh\n"), 0755)
+	if err := os.WriteFile(actPath, []byte{}, 0644); err != nil {
+		t.Fatal(err)
+	}
 	compPy := filepath.Join(candDir, "python")
-	_ = os.WriteFile(compPy, []byte("#!/bin/sh\necho '{\"executable\":\"/p\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"\",\"success\":true}'\n"), 0755)
+	if runtime.GOOS == "windows" {
+		compPy += ".exe"
+	}
+	writeFakePython(t, compPy, `{"executable":"/p","version":"3.14","missing_deps":[],"app_load_error":"","success":true}`, 0)
 	if rep, err := bridge.VerifyPythonCandidate(candDir, actPath, false); err != nil || !rep.Success {
 		t.Errorf("VerifyPythonCandidate activate valide échoué : %+v (%v)", rep, err)
 	}
 	badExitPy := filepath.Join(candDir, "bad_exit")
-	_ = os.WriteFile(badExitPy, []byte("#!/bin/sh\necho 'boom' >&2\nexit 1\n"), 0755)
+	if runtime.GOOS == "windows" {
+		badExitPy += ".exe"
+	}
+	writeFakePython(t, badExitPy, "boom", 1)
 	if _, err := bridge.VerifyPythonCandidate(candDir, badExitPy, false); err == nil {
 		t.Errorf("VerifyPythonCandidate exit 1 attendu en erreur")
 	}
 	badJsonPy := filepath.Join(candDir, "bad_json")
-	_ = os.WriteFile(badJsonPy, []byte("#!/bin/sh\necho 'not-json'\n"), 0755)
+	if runtime.GOOS == "windows" {
+		badJsonPy += ".exe"
+	}
+	writeFakePython(t, badJsonPy, "not-json", 0)
 	if _, err := bridge.VerifyPythonCandidate(candDir, badJsonPy, false); err == nil {
 		t.Errorf("VerifyPythonCandidate json invalide attendu en erreur")
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -46,6 +47,20 @@ type fakeViewClient struct {
 	startDockerErr    error
 	stopDockerRes     *models.ActionResult
 	stopDockerErr     error
+
+	// Compteurs d'appels et dernier contenu sauvegardé : permettent de vérifier
+	// les effets réels des flux, pas seulement qu'aucun écran ne plante.
+	stageAllCalls        int
+	generateCommitCalls  int
+	applyCommitCalls     int
+	pushCalls            int
+	getReleaseNotesCalls int
+	saveConfigCalls      int
+	saveMarkdownCalls    int
+	startDockerCalls     int
+	stopDockerCalls      int
+	lastMarkdownPath     string
+	lastMarkdownContent  string
 }
 
 func (f *fakeViewClient) GetRepoStatus() (*models.RepoStatus, error) {
@@ -53,12 +68,14 @@ func (f *fakeViewClient) GetRepoStatus() (*models.RepoStatus, error) {
 }
 func (f *fakeViewClient) GetDiff() (*models.DiffResponse, error) { return f.diffResp, f.diffErr }
 func (f *fakeViewClient) StageAll() (*models.ActionResult, error) {
+	f.stageAllCalls++
 	if f.stageRes == nil && f.stageErr == nil {
 		return &models.ActionResult{Success: true, Message: "staged"}, nil
 	}
 	return f.stageRes, f.stageErr
 }
 func (f *fakeViewClient) GenerateCommit(feedback string) (*models.CommitProposal, error) {
+	f.generateCommitCalls++
 	return f.commitProp, f.commitErr
 }
 func (f *fakeViewClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
@@ -68,10 +85,15 @@ func (f *fakeViewClient) GenerateCommitWithProgress(feedback string, onProgress 
 	return f.GenerateCommit(feedback)
 }
 func (f *fakeViewClient) ApplyCommit(message string) (*models.ActionResult, error) {
+	f.applyCommitCalls++
 	return f.applyRes, f.applyErr
 }
-func (f *fakeViewClient) Push() (*models.ActionResult, error) { return f.pushRes, f.pushErr }
+func (f *fakeViewClient) Push() (*models.ActionResult, error) {
+	f.pushCalls++
+	return f.pushRes, f.pushErr
+}
 func (f *fakeViewClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
+	f.getReleaseNotesCalls++
 	return f.rnResp, f.rnErr
 }
 func (f *fakeViewClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
@@ -85,13 +107,18 @@ func (f *fakeViewClient) GetRecentCommits(limit int) (*models.CommitsResponse, e
 }
 func (f *fakeViewClient) GetConfig() (*models.ConfigResponse, error) { return f.cfgResp, f.cfgErr }
 func (f *fakeViewClient) SaveConfig(baseURL, model string, timeout float64, mockInterface bool, mockAI ...bool) (*models.ActionResult, error) {
+	f.saveConfigCalls++
 	return f.saveCfgRes, f.saveCfgErr
 }
 func (f *fakeViewClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
+	f.saveConfigCalls++
 	return f.saveCfgRes, f.saveCfgErr
 }
 func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) { return f.pingResp, f.pingErr }
 func (f *fakeViewClient) SaveMarkdownFile(relPath, content string) error {
+	f.saveMarkdownCalls++
+	f.lastMarkdownPath = relPath
+	f.lastMarkdownContent = content
 	return f.saveMdErr
 }
 func (f *fakeViewClient) IsMock() bool      { return f.isMock }
@@ -107,9 +134,11 @@ func (f *fakeViewClient) DockerOllamaStatus() (*models.DockerStatusResponse, err
 	return &models.DockerStatusResponse{Success: true, Running: false}, f.dockerStatusErr
 }
 func (f *fakeViewClient) StartDockerOllama() (*models.ActionResult, error) {
+	f.startDockerCalls++
 	return f.startDockerRes, f.startDockerErr
 }
 func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
+	f.stopDockerCalls++
 	return f.stopDockerRes, f.stopDockerErr
 }
 
@@ -126,6 +155,27 @@ func withNullStdout(t *testing.T, fn func()) {
 	os.Stdout = devNull
 	defer func() { os.Stdout = orig }()
 	fn()
+}
+
+// captureStdout exécute fn en redirigeant stdout vers un fichier temporaire et
+// renvoie le texte affiché, afin de vérifier les messages destinés à l'utilisateur.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	tmp, err := os.CreateTemp(t.TempDir(), "stdout-*.txt")
+	if err != nil {
+		t.Fatalf("création du fichier de capture stdout : %v", err)
+	}
+	defer tmp.Close()
+	orig := os.Stdout
+	os.Stdout = tmp
+	defer func() { os.Stdout = orig }()
+	fn()
+	os.Stdout = orig
+	data, err := os.ReadFile(tmp.Name())
+	if err != nil {
+		t.Fatalf("lecture de la capture stdout : %v", err)
+	}
+	return string(data)
 }
 
 func TestUIHelpersAndFormatting(t *testing.T) {
@@ -199,7 +249,13 @@ func TestViewsMenuCommitAndReleaseNotesFlows(t *testing.T) {
 	ui.SetNotificationsEnabled(false)
 	defer ui.SetNotificationsEnabled(true)
 
-	withNullStdout(t, func() {
+	var (
+		fcFlow      *fakeViewClient
+		fcApplyErr  *fakeViewClient
+		fcPushErr   *fakeViewClient
+		fcRNSaveErr *fakeViewClient
+	)
+	output := captureStdout(t, func() {
 		// 1. ShowMainMenu avec MockInterface + MockAI + EOF
 		fcMenu := &fakeViewClient{
 			isMock:  true,
@@ -220,7 +276,7 @@ func TestViewsMenuCommitAndReleaseNotesFlows(t *testing.T) {
 		views.ShowCommitFlow(bufio.NewReader(strings.NewReader("o\n\n")), fcEmptyStageErr, nil)
 
 		// 4. ShowCommitFlow : erreur GenerateCommit -> V refusé -> choix invalide -> R vide -> T invalide + A -> M (champs vides) -> V (ApplyCommit err) -> V (ApplyCommit ok + Push err)
-		fcFlow := &fakeViewClient{
+		fcFlow = &fakeViewClient{
 			diffResp:  &models.DiffResponse{Files: []models.DiffFile{{Path: "a.go", Status: "M", Added: 1}}},
 			commitErr: errors.New("llm down"),
 		}
@@ -231,7 +287,7 @@ func TestViewsMenuCommitAndReleaseNotesFlows(t *testing.T) {
 		views.ShowCommitFlow(bufio.NewReader(strings.NewReader("R\n\nT\ninvalid\nA\nA\n\n")), fcFlow, nil)
 
 		// Gen ok -> V avec ApplyCommit err
-		fcApplyErr := &fakeViewClient{
+		fcApplyErr = &fakeViewClient{
 			diffResp:   &models.DiffResponse{Files: []models.DiffFile{{Path: "a.go", Status: "M", Added: 1}}},
 			commitProp: &models.CommitProposal{Success: true, Type: "feat", Subject: "ok"},
 			applyErr:   errors.New("commit failed"),
@@ -239,7 +295,7 @@ func TestViewsMenuCommitAndReleaseNotesFlows(t *testing.T) {
 		views.ShowCommitFlow(bufio.NewReader(strings.NewReader("V\n\n")), fcApplyErr, nil)
 
 		// Gen ok -> V + Push oui + Push err
-		fcPushErr := &fakeViewClient{
+		fcPushErr = &fakeViewClient{
 			diffResp:   &models.DiffResponse{Files: []models.DiffFile{{Path: "a.go", Status: "M", Added: 1}}},
 			commitProp: &models.CommitProposal{Success: true, Type: "feat", Subject: "ok"},
 			applyRes:   &models.ActionResult{Success: true, Sha: "abc1234"},
@@ -257,13 +313,44 @@ func TestViewsMenuCommitAndReleaseNotesFlows(t *testing.T) {
 		}
 		views.ShowReleaseNotesFlow(bufio.NewReader(strings.NewReader("S\nZ\nR\n")), fcRNErr, nil)
 
-		fcRNSaveErr := &fakeViewClient{
+		fcRNSaveErr = &fakeViewClient{
 			commitsResp: &models.CommitsResponse{Success: true, Commits: []models.CommitItem{{Sha: "111", Message: "m"}}},
 			rnResp:      &models.ReleaseNotesResponse{Success: true, Markdown: "# Notes"},
 			saveMdErr:   errors.New("disk full"),
 		}
 		views.ShowReleaseNotesFlow(bufio.NewReader(strings.NewReader("Z\nS\n\n")), fcRNSaveErr, nil)
 	})
+
+	for _, expected := range []string{
+		"Échec de récupération du diff",
+		"Opération annulée. Indexez d'abord vos fichiers",
+		"Erreur lors de l'indexation",
+		"Opération abandonnée. Aucun commit n'a été créé.",
+		"Échec du Commit",
+		"Échec du Push",
+		"Historique Git Inaccessible",
+		"Aucun commit trouvé",
+		"Erreur de Génération des Release Notes",
+		"rn failed",
+		"Échec d'Enregistrement",
+		"disk full",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("sortie TUI sans %q :\n%s", expected, output)
+		}
+	}
+	if fcFlow.applyCommitCalls != 0 {
+		t.Errorf("ApplyCommit ne doit pas être appelé après une annulation, appelé %d fois", fcFlow.applyCommitCalls)
+	}
+	if fcApplyErr.applyCommitCalls != 1 {
+		t.Errorf("ApplyCommit attendu une fois sur échec de commit, appelé %d fois", fcApplyErr.applyCommitCalls)
+	}
+	if fcPushErr.pushCalls != 1 {
+		t.Errorf("Push attendu une fois après confirmation, appelé %d fois", fcPushErr.pushCalls)
+	}
+	if fcRNSaveErr.saveMarkdownCalls != 1 {
+		t.Errorf("SaveMarkdownFile attendu une fois, appelé %d fois", fcRNSaveErr.saveMarkdownCalls)
+	}
 }
 
 func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
@@ -272,17 +359,31 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 	ui.SetNotificationsEnabled(false)
 	defer ui.SetNotificationsEnabled(true)
 
-	withNullStdout(t, func() {
+	var (
+		fcCfg             *fakeViewClient
+		fcCfgStart        *fakeViewClient
+		fcToggleStop      *fakeViewClient
+		fcToggleDisable   *fakeViewClient
+		fcToggleStartFail *fakeViewClient
+		fcToggleStopFail  *fakeViewClient
+	)
+	output := captureStdout(t, func() {
 		// 1. GetConfig erreur
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("\n")), &fakeViewClient{cfgErr: errors.New("cfg err")}, nil, true)
 
 		// 2. Docker status erreur + Ping erreur + choix inconnu + [M] candidat python invalide + Docker start/stop
 		tmpBinDir := t.TempDir()
 		activatePath := filepath.Join(tmpBinDir, "activate")
-		_ = os.WriteFile(activatePath, []byte("#!/bin/sh\n"), 0755)
-		_ = os.WriteFile(filepath.Join(tmpBinDir, "python"), []byte("#!/bin/sh\necho '{\"executable\":\"/p\",\"version\":\"3.12\",\"missing_deps\":[\"git\"],\"success\":false}'\n"), 0755)
+		if err := os.WriteFile(activatePath, []byte{}, 0644); err != nil {
+			t.Fatal(err)
+		}
+		pythonPath := filepath.Join(tmpBinDir, "python")
+		if runtime.GOOS == "windows" {
+			pythonPath += ".exe"
+		}
+		writeFakePython(t, pythonPath, `{"executable":"/p","version":"3.12","missing_deps":["git"],"success":false}`, 0)
 
-		fcCfg := &fakeViewClient{
+		fcCfg = &fakeViewClient{
 			cfgResp: &models.ConfigResponse{
 				OllamaBaseURL: "http://localhost:11434",
 				OllamaModel:   "gemma4:26b",
@@ -302,7 +403,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("T\n\nX\n\nD\no\n\nR\n")), fcCfg, nil, true)
 
 		// M : modifie URL/Model/Timeout/Notif/Python(activate rejeté car git manquant)/MockInt/MockAI/DockerLLM=true -> startDocker (err) -> R
-		fcCfgStart := &fakeViewClient{
+		fcCfgStart = &fakeViewClient{
 			cfgResp: &models.ConfigResponse{
 				OllamaBaseURL: "http://localhost:11434",
 				OllamaModel:   "gemma4:26b",
@@ -330,7 +431,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader(inputM)), fcCfgStart, nil, true)
 
 		// D : toggleDockerLLM (DockerLLM=false -> activer : start ok puis conteneur s'arrête aussitôt)
-		fcToggleStop := &fakeViewClient{
+		fcToggleStop = &fakeViewClient{
 			cfgResp:           &models.ConfigResponse{DockerLLM: false, OllamaModel: "gemma4:26b"},
 			dockerStatusQueue: []*models.DockerStatusResponse{{Success: true, Running: false}, {Success: true, Running: false}},
 			startDockerRes:    &models.ActionResult{Success: true, Message: "up"},
@@ -339,7 +440,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("D\no\n\nR\n")), fcToggleStop, nil, false)
 
 		// D : désactiver DockerLLM (Running=true -> stop ok -> save fail)
-		fcToggleDisable := &fakeViewClient{
+		fcToggleDisable = &fakeViewClient{
 			cfgResp:           &models.ConfigResponse{DockerLLM: true, OllamaModel: "gemma4:26b"},
 			dockerStatusQueue: []*models.DockerStatusResponse{{Success: true, Running: true}},
 			stopDockerRes:     &models.ActionResult{Success: true, Message: "stopped"},
@@ -355,7 +456,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("D\no\n\nR\n")), fcToggleUnavail, nil, false)
 
 		// D : activer Docker mais StartDockerOllama retourne Success=false -> dockerErrorDetail
-		fcToggleStartFail := &fakeViewClient{
+		fcToggleStartFail = &fakeViewClient{
 			cfgResp:           &models.ConfigResponse{DockerLLM: false, OllamaModel: "gemma4:26b"},
 			dockerStatusQueue: []*models.DockerStatusResponse{{Success: true, Running: false}},
 			startDockerRes:    &models.ActionResult{Success: false, Error: "pull failed"},
@@ -363,7 +464,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("D\no\n\nR\n")), fcToggleStartFail, nil, false)
 
 		// D : désactiver Docker mais StopDockerOllama échoue
-		fcToggleStopFail := &fakeViewClient{
+		fcToggleStopFail = &fakeViewClient{
 			cfgResp:           &models.ConfigResponse{DockerLLM: true, OllamaModel: "gemma4:26b"},
 			dockerStatusQueue: []*models.DockerStatusResponse{{Success: true, Running: true}},
 			stopDockerRes:     &models.ActionResult{Success: false, Error: "stop refused"},
@@ -376,15 +477,61 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 			t.Errorf("ReadChoice = (%q, %v), attendu ('V', nil)", rcChoice, rcErr)
 		}
 	})
+
+	for _, expected := range []string{
+		"Configuration Inaccessible",
+		"cfg err",
+		"Diagnostic Connexion Ollama",
+		"ping timeout",
+		"Option non reconnue.",
+		"Modification Python Refusée",
+		"Docker Indisponible",
+		"docker daemon stopped",
+		"pull failed",
+		"stop refused",
+		"Sauvegarde Impossible",
+		"write .env failed",
+		"Conteneur Arrêté",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("sortie TUI sans %q :\n%s", expected, output)
+		}
+	}
+	if fcCfg.saveConfigCalls != 1 {
+		t.Errorf("SaveConfig attendu une fois pour le toggle Docker, appelé %d fois", fcCfg.saveConfigCalls)
+	}
+	if fcCfgStart.saveConfigCalls != 1 || fcCfgStart.startDockerCalls != 1 {
+		t.Errorf("[M] Docker attendu 1 sauvegarde et 1 démarrage, obtenu %d/%d", fcCfgStart.saveConfigCalls, fcCfgStart.startDockerCalls)
+	}
+	if fcToggleStop.startDockerCalls != 1 {
+		t.Errorf("StartDockerOllama attendu une fois, appelé %d fois", fcToggleStop.startDockerCalls)
+	}
+	if fcToggleDisable.stopDockerCalls != 1 {
+		t.Errorf("StopDockerOllama attendu une fois, appelé %d fois", fcToggleDisable.stopDockerCalls)
+	}
+	if fcToggleStartFail.startDockerCalls != 1 {
+		t.Errorf("StartDockerOllama en échec attendu une fois, appelé %d fois", fcToggleStartFail.startDockerCalls)
+	}
+	if fcToggleStopFail.stopDockerCalls != 1 {
+		t.Errorf("StopDockerOllama en échec attendu une fois, appelé %d fois", fcToggleStopFail.stopDockerCalls)
+	}
 }
 
 func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 	ui.SetNotificationsEnabled(false)
 	defer ui.SetNotificationsEnabled(true)
 
-	withNullStdout(t, func() {
+	var (
+		fcCommitFull     *fakeViewClient
+		fcFixValid       *fakeViewClient
+		fcRNSuccess      *fakeViewClient
+		fcConfigSaveStop *fakeViewClient
+		fcSaveFail       *fakeViewClient
+		fcStopDockerErrM *fakeViewClient
+	)
+	output := captureStdout(t, func() {
 		// 1. ShowCommitFlow : aucun staged -> 'o' -> StageAll OK -> GenerateCommit OK -> T ("2" + commentaire) -> M (avec body) -> V -> Push 'n'
-		fcCommitFull := &fakeViewClient{
+		fcCommitFull = &fakeViewClient{
 			diffResp:   &models.DiffResponse{Files: nil}, // déclenche StageAll, puis ci-dessous on met 1 fichier via un second flux
 			stageRes:   &models.ActionResult{Success: true, Message: "staged"},
 			commitProp: &models.CommitProposal{Success: true, Type: "feat", Scope: "cli", Subject: "ajout", Body: "détail"},
@@ -409,7 +556,7 @@ func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 		// T puis EOF immédiat pendant promptForcedType
 		views.ShowCommitFlow(bufio.NewReader(strings.NewReader("T\n")), fcErrProp, nil)
 		// M sur proposition Type="erreur" : remplit Type="fix", Scope="ui", Subject="corrige bug", Body="ligne 1\nligne 2", puis R non vide ("plus court") puis V + apply ok + n
-		fcFixValid := &fakeViewClient{
+		fcFixValid = &fakeViewClient{
 			diffResp:   &models.DiffResponse{Files: []models.DiffFile{{Path: "b.go", Status: "M", Added: 3}}},
 			commitProp: &models.CommitProposal{Success: false, Type: "erreur", Subject: "aucune réponse"},
 			applyRes:   &models.ActionResult{Success: true, Sha: "cafe123"},
@@ -417,7 +564,7 @@ func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 		views.ShowCommitFlow(bufio.NewReader(strings.NewReader("M\n\nui\ncorrige bug\ndescription corps\nV\nn\n\n")), fcFixValid, nil)
 
 		// 2. ShowReleaseNotesFlow : commits avec Tags + SaveMarkdownFile OK + EOF sur choix
-		fcRNSuccess := &fakeViewClient{
+		fcRNSuccess = &fakeViewClient{
 			commitsResp: &models.CommitsResponse{
 				Success: true,
 				Commits: []models.CommitItem{
@@ -453,12 +600,17 @@ func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 
 		// [P] avec faux .venv valide, [M] python="auto" effaçant PythonBin, saveCfg OK, DockerLLM=false -> stopDocker="o" (succès) -> R
 		venvBin := filepath.Join(appRoot, ".venv", "bin")
+		venvPy := filepath.Join(venvBin, "python")
+		if runtime.GOOS == "windows" {
+			venvBin = filepath.Join(appRoot, ".venv", "Scripts")
+			venvPy = filepath.Join(venvBin, "python.exe")
+		}
 		if err := os.MkdirAll(venvBin, 0755); err != nil {
 			t.Fatal(err)
 		}
-		_ = os.WriteFile(filepath.Join(venvBin, "python"), []byte("#!/bin/sh\necho '{\"executable\":\"/venv/py\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"\",\"success\":true}'\n"), 0755)
+		writeFakePython(t, venvPy, `{"executable":"/venv/py","version":"3.14","missing_deps":[],"app_load_error":"","success":true}`, 0)
 
-		fcConfigSaveStop := &fakeViewClient{
+		fcConfigSaveStop = &fakeViewClient{
 			cfgResp: &models.ConfigResponse{
 				OllamaBaseURL: "http://localhost:11434",
 				OllamaModel:   "gemma4:26b",
@@ -484,13 +636,19 @@ func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 
 		// [P] avec app_load_error, et [M] saveCfgErr + custom python valide accepté
 		customPy := filepath.Join(appRoot, "custom_py")
-		_ = os.WriteFile(customPy, []byte("#!/bin/sh\necho '{\"executable\":\"/custom/py\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"import fail\",\"success\":false}'\n"), 0755)
+		if runtime.GOOS == "windows" {
+			customPy += ".exe"
+		}
+		writeFakePython(t, customPy, `{"executable":"/custom/py","version":"3.14","missing_deps":[],"app_load_error":"import fail","success":false}`, 0)
 		_ = os.WriteFile(filepath.Join(appRoot, ".env"), []byte("PYTHON_BIN="+customPy+"\n"), 0644)
 
 		validCustomPy := filepath.Join(appRoot, "valid_custom_py")
-		_ = os.WriteFile(validCustomPy, []byte("#!/bin/sh\necho '{\"executable\":\"/valid/py\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"\",\"success\":true}'\n"), 0755)
+		if runtime.GOOS == "windows" {
+			validCustomPy += ".exe"
+		}
+		writeFakePython(t, validCustomPy, `{"executable":"/valid/py","version":"3.14","missing_deps":[],"app_load_error":"","success":true}`, 0)
 
-		fcSaveFail := &fakeViewClient{
+		fcSaveFail = &fakeViewClient{
 			cfgResp:           &models.ConfigResponse{OllamaBaseURL: "http://localhost:11434", OllamaModel: "gemma4:26b", TimeoutS: 30, DockerLLM: true},
 			dockerStatusQueue: []*models.DockerStatusResponse{{Success: true, Running: false}},
 			saveCfgErr:        errors.New("permission denied"),
@@ -498,7 +656,7 @@ func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("P\n\nM\n\n\n\n\n"+validCustomPy+"\n\n\nR\n")), fcSaveFail, nil, false)
 
 		// [M] DockerLLM=false + arrêt Docker en erreur (stopDockerErr)
-		fcStopDockerErrM := &fakeViewClient{
+		fcStopDockerErrM = &fakeViewClient{
 			cfgResp:       &models.ConfigResponse{OllamaBaseURL: "http://localhost:11434", OllamaModel: "gemma4:26b", TimeoutS: 30, DockerLLM: false},
 			saveCfgRes:    &models.ActionResult{Success: true, Message: "saved"},
 			stopDockerErr: errors.New("docker stop err"),
@@ -509,15 +667,51 @@ func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 		ui.PrintCard("Titre", []string{"motextremementlongquinapasdespacedutout", "texte normal avec espaces"}, 18, ui.Cyan)
 		ui.PrintCard("Titre", []string{"abc"}, 8, ui.Cyan)
 	})
+
+	for _, expected := range []string{
+		"Commit créé avec succès",
+		"Release notes enregistrées dans",
+		"Environnement Python opérationnel",
+		"Sauvegarde Impossible",
+		"docker stop err",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("sortie TUI sans %q :\n%s", expected, output)
+		}
+	}
+	if fcCommitFull.applyCommitCalls != 1 || fcCommitFull.pushCalls != 0 {
+		t.Errorf("parcours commit complet attendu 1 ApplyCommit et 0 Push, obtenu %d/%d", fcCommitFull.applyCommitCalls, fcCommitFull.pushCalls)
+	}
+	if fcFixValid.applyCommitCalls != 1 {
+		t.Errorf("ApplyCommit attendu une fois après édition manuelle, appelé %d fois", fcFixValid.applyCommitCalls)
+	}
+	if fcRNSuccess.saveMarkdownCalls != 1 {
+		t.Errorf("SaveMarkdownFile attendu une fois, appelé %d fois", fcRNSuccess.saveMarkdownCalls)
+	}
+	if fcConfigSaveStop.saveConfigCalls != 1 {
+		t.Errorf("SaveConfig attendu une fois pour la configuration auto, appelé %d fois", fcConfigSaveStop.saveConfigCalls)
+	}
+	if fcSaveFail.saveConfigCalls != 1 {
+		t.Errorf("SaveConfig en échec attendu une fois, appelé %d fois", fcSaveFail.saveConfigCalls)
+	}
+	if fcStopDockerErrM.stopDockerCalls != 1 {
+		t.Errorf("StopDockerOllama attendu une fois, appelé %d fois", fcStopDockerErrM.stopDockerCalls)
+	}
 }
 
 func TestViewsErrorDetailsAndRemainingBranches(t *testing.T) {
 	ui.SetNotificationsEnabled(false)
 	defer ui.SetNotificationsEnabled(true)
 
-	withNullStdout(t, func() {
+	var (
+		fcCommitTimeout *fakeViewClient
+		fcCfg1          *fakeViewClient
+		fcCfg2          *fakeViewClient
+		fcStartResErr   *fakeViewClient
+	)
+	output := captureStdout(t, func() {
 		// 1. ShowCommitFlow : GenerateCommit retourne Success=false sans Error (timeout) -> R avec consigne non vide -> M avec Type vide -> A
-		fcCommitTimeout := &fakeViewClient{
+		fcCommitTimeout = &fakeViewClient{
 			diffResp:   &models.DiffResponse{Files: []models.DiffFile{{Path: "c.go", Status: "M", Added: 1}}},
 			commitProp: &models.CommitProposal{Success: false},
 		}
@@ -542,13 +736,19 @@ func TestViewsErrorDetailsAndRemainingBranches(t *testing.T) {
 		t.Setenv("PYTHON_BIN", "")
 
 		pyMissing := filepath.Join(appRoot, "py_missing")
-		_ = os.WriteFile(pyMissing, []byte("#!/bin/sh\necho '{\"executable\":\"/p\",\"version\":\"3.14\",\"missing_deps\":[\"yaml\"],\"app_load_error\":\"\",\"success\":false}'\n"), 0755)
+		if runtime.GOOS == "windows" {
+			pyMissing += ".exe"
+		}
+		writeFakePython(t, pyMissing, `{"executable":"/p","version":"3.14","missing_deps":["yaml"],"app_load_error":"","success":false}`, 0)
 		pyAppErr := filepath.Join(appRoot, "py_apperr")
-		_ = os.WriteFile(pyAppErr, []byte("#!/bin/sh\necho '{\"executable\":\"/p\",\"version\":\"3.14\",\"missing_deps\":[],\"app_load_error\":\"import boom\",\"success\":false}'\n"), 0755)
+		if runtime.GOOS == "windows" {
+			pyAppErr += ".exe"
+		}
+		writeFakePython(t, pyAppErr, `{"executable":"/p","version":"3.14","missing_deps":[],"app_load_error":"import boom","success":false}`, 0)
 		_ = os.WriteFile(filepath.Join(appRoot, ".env"), []byte("PYTHON_BIN="+pyMissing+"\n"), 0644)
 
 		// [P] missing_deps, [T] ping nil, [M] pyAppErr refusé + saveCfgRes(false, Error="disk full") -> R
-		fcCfg1 := &fakeViewClient{
+		fcCfg1 = &fakeViewClient{
 			cfgResp:           &models.ConfigResponse{OllamaBaseURL: "http://localhost:11434", OllamaModel: "gemma4:26b", TimeoutS: 30},
 			dockerStatusQueue: []*models.DockerStatusResponse{{Success: false, Error: "compose missing"}},
 			saveCfgRes:        &models.ActionResult{Success: false, Error: "disk full"},
@@ -556,14 +756,14 @@ func TestViewsErrorDetailsAndRemainingBranches(t *testing.T) {
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("P\n\nT\n\nM\n\n\n\n\n"+pyAppErr+"\n\n\nR\n")), fcCfg1, nil, false)
 
 		// [T] ping Error != "", [M] saveCfgRes=nil (réponse vide) -> R
-		fcCfg2 := &fakeViewClient{
+		fcCfg2 = &fakeViewClient{
 			cfgResp:  &models.ConfigResponse{OllamaBaseURL: "http://localhost:11434", OllamaModel: "gemma4:26b", TimeoutS: 30},
 			pingResp: &models.PingResponse{Reachable: false, Error: "conn refused"},
 		}
 		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("T\n\nM\n\n\n\n\n\n\n\nR\n")), fcCfg2, nil, false)
 
 		// [M] DockerLLM=true + StartDockerOllama res.Success=false + Error != ""
-		fcStartResErr := &fakeViewClient{
+		fcStartResErr = &fakeViewClient{
 			cfgResp:        &models.ConfigResponse{OllamaBaseURL: "http://localhost:11434", OllamaModel: "gemma4:26b", TimeoutS: 30, DockerLLM: true},
 			saveCfgRes:     &models.ActionResult{Success: true, Message: "saved"},
 			startDockerRes: &models.ActionResult{Success: false, Error: "up fail"},
@@ -599,4 +799,41 @@ func TestViewsErrorDetailsAndRemainingBranches(t *testing.T) {
 			saveCfgRes:        &models.ActionResult{Success: true, Message: "saved"},
 		}, nil, false)
 	})
+
+	for _, expected := range []string{
+		"Erreur de Génération du Commit",
+		"Opération abandonnée. Aucun commit n'a été créé.",
+		"Historique Git Inaccessible",
+		"git log fail",
+		"model 404",
+		"Environnement Python Invalide",
+		"yaml",
+		"Modification Python Refusée",
+		"import boom",
+		"Sauvegarde Impossible",
+		"disk full",
+		"réponse vide",
+		"conn refused",
+		"up fail",
+		"Docker Indisponible",
+		"compose missing",
+		"stop err2",
+		"save refused",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("sortie TUI sans %q :\n%s", expected, output)
+		}
+	}
+	if fcCommitTimeout.applyCommitCalls != 0 {
+		t.Errorf("ApplyCommit ne doit pas être appelé après une annulation, appelé %d fois", fcCommitTimeout.applyCommitCalls)
+	}
+	if fcCommitTimeout.generateCommitCalls != 2 {
+		t.Errorf("GenerateCommit attendu deux fois (initiale + feedback), appelé %d fois", fcCommitTimeout.generateCommitCalls)
+	}
+	if fcCfg1.saveConfigCalls != 1 || fcCfg2.saveConfigCalls != 1 {
+		t.Errorf("SaveConfig attendu une fois par flux [M], obtenu %d/%d", fcCfg1.saveConfigCalls, fcCfg2.saveConfigCalls)
+	}
+	if fcStartResErr.startDockerCalls != 1 {
+		t.Errorf("StartDockerOllama en échec attendu une fois, appelé %d fois", fcStartResErr.startDockerCalls)
+	}
 }

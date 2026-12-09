@@ -31,7 +31,13 @@ from test.e2e.repo_factory import (
     init_git_repo,
 )
 
-pytestmark = pytest.mark.e2e
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(
+        not hasattr(pexpect, "spawn"),
+        reason="pexpect.spawn indisponible (pas de PTY POSIX, ex: Windows) : tests PTY exécutés en CI Linux",
+    ),
+]
 
 CLI_SRC_DIR = ROOT / "src" / "cli"
 
@@ -55,6 +61,7 @@ def cli_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
         cwd=CLI_SRC_DIR,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert proc.returncode == 0, f"Échec compilation CLI Go : {proc.stderr}"
@@ -127,6 +134,7 @@ def test_cli_refuses_mock_flags_without_dev(cli_binary: Path, tmp_path: Path) ->
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert proc.returncode == 1
@@ -503,6 +511,7 @@ def test_cli_refuses_mock_interface_and_bad_python_bin(cli_binary: Path, tmp_pat
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert proc_no_dev.returncode == 1
@@ -512,6 +521,7 @@ def test_cli_refuses_mock_interface_and_bad_python_bin(cli_binary: Path, tmp_pat
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert proc_both.returncode == 1
@@ -530,6 +540,7 @@ def test_cli_refuses_mock_interface_and_bad_python_bin(cli_binary: Path, tmp_pat
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert proc_bad_py.returncode == 1
@@ -633,6 +644,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert proc_mock_ia.returncode == 1
@@ -650,6 +662,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
             cwd=ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
         )
         assert proc.returncode == 1

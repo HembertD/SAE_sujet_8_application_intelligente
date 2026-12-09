@@ -34,13 +34,16 @@ class GitWrapperMergeTests(unittest.TestCase):
         sous Windows, ils verrouillent le dossier et sa suppression échoue
         (WinError 32, "fichier utilisé par un autre processus").
         """
+        # Ne fermer que les dépôts créés dans ce bloc : un _tempdir() imbriqué
+        # ne doit pas fermer les dépôts du bloc extérieur (verrou Windows).
+        start = len(self._wrappers)
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 yield tmp
             finally:
-                for wrapper in self._wrappers:
+                for wrapper in self._wrappers[start:]:
                     wrapper.repo.close()
-                self._wrappers.clear()
+                del self._wrappers[start:]
 
     def _git(self, repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         return subprocess.run(

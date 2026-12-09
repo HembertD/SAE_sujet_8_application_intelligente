@@ -73,6 +73,9 @@ ainsi que `summary.truncated_files`.
   (`repo.close()`). GitPython garde en effet des processus `git cat-file`
   lancés depuis le dépôt. Sous Windows, ces processus verrouillent le dossier,
   et sa suppression échouait (`PermissionError`, WinError 32) sur 8 des tests.
+- `_tempdir()` ne ferme que les dépôts créés dans son propre bloc (index de
+  départ mémorisé) : un appel imbriqué ne ferme donc pas les dépôts du bloc
+  extérieur, qui resteraient sinon verrouillés sous Windows.
 - Les conflits binaires ne doivent jamais être proposés à une résolution
   automatique.
 - Les clés historiques `summary` et `files` doivent rester présentes dans le

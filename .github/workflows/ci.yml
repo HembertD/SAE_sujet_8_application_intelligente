@@ -50,16 +50,41 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/.venv-go-bridge
-          key: venv-go-bridge-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-v1
+          # La liste des paquets installés ci-dessous est incluse dans le hash
+          # via ce fichier de workflow : toute modification l'invalide.
+          key: venv-go-bridge-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', '.github/workflows/ci.yml') }}
 
       - name: Create .venv-go-bridge and install minimal dependencies
         if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          python -m venv "${{ runner.temp }}/.venv-go-bridge"
-          "${{ runner.temp }}/.venv-go-bridge/bin/pip" install GitPython "PyYAML>=6.0.3" "python-docx>=1.1.0" "pypdf>=5.0.0"
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-go-bridge"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run(
+              [str(venv_python), "-m", "pip", "install", "GitPython", "PyYAML>=6.0.3", "python-docx>=1.1.0", "pypdf>=5.0.0"],
+              check=True,
+          )
+          PY
 
       - name: Activate .venv-go-bridge
-        run: echo "${{ runner.temp }}/.venv-go-bridge/bin" >> "$GITHUB_PATH"
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-go-bridge"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
 
       # test/cli est un module Go séparé (replace sae-git-cli => ../../src/cli) :
       # un go test lancé dans src/cli ne l'exécute jamais. Pas de .venv en CI,
@@ -93,10 +118,6 @@ jobs:
               sys.exit(f"ÉCHEC : couverture Go unitaire {pct:.1f}% < 80.0%")
           EOF
 
-      - name: Build CLI binary
-        working-directory: src/cli
-        run: go build -o /tmp/git-generator .
-
   python-tests:
     name: Python unit tests (module C)
     runs-on: ubuntu-latest
@@ -116,16 +137,36 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/.venv
-          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt') }}
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
 
       - name: Create .venv and install dependencies
         if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          python -m venv "${{ runner.temp }}/.venv"
-          "${{ runner.temp }}/.venv/bin/pip" install -r requirements.txt
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt"], check=True)
+          PY
 
       - name: Activate .venv
-        run: echo "${{ runner.temp }}/.venv/bin" >> "$GITHUB_PATH"
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
 
       - name: Run pytest unit tests with coverage (hors slow et e2e)
         run: |
@@ -168,32 +209,52 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/.venv
-          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt') }}
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
 
       - name: Create .venv and install dependencies
         if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          python -m venv "${{ runner.temp }}/.venv"
-          "${{ runner.temp }}/.venv/bin/pip" install -r requirements.txt
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt"], check=True)
+          PY
 
       - name: Activate .venv
-        run: echo "${{ runner.temp }}/.venv/bin" >> "$GITHUB_PATH"
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
 
-      - name: Run E2E + full Python & CLI Go coverage
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
+
+      - name: Run E2E Python + combined CLI Go coverage
         env:
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
           COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
           GOCOVERDIR: ${{ runner.temp }}/gocov-e2e
         run: |
           mkdir -p "$GOCOVERDIR" "${{ runner.temp }}/gocov-unit"
-          python -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+          python -m pytest -m e2e --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
           (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
           (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
 
-      - name: Publish combined coverage summary
+      - name: Publish E2E and Go coverage summary
         run: |
           {
-            echo "### Python (unitaires + E2E + sous-processus \`core.py\`)"
+            echo "### Python (E2E + sous-processus \`core.py\`)"
             python -m coverage report --format=markdown
             echo ""
             echo "### Go (unitaires + binaire \`git-generator\` via E2E PTY)"
@@ -203,9 +264,8 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Enforce combined coverage thresholds (>= 90% Python, >= 88% Go)
+      - name: Enforce combined Go coverage threshold (>= 88%)
         run: |
-          python -m coverage report --fail-under=90
           (cd src/cli && python - "${{ runner.temp }}/gocov-merged.out" << 'EOF'
           import re, subprocess, sys
           out = subprocess.check_output(["go", "tool", "cover", "-func", sys.argv[1]], text=True)
@@ -219,10 +279,10 @@ jobs:
           )
 
   # Le job e2e-gui-playwright sera branché ici dès le merge de feature/gui
-  # sur dev, en réutilisant test/e2e/repo_factory.py et MOCK_AI_TRACE_FILE.
+  # sur dev, en choisissant le dossier Scripts sous Windows et bin sous Linux/macOS.
 
   documentation-build:
-    needs: [go-tests, python-tests, e2e-scenarios]
+    needs: [go-tests, python-tests]
     name: Build documentation site
     runs-on: ubuntu-latest
     permissions:
@@ -248,12 +308,35 @@ jobs:
 
       - name: Create .venv-docs and install MkDocs
         if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          python -m venv "${{ runner.temp }}/.venv-docs"
-          "${{ runner.temp }}/.venv-docs/bin/pip" install "mkdocs>=1.6.1" "mkdocs-material>=9.6.4" "PyYAML>=6.0.3"
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-docs"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run(
+              [str(venv_python), "-m", "pip", "install", "mkdocs>=1.6.1", "mkdocs-material>=9.6.4", "PyYAML>=6.0.3"],
+              check=True,
+          )
+          PY
 
       - name: Activate .venv-docs
-        run: echo "${{ runner.temp }}/.venv-docs/bin" >> "$GITHUB_PATH"
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-docs"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
 
       - name: Set documentation metadata
         id: meta

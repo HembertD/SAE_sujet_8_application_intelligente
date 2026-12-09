@@ -6,7 +6,7 @@ Fichier source associé : `test/cli/bridge_docker_test.go`
 
 Complète la suite `test/cli/` en couvrant les branches restantes du bridge Go : méthodes `MockClient` (`GetConfig`, `SaveConfig`, `SaveConfigWithDockerLLM`, `CustomError`), helpers d'environnement (`FindEnvPath`, `ReadMockAISettingFromEnv`), commandes Docker Compose via un faux binaire `docker` dans `PATH`, ainsi que les cas d'erreur JSON/code de sortie de `PythonClient`.
 
-Les faux interpréteurs Python sont créés avec `writeFakePython` (copie du binaire de test) et les chemins `.venv` basculent entre `bin/python` et `Scripts/python.exe` selon l'OS, afin que la suite reste exécutable sous Windows.
+Les faux interpréteurs Python sont créés avec `writeFakePython` (copie du binaire de test) ; leurs chemins reçoivent le suffixe `.exe` sous Windows. Les chemins `.venv` basculent entre `bin/python` et `Scripts/python.exe` selon l'OS, afin que la suite reste exécutable sous Windows.
 
 ## Tests couverts
 

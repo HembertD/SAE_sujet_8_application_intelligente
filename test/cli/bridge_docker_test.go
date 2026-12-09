@@ -553,6 +553,9 @@ func TestBridgeEnvMockAndPythonEdgeCases(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(repoWithSrc, "src"), 0755)
 	_ = os.WriteFile(filepath.Join(repoWithSrc, "blocker"), []byte("x"), 0644)
 	okPy := filepath.Join(noSrcApp, "ok_py")
+	if runtime.GOOS == "windows" {
+		okPy += ".exe"
+	}
 	writeFakePython(t, okPy, `{"is_git_repo": true, "branch": "main"}`, 0)
 	_ = bridge.WritePythonBinSetting(noSrcApp, okPy)
 	_ = bridge.WritePythonBinSetting(repoWithSrc, okPy)

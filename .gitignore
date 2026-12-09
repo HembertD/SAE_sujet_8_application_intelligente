@@ -4,6 +4,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# Environnement virtuel Python autonome (créé par scripts/setup_python_env.py)
+.venv/
+
 # Distribution / packaging
 
 build/
@@ -43,6 +46,10 @@ htmlcov/
 *.tmp
 *.temp
 .tmp-doc/
+/.tmp/
+
+# Copie du PDF versionné pour le site MkDocs (générée par la CI avant `mkdocs build`)
+docs/documentation.pdf
 
 # Secrets / certificats
 

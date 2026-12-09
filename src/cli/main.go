@@ -7,30 +7,77 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"sae-git-cli/bridge"
+	"sae-git-cli/flags"
 	"sae-git-cli/ui"
 	"sae-git-cli/views"
 )
 
 func main() {
-	// Options de la ligne de commande
-	mockInterfaceFlag := flag.Bool("mockInterface", false, "Force la simulation complète de l'interface (mode démo sans Git ni Python)")
-	mockIAFlag := flag.Bool("mockIA", false, "Force la simulation de l'IA hors-ligne sans serveur Ollama")
-	repoFlag := flag.String("repo", ".", "Chemin du dépôt Git à analyser")
-	appFlag := flag.String("app-dir", "", "Chemin vers l'application Smart Commit (dossier contenant le .env applicatif)")
+	// 1. Interception prioritaire et immédiate de l'aide et de la version.
+	// --help prime sur --version si les deux sont fournis.
+	// Cela garantit un code de retour 0 sans charger Python, ni TUI, ni Git.
+	if ui.IsHelpRequested(os.Args[1:]) {
+		ui.PrintHelp(os.Stdout)
+		os.Exit(0)
+	}
+	if ui.IsVersionRequested(os.Args[1:]) {
+		ui.PrintVersion(os.Stdout)
+		os.Exit(0)
+	}
+
+	// 2. Options de la ligne de commande standard (l'aide d'erreur va sur stderr)
+	flag.Usage = func() {
+		ui.PrintHelp(os.Stderr)
+	}
+
+	devFlag := flags.Dev
+	mockInterfaceFlag := flags.MockInterface
+	mockIAFlag := flags.MockIA
+	dockerLLMFlag := flags.DockerLLM
+	repoFlag := flags.Repo
+	appFlag := flags.AppDir
+	pythonBinFlag := flags.PythonBin
 	flag.Parse()
+
+	// Seuls les mocks sont réservés au développement. --python-bin est une
+	// option d'utilisation normale : elle exécute le vrai backend Python.
+	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
+		flagName := "--mockIA"
+		if *mockInterfaceFlag && *mockIAFlag {
+			flagName = "--mockIA et --mockInterface"
+		} else if *mockInterfaceFlag {
+			flagName = "--mockInterface"
+		}
+		ui.PrintErrorCard(
+			"Mode Développeur Requis",
+			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
+			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
+		)
+		os.Exit(1)
+	}
+
+	// Appliquée après les contrôles bloquants : surcharge de l'interpréteur Python.
+	if *pythonBinFlag != "" {
+		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
+	}
 
 	// Gestion rigoureuse des signaux OS pour restaurer le terminal (Ctrl+C)
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-sigChan
-		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de l'application. À bientôt !\n\n")
+		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
 		os.Exit(0)
 	}()
 	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
+
+	forceMockInterface := *mockInterfaceFlag
+	forceMockIA := *mockIAFlag
+	forceDockerLLM := *dockerLLMFlag
 
 	// Détermination du répertoire racine du dépôt cible à analyser
 	absRepoPath, err := filepath.Abs(*repoFlag)
@@ -41,8 +88,42 @@ func main() {
 	// Détermination de la racine de l'application (où réside le .env applicatif)
 	appRoot := bridge.FindAppRoot(*appFlag)
 
-	// Initialisation du client de pont (aucune logique métier en Go)
-	client := bridge.NewBackendClientWithAppRoot(absRepoPath, appRoot, *mockInterfaceFlag, *mockIAFlag)
+	// Initialisation des notifications de bureau selon la configuration .env
+	ui.SetNotificationsEnabled(bridge.ReadEnableNotificationsFromEnv(appRoot))
+
+	// Vérification automatique et approfondie de l'environnement Python à chaque lancement.
+	// Inutile en mode mock-interface : Python n'y est jamais appelé.
+	mockInterfaceActive := forceMockInterface || bridge.ReadMockSettingFromEnv(appRoot)
+	if !mockInterfaceActive {
+		spinnerPy := ui.NewSpinner("Vérification de l'environnement Python et des dépendances...")
+		spinnerPy.Start()
+		report, pyErr := bridge.VerifyPythonEnvironment(appRoot)
+		spinnerPy.Stop("")
+
+		if pyErr != nil || (report != nil && !report.Success) {
+			mainMsg := "Environnement Python invalide."
+			var hints []string
+			if pyErr != nil {
+				mainMsg = fmt.Sprintf("Environnement Python invalide : %s", pyErr.Error())
+			} else if report != nil {
+				if len(report.MissingDeps) > 0 {
+					mainMsg = fmt.Sprintf("Environnement Python invalide : dépendance(s) manquante(s) : %s", strings.Join(report.MissingDeps, ", "))
+				} else if report.AppLoadError != "" {
+					mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
+				}
+			}
+			hints = append(hints, "Pour initialiser l'environnement et installer les dépendances : "+bridge.SetupEnvCommand())
+			hints = append(hints, "Ou définissez PYTHON_BIN="+bridge.PythonBinExample()+" dans votre .env")
+
+			ui.PrintErrorCard("Environnement Python Invalide", mainMsg, hints...)
+			os.Exit(1)
+		}
+
+		ui.PrintSuccess(fmt.Sprintf("Environnement Python validé (%s, Python %s) : dépendances et backend opérationnels.", report.Mode, report.Version))
+	}
+
+	// Initialisation du client de pont (le .env reste prioritaire pour activer le mock même sans flag CLI)
+	client := bridge.NewBackendClientWithAppRoot(absRepoPath, appRoot, forceMockInterface, forceMockIA, forceDockerLLM)
 	reader := bufio.NewReader(os.Stdin)
 
 	// Boucle principale du TUI
@@ -50,7 +131,6 @@ func main() {
 		// Récupération de l'état du dépôt auprès du backend Python
 		status, errStatus := client.GetRepoStatus()
 		if errStatus != nil {
-			// En cas d'erreur inattendue, on crée un statut dégradé
 			status = nil
 		}
 
@@ -62,10 +142,10 @@ func main() {
 		case "2":
 			views.ShowReleaseNotesFlow(reader, client, status)
 		case "3":
-			views.ShowConfigFlow(reader, client, status)
+			views.ShowConfigFlow(reader, client, status, *devFlag)
 		case "4", "q", "Q":
 			ui.ClearTerminal()
-			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Smart Commit Generator ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
+			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Gitelligence ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 			return
 		default:
 			// Option non reconnue, retour direct au menu

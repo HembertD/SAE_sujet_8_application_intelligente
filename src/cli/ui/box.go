@@ -11,8 +11,8 @@ import (
 func PrintBanner(repoStatus *models.RepoStatus) {
 	width := 72
 	fmt.Println(Cyan + "╭" + strings.Repeat("─", width-2) + "╮" + Reset)
-	fmt.Printf("%s│%s│%s\n", Cyan, PadCenter(Bold+Yellow+"⚡ SMART COMMIT & RELEASE NOTES GENERATOR"+Reset, width-2), Cyan)
-	fmt.Printf("%s│%s│%s\n", Cyan, PadCenter(Dim+"Application Intelligente - SAÉ Sujet 8"+Reset, width-2), Cyan)
+	fmt.Printf("%s│%s│%s\n", Cyan, PadCenter(Bold+Yellow+"⚡ GITELLIGENCE ⚡"+Reset, width-2), Cyan)
+	fmt.Printf("%s│%s│%s\n", Cyan, PadCenter(Dim+"Assistant Git Intelligent"+Reset, width-2), Cyan)
 	fmt.Println(Cyan + "├" + strings.Repeat("─", width-2) + "┤" + Reset)
 
 	if repoStatus != nil && repoStatus.IsGitRepo {
@@ -145,14 +145,158 @@ func PrintCommitCard(typeStr, scope, subject, body string, width int) {
 	PrintCard(cardTitle, lines, width, borderColor)
 }
 
+// FormatGenerationMetricsLines formate les lignes du bilan tokens/durée pour affichage ou tests.
+func FormatGenerationMetricsLines(metrics *models.GenerationMetrics) []string {
+	if metrics == nil {
+		return nil
+	}
+
+	durStr := FormatDurationMs(metrics.DurationMs)
+	serverInfo := ""
+	if metrics.ServerDurationMs > 0 {
+		serverInfo = fmt.Sprintf(" (serveur %s)", FormatDurationMs(metrics.ServerDurationMs))
+	}
+
+	modelLabel := metrics.Model
+	if modelLabel == "" {
+		modelLabel = "LLM"
+	}
+	modelRunes := []rune(modelLabel)
+	if len(modelRunes) > 22 {
+		modelLabel = string(modelRunes[:19]) + "..."
+	}
+
+	line1 := fmt.Sprintf(" ▸ Modèle : %s%s%s  •  Durée : %s%s%s%s",
+		Cyan+Bold, modelLabel, Reset,
+		Yellow+Bold, durStr, Reset, Dim+serverInfo+Reset,
+	)
+
+	detailTokens := fmt.Sprintf("%d prompt + %d générés", metrics.PromptTokens, metrics.CompletionTokens)
+	line2 := fmt.Sprintf(" ◈ Tokens : %s%d total%s (%s)",
+		Green+Bold, metrics.TotalTokens, Reset, detailTokens,
+	)
+
+	lines := []string{line1, line2}
+
+	var extras []string
+	if metrics.TokensPerSecond > 0 {
+		extras = append(extras, fmt.Sprintf("Débit moyen : %s%.1f tok/s%s", Green+Bold, metrics.TokensPerSecond, Reset))
+	}
+	if metrics.ThinkingTokens > 0 && metrics.OutputTokens > 0 {
+		extras = append(extras, fmt.Sprintf("%s%d réfl. / %d sortie%s", Dim, metrics.ThinkingTokens, metrics.OutputTokens, Reset))
+	}
+	if metrics.Attempts > 1 {
+		extras = append(extras, fmt.Sprintf("%s%d essais%s", Yellow, metrics.Attempts, Reset))
+	}
+	if len(extras) > 0 {
+		const maxLineWidth = 68
+		prefix := " ✦ Détail : "
+		indent := strings.Repeat(" ", VisualLen(prefix))
+		current := prefix + extras[0]
+		for _, item := range extras[1:] {
+			candidate := current + "  •  " + item
+			if VisualLen(candidate) <= maxLineWidth {
+				current = candidate
+			} else {
+				lines = append(lines, current)
+				current = indent + item
+			}
+		}
+		lines = append(lines, current)
+	}
+
+	return lines
+}
+
+// PrintGenerationMetricsCard affiche un panneau compact récapitulant la consommation de tokens et la durée.
+func PrintGenerationMetricsCard(metrics *models.GenerationMetrics, width int) {
+	lines := FormatGenerationMetricsLines(metrics)
+	if len(lines) == 0 {
+		return
+	}
+	PrintCard("Métriques IA", lines, width, Blue)
+}
+
 // PrintSuccess affiche un message de succès
 func PrintSuccess(msg string) {
 	fmt.Printf("\n  %s✔%s %s%s%s\n\n", Green, Reset, Bold+Green, msg, Reset)
 }
 
-// PrintError affiche une alerte d'erreur
-func PrintError(msg string) {
-	fmt.Printf("\n  %s✖ Erreur :%s %s\n\n", Red+Bold, Reset, msg)
+// wrapText découpe un texte en plusieurs lignes ne dépassant pas maxWidth caractères visibles
+func wrapText(text string, maxWidth int) []string {
+	if maxWidth <= 10 {
+		maxWidth = 60
+	}
+	var result []string
+	paragraphs := strings.Split(text, "\n")
+	for _, p := range paragraphs {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			result = append(result, "")
+			continue
+		}
+		words := strings.Fields(p)
+		if len(words) == 0 {
+			continue
+		}
+		curr := words[0]
+		for _, w := range words[1:] {
+			if VisualLen(curr+" "+w) <= maxWidth {
+				curr += " " + w
+			} else {
+				result = append(result, curr)
+				curr = w
+			}
+		}
+		if curr != "" {
+			result = append(result, curr)
+		}
+	}
+	return result
+}
+
+// PrintErrorCard affiche un encadré d'erreur standardisé et harmonisé pour toute l'application
+func PrintErrorCard(title string, message string, hints ...string) {
+	width := 72
+	var lines []string
+
+	if strings.TrimSpace(title) == "" {
+		title = "Erreur"
+	}
+
+	lines = append(lines, "")
+
+	// Formatage du message principal avec découpage automatique
+	msgLines := wrapText(message, 62)
+	for i, l := range msgLines {
+		if i == 0 {
+			lines = append(lines, fmt.Sprintf("  %s✖%s %s%s%s", Bold+Red, Reset, Bold+White, l, Reset))
+		} else {
+			lines = append(lines, fmt.Sprintf("    %s%s", l, Reset))
+		}
+	}
+
+	// Suggestions et actions de dépannage optionnelles
+	if len(hints) > 0 {
+		lines = append(lines, "")
+		lines = append(lines, "  "+Dim+strings.Repeat("─", width-8)+Reset)
+		lines = append(lines, "")
+		lines = append(lines, fmt.Sprintf("  %s💡 Suggestions / Actions :%s", Bold+Yellow, Reset))
+		for _, hint := range hints {
+			hintLines := wrapText(hint, 58)
+			for j, hl := range hintLines {
+				if j == 0 {
+					lines = append(lines, fmt.Sprintf("    • %s%s", hl, Reset))
+				} else {
+					lines = append(lines, fmt.Sprintf("      %s%s", hl, Reset))
+				}
+			}
+		}
+	}
+	lines = append(lines, "")
+
+	PrintCard(title, lines, width, Red)
+	fmt.Println()
 }
 
 // PrintWarning affiche un avertissement

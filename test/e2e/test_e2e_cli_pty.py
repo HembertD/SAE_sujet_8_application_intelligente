@@ -1,0 +1,711 @@
+"""Tests E2E du vrai binaire CLI Go (`git-generator`) piloté dans un pseudo-terminal (PTY).
+
+Compile le binaire Go réel depuis `src/cli` et utilise `pexpect` pour simuler
+les frappes clavier d'un utilisateur sur tous les menus et boutons du TUI :
+- garde `--dev` ;
+- menu `[1]` Commit (stage-all auto, diff, feedback `[R]`, type forcé `[T]`, édition `[M]`, validation `[V]`, annulation `[A]`) sur texte/secrets, gros texte, PDF, DOCX, image PNG et archive ZIP ;
+- menu `[2]` Release Notes (navigation clavier dans `SelectCommit` en mode raw `stty`, génération et sauvegarde `[S]` dans `release-notes/*.md`) ;
+- menu `[3]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- gestion d'erreurs CLI (`MOCK_AI_SCENARIO=unreachable` et `malformed_once`).
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import pexpect
+import pytest
+from git import Repo
+
+from test.e2e.helpers import ROOT, build_mock_env, read_trace_lines
+from test.e2e.repo_factory import (
+    build_minimal_png,
+    build_pdf_bytes,
+    create_mixed_repo,
+    create_release_notes_repo,
+    create_text_repo,
+    init_git_repo,
+)
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(
+        not hasattr(pexpect, "spawn"),
+        reason="pexpect.spawn indisponible (pas de PTY POSIX, ex: Windows) : tests PTY exécutés en CI Linux",
+    ),
+]
+
+CLI_SRC_DIR = ROOT / "src" / "cli"
+
+
+@pytest.fixture(scope="session")
+def cli_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Compile le binaire réel `git-generator` une seule fois pour la session E2E."""
+    if shutil.which("go") is None:
+        pytest.skip("Compilateur Go absent : tests E2E CLI PTY ignorés.")
+
+    bin_dir = tmp_path_factory.mktemp("cli_bin")
+    bin_path = bin_dir / ("git-generator.exe" if os.name == "nt" else "git-generator")
+    build_cmd = ["go", "build"]
+    go_cover_dir = os.environ.get("GOCOVERDIR", "").strip()
+    if go_cover_dir:
+        Path(go_cover_dir).mkdir(parents=True, exist_ok=True)
+        build_cmd.append("-cover")
+    build_cmd.extend(["-o", str(bin_path), "."])
+    proc = subprocess.run(
+        build_cmd,
+        cwd=CLI_SRC_DIR,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode == 0, f"Échec compilation CLI Go : {proc.stderr}"
+    return bin_path
+
+
+def _make_isolated_app_dir(base_dir: Path) -> Path:
+    """Crée un `--app-dir` temporaire avec `.env` isolé pour ne jamais toucher au dépôt principal."""
+    app_dir = base_dir / "app_root"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    (app_dir / ".env").write_text(
+        "\n".join([
+            "OLLAMA_BASE_URL=http://localhost:11434",
+            "OLLAMA_MODEL=gemma4:26b",
+            "OLLAMA_TIMEOUT_S=30",
+            "MOCK_INTERFACE=false",
+            "MOCK_AI=true",
+            "USE_DOCKER_LLM=false",
+            "ENABLE_NOTIFICATIONS=false",
+            f"PYTHON_BIN={sys.executable}",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    return app_dir
+
+
+def _spawn_cli(
+    cli_binary: Path,
+    repo_dir: Path,
+    app_dir: Path,
+    *,
+    extra_cli_args: list[str] | None = None,
+    trace_file: Path | None = None,
+    scenario: str = "normal",
+    contextual: bool = False,
+) -> pexpect.spawn:
+    """Lance `./git-generator` dans un pseudo-terminal interactif."""
+    env = build_mock_env(trace_file=trace_file, scenario=scenario, contextual=contextual)
+    # Term standard pour éviter les surprises de séquences ANSI
+    env["TERM"] = "xterm-256color"
+
+    args = [
+        "--dev",
+        "--mockIA",
+        "--repo",
+        str(repo_dir),
+        "--app-dir",
+        str(app_dir),
+        "--python-bin",
+        sys.executable,
+        *(extra_cli_args or []),
+    ]
+    return pexpect.spawn(
+        str(cli_binary),
+        args,
+        cwd=str(ROOT),
+        env=env,
+        encoding="utf-8",
+        timeout=25,
+        dimensions=(40, 120),
+    )
+
+
+def test_cli_refuses_mock_flags_without_dev(cli_binary: Path, tmp_path: Path) -> None:
+    """Le binaire doit refuser `--mockIA` sans `--dev` avec code de sortie 1."""
+    repo_dir = create_text_repo(tmp_path / "repo_nodev", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+    proc = subprocess.run(
+        [str(cli_binary), "--mockIA", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "Mode Développeur Requis" in proc.stdout or "--dev" in proc.stdout
+
+
+def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote le TUI sur `[1]` : stage-all auto, [R] feedback, [T] type forcé, [M] édition, [V] commit."""
+    repo_dir = create_text_repo(tmp_path / "repo_tui_commit", staged=False)
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_tui_commit.jsonl"
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
+    try:
+        child.expect("Choisissez une option")
+        child.send("1\r")
+
+        # Aucun fichier staged -> propose git add -A
+        child.expect(r"Voulez-vous indexer automatiquement")
+        child.send("o\r")
+
+        # Tableau + proposition initiale -> on teste [R] feedback
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("R\r")
+        child.expect("Donnez votre consigne")
+        child.send("Précise le nettoyage des secrets\r")
+
+        # Puis [T] imposer type (2 = fix) + consigne vide
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("T\r")
+        child.expect("Choisissez un type")
+        child.send("2\r")
+        child.expect("Consigne additionnelle")
+        child.send("\r")
+
+        # Puis [M] modification manuelle
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("M\r")
+        child.expect(r"Type \[")
+        child.send("refactor\r")
+        child.expect(r"Scope \[")
+        child.send("e2e\r")
+        child.expect(r"Sujet \[")
+        child.send("validation manuelle via pty\r")
+        child.expect(r"Description / Body \[")
+        child.send("Corps édité interactivement\r")
+
+        # Enfin [V] valider et commiter (sans push)
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("V\r")
+        child.expect("Commit créé avec succès")
+        child.expect(r"git push.*\[o/N\]")
+        child.send("n\r")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # Quitter proprement avec [4]
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    head_msg = Repo(repo_dir).head.commit.message
+    assert head_msg.startswith("refactor(e2e): validation manuelle via pty")
+    assert "Corps édité interactivement" in head_msg
+
+    # Vérifie que le vrai binaire a déclenché les 3 générations (initiale, R, T)
+    chat_traces = [t for t in read_trace_lines(trace_file) if t["endpoint"] == "/api/chat"]
+    assert len(chat_traces) == 3
+    assert any("[REDACTED_SECRET]" in "\n".join(t["user_contents"]) for t in chat_traces)
+
+
+def test_cli_pty_commit_mixed_pdf_docx_image_large_zip_and_cancel(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[1]` sur un dépôt mixte (PDF+DOCX+PNG+gros texte+ZIP+secret) puis annule avec [A]."""
+    repo_dir = create_mixed_repo(tmp_path / "repo_tui_mixed", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_tui_mixed.jsonl"
+    initial_sha = Repo(repo_dir).head.commit.hexsha
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
+    try:
+        child.expect("Choisissez une option")
+        child.send("1\r")
+
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("A\r")
+        child.expect("Opération abandonnée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        child.expect("Choisissez une option")
+        child.send("q\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    # [A] ne doit créer aucun commit
+    assert Repo(repo_dir).head.commit.hexsha == initial_sha
+
+    chat_traces = [t for t in read_trace_lines(trace_file) if t["endpoint"] == "/api/chat"]
+    assert len(chat_traces) == 2  # vision + commit
+    assert chat_traces[0]["has_images"] is True
+    commit_prompt = "\n".join(chat_traces[1]["user_contents"])
+    assert "Specification mixte PDF" in commit_prompt
+    assert "Guide utilisateur Word" in commit_prompt
+    assert "DIFF TRUNCATED" in commit_prompt
+    assert "[REDACTED_SECRET]" in commit_prompt
+
+
+def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[2]` avec navigation clavier PTY dans `SelectCommit` et sauvegarde `[S]` sur disque."""
+    repo_dir = create_release_notes_repo(
+        tmp_path / "repo_tui_rn",
+        commit_count=5,
+        with_tags=True,
+        special_tag_chars=True,  # tags avec '/' type release/0.1.0 -> normalisés en '-'
+    )
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_tui_rn.jsonl"
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
+    try:
+        child.expect("Choisissez une option")
+        child.send("2\r")
+
+        # Sélecteur 1 : commit de DÉPART (on descend jusqu'au commit le plus ancien via 'G')
+        child.expect("Sélection du commit de DÉPART")
+        child.send("G")
+        child.send("\r")
+
+        # Sélecteur 2 : commit d'ARRIVÉE (on garde HEAD par défaut)
+        child.expect("Sélection du commit d'ARRIVÉE")
+        child.send("\r")
+
+        # Sauvegarde [S]
+        child.expect(r"Votre choix \(S/R\)")
+        child.send("S\r")
+        child.expect("Release notes enregistrées dans")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    rn_dir = repo_dir / "release-notes"
+    saved_files = list(rn_dir.glob("*.md"))
+    assert len(saved_files) == 1
+    content = saved_files[0].read_text(encoding="utf-8")
+    assert "Release Notes" in content
+    assert "étape automatisée numéro 5" in content
+
+    chat_traces = [t for t in read_trace_lines(trace_file) if t["endpoint"] == "/api/chat"]
+    assert len(chat_traces) == 1
+    assert chat_traces[0]["schema_keys"] == ["markdown"]
+
+
+def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[3]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
+    repo_dir = create_text_repo(tmp_path / "repo_tui_cfg", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        child.expect("Choisissez une option")
+        child.send("3\r")
+
+        # [T] Ping Ollama mocké
+        child.expect(r"Votre choix \(T/P/M/D/R\)")
+        child.send("T\r")
+        child.expect("Connexion réussie")
+        child.expect("gemma4:26b")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [P] Vérification Python
+        child.expect(r"Votre choix \(T/P/M/D/R\)")
+        child.send("P\r")
+        child.expect("Environnement Python opérationnel")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [M] Modification de paramètres (changement du modèle, le reste par défaut)
+        child.expect(r"Votre choix \(T/P/M/D/R\)")
+        child.send("M\r")
+        child.expect(r"URL Serveur \[")
+        child.send("\r")
+        child.expect(r"Modèle \[")
+        child.send("gemma4:12b\r")
+        child.expect(r"Timeout \(s\) \[")
+        child.send("\r")
+        child.expect(r"Notifications IA")
+        child.send("\r")
+        child.expect(r"Interpréteur Python")
+        child.send("\r")
+        child.expect(r"Mock Interface")
+        child.send("\r")
+        child.expect(r"Mock IA")
+        child.send("\r")
+        child.expect(r"LLM via Docker")
+        child.send("\r")
+        child.expect(r"Arrêter le conteneur Ollama si actif")
+        child.send("n\r")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [R] Retour au menu puis [4] Quitter
+        child.expect(r"Votre choix \(T/P/M/D/R\)")
+        child.send("R\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    env_content = (app_dir / ".env").read_text(encoding="utf-8")
+    assert "OLLAMA_MODEL=gemma4:12b" in env_content
+
+
+def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tmp_path: Path) -> None:
+    """Vérifie le TUI face à une panne Ollama (`unreachable`) et un retry (`malformed_once`)."""
+    repo_dir = create_text_repo(tmp_path / "repo_tui_err", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    # 1. Serveur injoignable -> [V] interdit, [A] permet de sortir proprement
+    child_err = _spawn_cli(cli_binary, repo_dir, app_dir, scenario="unreachable")
+    try:
+        child_err.expect("Choisissez une option")
+        child_err.send("1\r")
+        child_err.expect("Erreur de Génération du Commit")
+        child_err.expect(r"Votre choix \(R/T/M/A\)")
+        child_err.send("A\r")
+        child_err.expect("Appuyez sur Entrée pour continuer")
+        child_err.send("\r")
+        child_err.expect("Choisissez une option")
+        child_err.send("4\r")
+        child_err.expect(pexpect.EOF)
+    finally:
+        child_err.close()
+    assert child_err.exitstatus == 0
+
+    # 2. Réponse malformée 1 fois -> le retry transparent permet au CLI de commiter !
+    trace_retry = tmp_path / "trace_tui_retry.jsonl"
+    child_ok = _spawn_cli(
+        cli_binary,
+        repo_dir,
+        app_dir,
+        trace_file=trace_retry,
+        scenario="malformed_once",
+    )
+    try:
+        child_ok.expect("Choisissez une option")
+        child_ok.send("1\r")
+        child_ok.expect(r"Votre choix \(V/R/T/M/A\)")
+        child_ok.send("V\r")
+        child_ok.expect("Commit créé avec succès")
+        child_ok.expect(r"git push.*\[o/N\]")
+        child_ok.send("n\r")
+        child_ok.expect("Appuyez sur Entrée pour continuer")
+        child_ok.send("\r")
+        child_ok.expect("Choisissez une option")
+        child_ok.send("4\r")
+        child_ok.expect(pexpect.EOF)
+    finally:
+        child_ok.close()
+
+    assert child_ok.exitstatus == 0
+    chat_traces = [t for t in read_trace_lines(trace_retry) if t["endpoint"] == "/api/chat"]
+    assert len(chat_traces) == 2
+
+
+def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tmp_path: Path) -> None:
+    """Parcours TUI chaîné : commit PDF -> commit image+gros texte -> release notes sauvegardées."""
+    repo_dir = tmp_path / "repo_tui_chained"
+    repo = init_git_repo(repo_dir)
+    repo.create_tag("v0.1.0")
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_tui_chained.jsonl"
+
+    # Étape 1 : ajout d'un PDF non indexé -> stage auto + commit via TUI
+    pdf_path = repo_dir / "docs" / "rapport.pdf"
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path.write_bytes(build_pdf_bytes(["Rapport technique PDF\nValidation TUI"]))
+
+    child1 = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
+    try:
+        child1.expect("Choisissez une option")
+        child1.send("1\r")
+        child1.expect(r"Voulez-vous indexer automatiquement")
+        child1.send("o\r")
+        child1.expect(r"Votre choix \(V/R/T/M/A\)")
+        child1.send("V\r")
+        child1.expect("Commit créé avec succès")
+        child1.expect(r"git push.*\[o/N\]")
+        child1.send("n\r")
+        child1.expect("Appuyez sur Entrée pour continuer")
+        child1.send("\r")
+        child1.expect("Choisissez une option")
+        child1.send("4\r")
+        child1.expect(pexpect.EOF)
+    finally:
+        child1.close()
+    assert child1.exitstatus == 0
+
+    # Étape 2 : ajout d'une image + gros fichier texte -> stage auto + commit via TUI -> release notes
+    (repo_dir / "ui.png").write_bytes(build_minimal_png(6, 6, (40, 200, 140)))
+    (repo_dir / "big_notes.txt").write_text(
+        "\n".join(f"Ligne volumineuse {i}" for i in range(450)) + "\n",
+        encoding="utf-8",
+    )
+
+    child2 = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
+    try:
+        child2.expect("Choisissez une option")
+        child2.send("1\r")
+        child2.expect(r"Voulez-vous indexer automatiquement")
+        child2.send("o\r")
+        child2.expect(r"Votre choix \(V/R/T/M/A\)")
+        child2.send("V\r")
+        child2.expect("Commit créé avec succès")
+        child2.expect(r"git push.*\[o/N\]")
+        child2.send("n\r")
+        child2.expect("Appuyez sur Entrée pour continuer")
+        child2.send("\r")
+
+        # Enchaînement immédiat sur [2] Release Notes
+        child2.expect("Choisissez une option")
+        child2.send("2\r")
+        child2.expect("Sélection du commit de DÉPART")
+        child2.send("G")
+        child2.send("\r")
+        child2.expect("Sélection du commit d'ARRIVÉE")
+        child2.send("\r")
+        child2.expect(r"Votre choix \(S/R\)")
+        child2.send("S\r")
+        child2.expect("Release notes enregistrées dans")
+        child2.expect("Appuyez sur Entrée pour continuer")
+        child2.send("\r")
+
+        child2.expect("Choisissez une option")
+        child2.send("4\r")
+        child2.expect(pexpect.EOF)
+    finally:
+        child2.close()
+
+    assert child2.exitstatus == 0
+    saved = list((repo_dir / "release-notes").glob("*.md"))
+    assert len(saved) == 1
+    md = saved[0].read_text(encoding="utf-8")
+    assert "rapport.pdf" in md
+    assert "ui.png" in md
+
+    traces = read_trace_lines(trace_file)
+    chat_traces = [t for t in traces if t["endpoint"] == "/api/chat"]
+    assert any(t["has_images"] for t in chat_traces)
+    assert any("Rapport technique PDF" in "\n".join(t["user_contents"]) for t in chat_traces)
+    assert any(t["schema_keys"] == ["markdown"] for t in chat_traces)
+
+
+def test_cli_refuses_mock_interface_and_bad_python_bin(cli_binary: Path, tmp_path: Path) -> None:
+    """Vérifie le refus de --mockInterface sans --dev et l'erreur Python invalide au démarrage."""
+    repo_dir = create_text_repo(tmp_path / "repo_bad_py", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    proc_no_dev = subprocess.run(
+        [str(cli_binary), "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc_no_dev.returncode == 1
+
+    proc_both = subprocess.run(
+        [str(cli_binary), "--mockInterface", "--mockIA", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc_both.returncode == 1
+
+    proc_bad_py = subprocess.run(
+        [
+            str(cli_binary),
+            "--dev",
+            "--repo",
+            str(repo_dir),
+            "--app-dir",
+            str(app_dir),
+            "--python-bin",
+            str(tmp_path / "missing_python"),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc_bad_py.returncode == 1
+    assert "Environnement Python Invalide" in proc_bad_py.stdout
+
+
+def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_path: Path) -> None:
+    """Teste toutes les touches de navigation du sélecteur (flèches, PageUp/Down, Home/End, j/k, q) sur >10 commits."""
+    repo_dir = create_release_notes_repo(tmp_path / "repo_scroll", commit_count=15, with_tags=True)
+    Repo(repo_dir).create_tag("v1.0.0-alpha.beta.gamma.delta.epsilon.omega.release")
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        child.expect("Choisissez une option")
+        child.send("2\r")
+        child.expect("Sélection du commit de DÉPART")
+        # Navigation complète dans le viewport (>10 commits) en attendant chaque re-rendu
+        for key in ("k", "j", "\x1b[B", "\x1b[A", "\x1b[6~", "\x1b[5~", "\x1b[F", "j", "\x1b[H", "G", "g", "z"):
+            child.send(key)
+            child.expect(r"Commit \d+/16")
+        child.send("q")        # Annulation
+        child.expect("Opération annulée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+    assert child.exitstatus == 0
+
+
+def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_path: Path) -> None:
+    """Teste un vrai git push depuis [1] (remote bare local) ainsi que le mode --mockInterface."""
+    bare = tmp_path / "remote.git"
+    Repo.init(bare, bare=True)
+    repo_dir = create_text_repo(tmp_path / "repo_push", staged=True)
+    repo = Repo(repo_dir)
+    repo.create_remote("origin", str(bare))
+    branch = repo.active_branch.name
+    repo.git.push("-u", "origin", branch)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        child.expect("Choisissez une option")
+        child.send("1\r")
+        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.send("V\r")
+        child.expect("Commit créé avec succès")
+        child.expect(r"git push.*\[o/N\]")
+        child.send("o\r")
+        child.expect("poussées avec succès")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+    assert child.exitstatus == 0
+
+    # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [4]
+    env = build_mock_env()
+    env["TERM"] = "xterm-256color"
+    mock_child = pexpect.spawn(
+        str(cli_binary),
+        ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=str(ROOT),
+        env=env,
+        encoding="utf-8",
+        timeout=25,
+        dimensions=(40, 120),
+    )
+    try:
+        mock_child.expect("Choisissez une option")
+        mock_child.send("1\r")
+        mock_child.expect(r"Votre choix \(V/R/T/M/A\)")
+        mock_child.send("V\r")
+        mock_child.expect(r"git push.*\[o/N\]")
+        mock_child.send("o\r")
+        mock_child.expect("Appuyez sur Entrée pour continuer")
+        mock_child.send("\r")
+        mock_child.expect("Choisissez une option")
+        mock_child.send("4\r")
+        mock_child.expect(pexpect.EOF)
+    finally:
+        mock_child.close()
+    assert mock_child.exitstatus == 0
+
+
+def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, tmp_path: Path) -> None:
+    """Couvre les branches restantes de main.go (--mockIA, --docker-llm, SIGTERM, choix invalide) et l'annulation à l'étape 2 du sélecteur."""
+    repo_dir = create_release_notes_repo(tmp_path / "repo_sig", commit_count=4, with_tags=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    # 1. --mockIA seul sans --dev
+    proc_mock_ia = subprocess.run(
+        [str(cli_binary), "--mockIA", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc_mock_ia.returncode == 1
+
+    # 2. --python-bin avec missing_deps puis app_load_error
+    for name, payload in (
+        ("py_missing_deps.sh", '{"executable":"/p","version":"3.14","missing_deps":["git"],"app_load_error":"","success":false}'),
+        ("py_app_err.sh", '{"executable":"/p","version":"3.14","missing_deps":[],"app_load_error":"import boom","success":false}'),
+    ):
+        script = tmp_path / name
+        script.write_text(f"#!/bin/sh\necho '{payload}'\n", encoding="utf-8")
+        script.chmod(0o755)
+        proc = subprocess.run(
+            [str(cli_binary), "--repo", str(repo_dir), "--app-dir", str(app_dir), "--python-bin", str(script)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert proc.returncode == 1
+        assert "Environnement Python Invalide" in proc.stdout
+
+    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [4]
+    env = build_mock_env()
+    env["TERM"] = "xterm-256color"
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, extra_cli_args=["--docker-llm"])
+    try:
+        child.expect("Choisissez une option")
+        child.send("9\r")
+        child.expect("Choisissez une option")
+        child.send("2\r")
+        child.expect("Sélection du commit de DÉPART")
+        child.send("\r")
+        child.expect("Sélection du commit d'ARRIVÉE")
+        child.send("\x1b")
+        child.expect("Opération annulée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+    assert child.exitstatus == 0
+
+    # 4. Signal SIGTERM capturé proprement par main.go
+    sig_child = pexpect.spawn(
+        str(cli_binary),
+        ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=str(ROOT),
+        env=env,
+        encoding="utf-8",
+        timeout=25,
+        dimensions=(40, 120),
+    )
+    try:
+        sig_child.expect("Choisissez une option")
+        sig_child.kill(signal.SIGTERM)
+        sig_child.expect("Arrêt de Gitelligence")
+        sig_child.expect(pexpect.EOF)
+    finally:
+        sig_child.close()
+    assert sig_child.exitstatus == 0

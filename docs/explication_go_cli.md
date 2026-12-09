@@ -1,4 +1,6 @@
-# Architecture et Fonctionnement de l'Interface CLI (Go)
+# Référence technique du CLI Go
+
+> **Documentation technique** : cette page décrit l’architecture interne du CLI Go et du pont vers le backend Python. Pour utiliser l’application au quotidien, consultez la [documentation utilisateur](index.md), en particulier la [prise en main](utilisateur/prise-en-main.md).
 
 ## Guide Pratique : Compiler, Tester et Présenter
 
@@ -11,39 +13,62 @@ go build -o git-generator main.go
 
 ### Options de la ligne de commande (Flags)
 
-Le binaire propose trois options pour s'adapter à tous les contextes d'utilisation :
+Le binaire propose les options suivantes pour s'adapter à tous les contextes d'utilisation :
 
 | Option | Valeur par défaut | Description |
 |---|---|---|
+| `-h, --help` | `-` | **Aide intégrée** : affiche l'aide complète détaillée et quitte immédiatement avec le code de succès `0`. |
+| `-v, --version` | `-` | **Version de l'application** : affiche la version courante de Gitelligence et quitte avec le code `0`. |
 | `--repo <chemin>` | `.` (répertoire courant) | **Dépôt Git cible à analyser** : chemin du projet sur lequel vous travaillez (pour extraire le `git diff`, générer un message de commit ou créer les release notes). |
-| `--mockInterface` | `false` | **Mock de l'interface** : force le `MockClient` pour manipuler et tester l'interface TUI hors-ligne sans sous-processus Python. |
-| `--mockIA` | `false` | **Mock de l'IA** : active la simulation des réponses Ollama (commits et release notes déterministes hors-ligne). |
-| `--app-dir <chemin>` | Auto-détecté | **Racine de l'application Smart Commit** : chemin vers le dossier de notre outil (`SAE_sujet_8_application_intelligente`), où résident le fichier `.env` applicatif et le code Python. |
+| `--app-dir <chemin>` | Auto-détecté | **Racine de l'application Gitelligence** : chemin vers le dossier de notre outil, où résident le fichier `.env` applicatif et le code Python. |
+| `--docker-llm` | `false` | **Ollama via Docker** : utilise le serveur Ollama local conteneurisé sous Docker. Option d'utilisation normale, accessible sans `--dev`. |
+| `--dev` | `false` | **Mode développeur** : débloque les options avancées et de mock. |
+| `--mockInterface` | `false` | **Mock de l'interface** : données fictives pour les tests et démonstrations (requiert obligatoirement `--dev`). |
+| `--mockIA` | `false` | **Mock de l'IA** : réponses fictives, sans analyse réelle du diff (requiert obligatoirement `--dev`). |
+| `--python-bin <chemin>` | Auto-détecté | **Interpréteur Python** : chemin explicite vers l'exécutable Python (surcharge le `.env` et le `.venv`). Option d'utilisation normale : exécute le vrai backend, sans simulation. |
+
+> [!CAUTION]
+> **Périmètre du mode développeur**  
+> Seuls `--mockInterface` et `--mockIA` sans `--dev` lèvent une erreur bloquante.  
+> `--repo`, `--app-dir`, `--docker-llm` et `--python-bin` sont des options d'utilisation normale et restent accessibles sans `--dev`.
 
 > [!NOTE]
 > **Pourquoi séparer `--repo` et `--app-dir` ? (Isolation stricte)**  
 > Dans une utilisation classique, l'outil analyse un projet externe (ex: `--repo ~/projets/mon-site`). La distinction garantit que :
-> 1. Les réglages de notre application (URL Ollama, modèle, timeout, etc.) sont lus et modifiés **exclusivement** dans le `.env` de Smart Commit (`--app-dir`).
+> 1. Les réglages de notre application (URL Ollama, modèle, timeout, etc.) sont lus et modifiés **exclusivement** dans le `.env` de Gitelligence (`--app-dir`).
 > 2. Le projet cible analysé (`--repo`) n'est **jamais parasité** par la création d'un `.env` applicatif.
 > 
 > Dans 99% des cas, `--app-dir` est **détecté automatiquement** par l'application (en inspectant le chemin du binaire ou du code source). Ce drapeau n'est utile que si vous installez `git-generator` dans un répertoire système global (ex. `/usr/local/bin`) et que vous l'exécutez depuis un tout autre dossier.
 
 ### Lancer l'application :
 ```bash
-# 1. Lancement standard dans le dépôt courant (mode réel ou mock selon le .env) :
+# 1. Afficher l'aide générale ou la version :
+./git-generator --help
+./git-generator --version
+
+# 2. Lancement standard dans le dépôt courant (mode réel ou mock selon le .env) :
 ./git-generator
 
-# 2. Lancement avec mock de l'interface (autonome, sans backend Python requis) :
-./git-generator --mockInterface
+# 3. Lancement en mode développeur (accès à la configuration des mocks) :
+./git-generator --dev
 
-# 3. Lancement avec mock de l'IA (passe par Python, mais simule les réponses Ollama sans serveur IA) :
-./git-generator --mockIA
+# 4. Lancement avec mockage de l'interface pour le développement (sans Git ni Python, requiert --dev) :
+./git-generator --dev --mockInterface
 
-# 4. Lancement en ciblant un autre dépôt Git :
+# 5. Lancement avec mockage de l'IA pour le développement (sans serveur Ollama, requiert --dev) :
+./git-generator --dev --mockIA
+
+# 6. Lancement en ciblant un autre dépôt Git :
 ./git-generator --repo /chemin/vers/un/autre/projet
 
-# 5. Lancement avec indication explicite de la racine de l'application :
+# 7. Lancement avec indication explicite de la racine de l'application :
 ./git-generator --repo /chemin/vers/projet --app-dir /chemin/vers/SAE_sujet_8_application_intelligente
+
+# 8. Lancement avec un interpréteur Python existant (usage normal, sans --dev) :
+./git-generator --python-bin /chemin/vers/python3
+
+# 9. Lancement avec le serveur Ollama local via Docker (usage normal, sans --dev) :
+./git-generator --docker-llm
 ```
 
 ### Exécuter les tests unitaires Go :
@@ -143,7 +168,7 @@ classDiagram
 ```
 
 #### Configuration via le fichier `.env` (`MOCK_INTERFACE` et `MOCK_AI`)
-L'activation des mocks est pilotée par les variables `MOCK_INTERFACE` et `MOCK_AI` dans le fichier `.env` ou par les drapeaux `--mockInterface` et `--mockIA` en ligne de commande :
+L'activation des mocks est pilotée par les variables `MOCK_INTERFACE` et `MOCK_AI` dans le fichier `.env` ou par les drapeaux `--mockInterface` et `--mockIA` en ligne de commande (sous réserve d'activer le flag `--dev`) :
 
 ```dotenv
 # Dans le .env à la racine de l'application (et .env.exemple)
@@ -159,7 +184,7 @@ Pour les tests unitaires automatisés situés dans le dossier `test/` (`test/cli
 
 #### La bascule dynamique sans recompilation
 La fonction factory `NewBackendClientWithAppRoot(repoRoot, appRoot, forceMockInterface, forceMockIA)` instancie le coordinateur `BridgeClient`.  
-Lorsque l'utilisateur modifie la configuration depuis l'écran `[3]` de la CLI :
+Lorsque l'utilisateur modifie la configuration depuis l'écran `[3]` de la CLI (en mode développeur `--dev`) :
 1. `SaveConfig` met à jour le fichier `.env` à la racine de l'application via le module dédié `env.go`.
 2. Le `BridgeClient` bascule instantanément son délégué actif entre `MockClient` et `PythonClient` sans nécessiter **la moindre modification ni recompilation de code côté Go**.
 
@@ -226,7 +251,7 @@ C'est le cœur de l'outil :
    * `[D]` en rouge pour supprimé.
    * Badge spécial `🔒 [Secret Masqué]` si Dorian a détecté une clé API ou un token dans le patch.
    * Badge `[Binaire]` pour les images ou exécutables exclus.
-4. **Appel IA** : Le spinner tourne pendant que le modèle `gemma4:12b` réfléchit.
+4. **Appel IA** : Le spinner tourne pendant que le modèle `gemma4:26b` réfléchit.
 5. **Carte Conventional Commits** : Affichage encadré du résultat structuré :
    * `Type` (`feat`, `fix`, `docs`, etc.)
    * `Scope` (`auth`, `cli`, etc.)
@@ -246,7 +271,7 @@ C'est le cœur de l'outil :
    * Le tag d'arrivée (par défaut `HEAD`).
 2. Python extrait les commits entre ces deux bornes et demande au LLM de rédiger un changelog structuré.
 3. Go affiche le document Markdown dans une boîte dédiée.
-4. L'utilisateur peut appuyer sur `[S]` pour enregistrer automatiquement le résultat dans un fichier `RELEASE_NOTES.md` à la racine du dépôt.
+4. L'utilisateur peut appuyer sur `[S]` pour enregistrer automatiquement le résultat dans le dossier `release-notes/` du dépôt, avec un fichier par version (ex : `release-notes/v1.0.0_v1.1.0.md`, nommé d'après les tags des commits choisis, ou leur SHA à défaut).
 
 ---
 
@@ -254,11 +279,10 @@ C'est le cœur de l'outil :
 Cet écran répond directement aux **consignes impératives de contrôle de l'IUT** :
 * Affiche les variables lues par Python et Go :
   * `OLLAMA_BASE_URL` (par défaut `http://10.22.28.190:11434`)
-  * `OLLAMA_MODEL` (par défaut `gemma4:12b`)
-  * `OLLAMA_TIMEOUT_S` (60s)
-  * `APP_LANGUAGE` (fr)
-  * `MOCK_INTERFACE` (true / false)
+  * `OLLAMA_MODEL` (par défaut `gemma4:26b`)
+  * `OLLAMA_TIMEOUT_S` (300s)
+  * `MOCK_INTERFACE` et `MOCK_AI` (visibles et modifiables uniquement si le mode `--dev` est actif)
 * **Action `[T]` (Test Ping)** : Go demande à Python d'effectuer une requête rapide vers le serveur Ollama. S'il répond, l'écran affiche en vert la latence en millisecondes et la liste réelle des modèles installés sur le serveur !
-* **Action `[M]` (Modification)** : Permet de modifier l'adresse IP, le modèle, le timeout ou d'activer/désactiver le mode démo (`true`/`false`). Go sauvegarde immédiatement les valeurs dans le fichier `.env`.  
+* **Action `[M]` (Modification)** : Permet de modifier l'adresse IP, le modèle, le timeout (et d'activer/désactiver les mocks si `--dev` est actif). Go sauvegarde immédiatement les valeurs dans le fichier `.env` (`✔ Configuration sauvegardée dans .env.`).  
    👉 **Aucune recompilation du binaire Go n'est nécessaire.**
 

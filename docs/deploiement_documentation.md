@@ -4,7 +4,7 @@ Cette page explique comment la documentation du projet est construite, publiée 
 
 ## Objectif
 
-Le projet utilise MkDocs Material pour générer un site de documentation statique à partir des fichiers Markdown présents dans le dossier `docs/`. Une fois la documentation validée, elle est déployée automatiquement sur GitHub Pages.
+Le projet utilise MkDocs Material pour générer un site de documentation statique à partir des fichiers Markdown présents dans le dossier `docs/`. Le site est divisé en deux grandes parties : la documentation utilisateur (prioritaire) et la documentation technique. Une fois la documentation validée, elle est déployée automatiquement sur GitHub Pages.
 
 ## Fichiers concernés
 
@@ -16,10 +16,10 @@ Le projet utilise MkDocs Material pour générer un site de documentation statiq
 
 Le fichier `mkdocs.yml` définit :
 
-- le nom du site : `SAE - Application intelligente`
+- le nom du site : `Gitelligence - Application intelligente`
 - le thème : `material`
 - la langue : `fr`
-- la navigation du site via la clé `nav`
+- la navigation du site via la clé `nav`, organisée en deux sections : `Documentation utilisateur` puis `Documentation technique`
 
 Le build MkDocs transforme les fichiers Markdown en un site statique dans le dossier `site/`.
 
@@ -37,10 +37,10 @@ Le build MkDocs transforme les fichiers Markdown en un site statique dans le dos
 ## Prérequis du PDF versionné
 
 !!! warning "Important"
-	Le hook `pre-commit` régénère `documentation.pdf` lorsqu'une page de documentation change. Pandoc et XeLaTeX doivent être installés, sinon le commit est bloqué.
+	Le hook `pre-commit` régénère `documentation.pdf` lorsqu'une page de documentation change. Pandoc et XeLaTeX doivent être installés, sinon le commit est bloqué. Le PDF contient **uniquement la documentation utilisateur** : la documentation miroir technique est exclue par le script `scripts/generate_documentation_pdf.py`.
 
 	```bash
-	sudo apt-get update && sudo apt-get install -y pandoc texlive-xetex texlive-latex-recommended texlive-fonts-recommended lmodern
+	sudo apt-get update && sudo apt-get install -y pandoc texlive-xetex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended fonts-lato lmodern
 	```
 
 ## Workflow de déploiement
@@ -69,10 +69,11 @@ Quand la documentation est générée depuis une branche autre que `main`, le ti
 1. `actions/checkout` : récupération du code source
 2. `actions/setup-python` : installation de Python 3.12
 3. installation de MkDocs Material
-4. ajout du marqueur `*` pour les branches non principales
-5. exécution de `mkdocs build`
-6. publication d’un artefact de prévisualisation pour validation
-7. publication sur GitHub Pages uniquement sur `main`
+4. ajout du marqueur `*` pour les branches non principales et détection automatique des nouveaux suivis de sprint (`docs/monitoring/sprint-*.md` ajoutés à la navigation sans modifier `mkdocs.yml`)
+5. copie du PDF versionné (`documentation.pdf` à la racine) vers `docs/documentation.pdf` pour exposition sur le site
+6. exécution de `mkdocs build`
+7. publication d’un artefact de prévisualisation pour validation
+8. publication sur GitHub Pages uniquement sur `main`
 
 ### Étapes du job `deploy`
 
@@ -97,6 +98,7 @@ Après un push ou un pull request sur `main` ou `dev`, GitHub Actions reconstrui
 Pour construire le site en local :
 
 ```bash
+cp documentation.pdf docs/documentation.pdf # expose le PDF sur le site local
 mkdocs build
 ```
 

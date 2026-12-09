@@ -10,7 +10,7 @@ Ce module fournit les constantes d'échappement ANSI et les fonctions utilitaire
 
 - définir les constantes ANSI fondamentales (`Reset`, `Bold`, `Dim`, `Italic`, `Underline`, `ClearScreen`, `HideCursor`, `ShowCursor`) ;
 - fournir une palette de couleurs standard (`Cyan`, `Yellow`, `Green`, `Red`, `Blue`, `Magenta`, `White`, `Gray`) ;
-- supporter le rendu TrueColor RGB (`Rgb`, `NeonGradient`) ;
+- supporter le rendu TrueColor RGB (`Rgb`, `NeonGradient`, `ShimmerGradient`) ;
 - calculer la largeur visible réelle d'une chaîne contenant des codes d'échappement ANSI (`VisualLen`) via la suppression d'expressions régulières (`StripANSI`) ;
 - assurer le remplissage et l'alignement de chaînes (`PadRight`, `PadLeft`, `PadCenter`) sans décaler les bordures des cadres ;
 - réinitialiser complètement l'écran et le tampon d'historique de défilement (`ClearTerminal`).
@@ -23,3 +23,15 @@ Ce module fournit les constantes d'échappement ANSI et les fonctions utilitaire
 ## Rôle dans l’architecture
 
 Socle de présentation graphique de bas niveau utilisé par tous les composants visuels et toutes les vues du CLI.
+
+## Commentaires de fonction (dupliqués du code source)
+
+- `StripANSI()` : Supprime les séquences d'échappement ANSI d'une chaîne.
+- `VisualLen()` : Calcule la longueur visible d'une chaîne sans les codes ANSI.
+- `PadRight()` : Aligne une chaîne à gauche en complétant à droite.
+- `PadLeft()` : Aligne une chaîne à droite en complétant à gauche.
+- `PadCenter()` : Centre une chaîne en complétant des deux côtés.
+- `ClearTerminal()` : Efface complètement le terminal et son historique de défilement.
+- `Rgb()` : Colore un texte avec une couleur TrueColor RGB.
+- `NeonGradient()` : Applique un dégradé néon animé à un texte.
+- `ShimmerGradient()` : Applique un dégradé TrueColor fluide de gauche à droite entre deux couleurs RGB données (aligné sur les runes UTF-8).

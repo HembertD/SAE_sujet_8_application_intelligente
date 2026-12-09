@@ -13,7 +13,13 @@ Ce module couvre la logique de validation et d’interaction avec le client Olla
 - l’échec après plusieurs réponses invalides ;
 - les règles de validation du message (`type`, `scope`, `subject`) ;
 - la vérification de joignabilité rapide et extraction des modèles via `check_ollama_reachable()` / `ping_ollama()` (succès, échec réseau, mesure de latence, récupération des modèles avec `fetch_models`, sérialisation `to_dict`, compatibilité tuple) ;
-- la compatibilité avec les anciennes structures de données binaires.
+- la validation du modèle configuré (`validate_model=True`) : échec explicite avec la liste des modèles disponibles dans le message si `OLLAMA_MODEL` n'y figure pas, succès si présent, et absence de faux positif si `/api/tags` lui-même a échoué (liste vide — on ne peut pas affirmer l'absence de ce qu'on n'a pas pu lire) ;
+- la compatibilité avec les anciennes structures de données binaires ;
+- le résumé de diff envoyé au modèle (`_build_diff_summary`) : un fichier binaire y est présenté explicitement comme tel (`binaire : contenu non lisible...`) au lieu d'un `+0/-0` suivi d'un patch vide ;
+- l'override déterministe du type via `feedback` : une consigne contenant une formulation d'intention explicite ("c'est un fix, je veux un fix") force le type final même si le modèle en propose un autre ; une consigne sans mot-clé de type, ou avec deux types contradictoires, ne déclenche aucun override ; la simple présence du mot "test" (homonyme d'un type et d'un mot français courant) sans formulation d'intention ne doit pas non plus déclencher d'override ; `_extract_forced_type()` est aussi testée directement, isolément de la génération ;
+- le retry sur réponse non-JSON (`MalformedResponseError`) : une première réponse dont le `content` n'est pas du JSON déclenche le même mécanisme de retry que pour une réponse invalide côté règles métier ; si les deux essais échouent avec du contenu non-JSON, `CommitMessageValidationError` est levée au lieu de propager l'erreur brute ;
+- les erreurs HTTP : un `404` avec un corps `{"error":"model ... not found"}` produit un message explicite invitant à installer le modèle (`ollama pull`), tandis qu'une autre erreur HTTP conserve le code et le détail renvoyés par Ollama ;
+- l'extraction et le streaming temps réel des métriques (tokens et durée) : `test_call_chat_json_extracts_token_and_duration_metrics`, `test_track_generation_streams_live_ndjson_progress` (serveur HTTP local émettant des chunks NDJSON `thinking` puis `content` jusqu'à `done: true`), `test_track_generation_accumulates_tokens_across_retry` (cumul sur 2 essais) et `test_call_chat_json_stream_interrupted_without_done_raises`.
 
 ## Stratégie de test
 
@@ -38,3 +44,4 @@ Le test contrôle que les sujets terminés par un point, ainsi que les types inc
 - La validation doit rester stricte pour éviter des messages de commit peu lisibles ou incohérents.
 - Le mécanisme de retry ne doit pas masquer des erreurs de fond ou des réponses non exploitables.
 - La compatibilité avec les objets historiques de type `binary` doit être conservée pour ne pas casser les données existantes.
+- La détection d'un type imposé par `feedback` doit rester prudente : exiger une formulation d'intention explicite, pas la simple présence du mot, sinon toute mention anodine d'un mot comme "test" casserait le type choisi par le modèle.

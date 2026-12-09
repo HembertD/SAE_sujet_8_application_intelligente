@@ -1066,7 +1066,22 @@ class GitWrapper:
             raise GitWrapperError(f"Erreur d'extraction entre {tag_a} et {tag_b} : {exc}") from exc
 
     def commit(self, message: str) -> str:
-        """Applique le commit sur les modifications actuellement indexées."""
+        """Applique le commit sur les modifications actuellement indexées.
+
+        Pendant un merge (ou cherry-pick / revert), délègue à `git commit` :
+        `repo.index.commit()` ne crée qu'un commit à un seul parent et laisse
+        MERGE_HEAD en place, ce qui perd la trace du merge et laisse Git croire
+        que l'opération est toujours en cours.
+        """
+        operation = self.get_git_state().operation
+        if operation == "rebase":
+            raise GitWrapperError(
+                "Un rebase est en cours : il se termine avec `git rebase --continue` "
+                "(ou s'annule avec `git rebase --abort`), pas avec un commit."
+            )
+        if operation in ("merge", "cherry-pick", "revert"):
+            return self._commit_in_progress_operation(message)
+
         if not self.repo.is_dirty(index=True):
             raise GitWrapperError("Aucune modification indexée (staged) à commiter.")
         try:
@@ -1074,3 +1089,71 @@ class GitWrapper:
             return commit_obj.hexsha[:7]
         except Exception as exc:
             raise GitWrapperError(f"Échec de l'application du commit : {exc}") from exc
+
+    def _commit_in_progress_operation(self, message: str) -> str:
+        """Termine un merge / cherry-pick / revert par un vrai `git commit`.
+
+        Seul `git commit` ajoute le second parent (MERGE_HEAD) et nettoie les
+        fichiers d'état de l'opération. Il accepte aussi un merge sans
+        changement par rapport à HEAD (quand on garde sa propre version), là où
+        le contrôle `is_dirty` du commit normal le refuserait.
+        """
+        unresolved = self.get_unmerged_paths()
+        if unresolved:
+            raise GitWrapperError(
+                f"Conflits non résolus : {', '.join(unresolved)}. Résolvez-les avant de commiter."
+            )
+        try:
+            self.repo.git.commit("-m", message)
+            return self.repo.head.commit.hexsha[:7]
+        except Exception as exc:
+            raise GitWrapperError(f"Échec du commit de fin d'opération : {exc}") from exc
+
+    def get_merge_message(self) -> str:
+        """Message de merge préparé par Git (1re ligne utile de MERGE_MSG), vide sinon."""
+        for line in self._read_git_file("MERGE_MSG").splitlines():
+            if line.strip() and not line.startswith("#"):
+                return line.strip()
+        return ""
+
+    def resolve_with_side(self, file_path: str, side: str) -> str:
+        """Résout un conflit en gardant entièrement une version du fichier.
+
+        `side` vaut "ours" (version de la branche courante) ou "theirs"
+        (version entrante). Seule résolution possible pour un conflit binaire
+        ou de suppression. Si la version choisie est une suppression, le
+        fichier est supprimé. Renvoie "kept" ou "deleted".
+        """
+        if side not in ("ours", "theirs"):
+            raise GitWrapperError(f"Côté inconnu : {side!r} (attendu : ours ou theirs).")
+        if self.get_git_state().operation == "rebase":
+            # Pendant un rebase, Git inverse ours/theirs : "ma version" serait trompeur.
+            raise GitWrapperError("Choix d'une version non pris en charge pendant un rebase : utilisez Git directement.")
+
+        stages = self._get_unmerged_stages().get(file_path)
+        if stages is None:
+            raise GitWrapperError(f"'{file_path}' n'est pas un fichier en conflit dans ce dépôt.")
+
+        try:
+            if (2 if side == "ours" else 3) in stages:
+                self.repo.git.checkout(f"--{side}", "--", file_path)
+                self.repo.git.add("--", file_path)
+                return "kept"
+            self.repo.git.rm("--quiet", "--", file_path)
+            return "deleted"
+        except Exception as exc:
+            raise GitWrapperError(f"Échec de la résolution de '{file_path}' ({side}) : {exc}") from exc
+
+    def abort_operation(self) -> str:
+        """Annule le merge / rebase / cherry-pick / revert en cours (`git <op> --abort`).
+
+        Renvoie le nom de l'opération annulée.
+        """
+        operation = self.get_git_state().operation
+        if operation == "none":
+            raise GitWrapperError("Aucun merge, rebase, cherry-pick ni revert en cours à annuler.")
+        try:
+            getattr(self.repo.git, operation.replace("-", "_"))("--abort")
+        except Exception as exc:
+            raise GitWrapperError(f"Échec de l'annulation du {operation} : {exc}") from exc
+        return operation

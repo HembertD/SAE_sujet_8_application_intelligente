@@ -610,3 +610,204 @@ def test_core_stream_cli_emits_ndjson_progress_and_result(tmp_path):
     assert data["metrics"]["completion_tokens"] > 0
     assert data["metrics"]["total_tokens"] == data["metrics"]["prompt_tokens"] + data["metrics"]["completion_tokens"]
     assert data["metrics"]["duration_ms"] >= 0
+
+
+# --- Fin de merge : vrai commit de merge, choix d'un côté, annulation, garde-fous ---
+
+def _git_out(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True).stdout.strip()
+
+
+def _is_finished_merge(repo: Path) -> bool:
+    """Dernier commit à 2 parents, plus de MERGE_HEAD, dépôt propre."""
+    parents = _git_out(repo, "log", "-1", "--format=%p").split()
+    return len(parents) == 2 and not (repo / ".git" / "MERGE_HEAD").exists() and _git_out(repo, "status", "--porcelain") == ""
+
+
+def _resolve_with_content(tmp_path: Path, repo: Path, content: bytes) -> None:
+    resolution = tmp_path / "resolution.txt"
+    resolution.write_bytes(content)
+    assert core.action_apply_conflict(str(repo), file_path="calc.py", content_file=str(resolution))["success"] is True
+
+
+def test_apply_commit_after_resolution_creates_real_merge_commit(tmp_path):
+    """Avant : commit à 1 seul parent et MERGE_HEAD laissé en place (merge perdu)."""
+    repo = _make_merge_conflict(tmp_path)
+    _resolve_with_content(tmp_path, repo, b"def total(a, b):\n    return int(round(a + b, 2))\n")
+
+    result = core.action_apply_commit(str(repo), message="chore(merge): intègre feature")
+
+    assert result["success"] is True
+    assert _is_finished_merge(repo)
+
+
+def test_apply_commit_merge_keeping_our_version_unchanged(tmp_path):
+    """Avant : refus "Aucune modification indexée" alors qu'un commit de merge reste nécessaire."""
+    repo = _make_merge_conflict(tmp_path)
+    _resolve_with_content(tmp_path, repo, b"def total(a, b):\n    return int(a) + int(b)\n")
+
+    result = core.action_apply_commit(str(repo), message="chore(merge): garde main")
+
+    assert result["success"] is True
+    assert _is_finished_merge(repo)
+
+
+def test_apply_commit_refused_while_conflicts_remain(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    result = core.action_apply_commit(str(repo), message="chore(merge): trop tôt")
+
+    assert result["success"] is False
+    assert "Conflits non résolus" in result["error"]
+    assert (repo / ".git" / "MERGE_HEAD").exists()
+
+
+def test_stage_all_refused_during_conflict(tmp_path):
+    """Avant : git add -A indexait les marqueurs <<<<<<< et Git considérait le conflit résolu."""
+    repo = _make_merge_conflict(tmp_path)
+
+    result = core.action_stage_all(str(repo))
+
+    assert result["success"] is False
+    assert "calc.py" in result["error"]
+    assert core.action_list_conflicts(str(repo))["conflicts"] != []
+    assert "<<<<<<<" not in _git_out(repo, "show", ":calc.py")
+
+
+def test_status_reports_merge_in_progress(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    status = core.action_status(str(repo))
+
+    assert status["operation"] == "merge"
+    assert status["conflict_count"] == 1
+    assert status["staged_count"] == 0
+    assert status["merge_message"] == "Merge branch 'feature'"
+    assert core.action_list_conflicts(str(repo))["merge_message"] == "Merge branch 'feature'"
+
+
+def test_status_without_operation(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+
+    status = core.action_status(str(repo))
+
+    assert status["operation"] == "none"
+    assert status["conflict_count"] == 0
+    assert status["merge_message"] == ""
+
+
+@pytest.mark.parametrize("side, expected", [
+    ("ours", b"def total(a, b):\n    return int(a) + int(b)\n"),
+    ("theirs", b"def total(a, b):\n    return round(a + b, 2)\n"),
+])
+def test_take_side_keeps_chosen_version_then_merge_commits(tmp_path, side, expected):
+    repo = _make_merge_conflict(tmp_path)
+
+    result = core.action_take_side(str(repo), file_path="calc.py", side=side)
+
+    assert result["success"] is True
+    assert result["result"] == "kept"
+    assert (repo / "calc.py").read_bytes() == expected
+    assert core.action_apply_commit(str(repo), message="chore(merge): côté choisi")["success"] is True
+    assert _is_finished_merge(repo)
+
+
+def test_take_side_resolves_binary_conflict(tmp_path):
+    """Seule résolution possible pour un binaire : l'IA ne le prend pas en charge."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "t@t.t")
+    _git(repo, "config", "user.name", "T")
+    (repo / "logo.bin").write_bytes(b"\x00base")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "base")
+    _git(repo, "switch", "-c", "feature")
+    (repo / "logo.bin").write_bytes(b"\x00feature")
+    _git(repo, "commit", "-am", "feature")
+    _git(repo, "switch", "main")
+    (repo / "logo.bin").write_bytes(b"\x00main")
+    _git(repo, "commit", "-am", "main")
+    subprocess.run(["git", "merge", "feature"], cwd=repo, capture_output=True)
+    assert core.action_list_conflicts(str(repo))["conflicts"][0]["resolution_supported"] is False
+
+    result = core.action_take_side(str(repo), file_path="logo.bin", side="theirs")
+
+    assert result["success"] is True
+    assert (repo / "logo.bin").read_bytes() == b"\x00feature"
+
+
+def test_take_side_on_deleted_side_removes_file(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "t@t.t")
+    _git(repo, "config", "user.name", "T")
+    (repo / "calc.py").write_bytes(b"x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "base")
+    _git(repo, "switch", "-c", "feature")
+    (repo / "calc.py").write_bytes(b"x = 2\n")
+    _git(repo, "commit", "-am", "feature")
+    _git(repo, "switch", "main")
+    _git(repo, "rm", "-q", "calc.py")
+    _git(repo, "commit", "-m", "main supprime")
+    subprocess.run(["git", "merge", "feature"], cwd=repo, capture_output=True)
+
+    result = core.action_take_side(str(repo), file_path="calc.py", side="ours")
+
+    assert result["success"] is True
+    assert result["result"] == "deleted"
+    assert not (repo / "calc.py").exists()
+    assert core.action_apply_commit(str(repo), message="chore(merge): suppression gardée")["success"] is True
+    assert _is_finished_merge(repo)
+
+
+def test_take_side_validates_parameters(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    assert core.action_take_side(str(repo), file_path="", side="ours")["success"] is False
+    assert "Côté inconnu" in core.action_take_side(str(repo), file_path="calc.py", side="les_deux")["error"]
+    assert "n'est pas un fichier en conflit" in core.action_take_side(str(repo), file_path="README.md", side="ours")["error"]
+
+
+def test_abort_operation_restores_previous_state(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+    head_before = _git_out(repo, "rev-parse", "HEAD")
+
+    result = core.action_abort_operation(str(repo))
+
+    assert result["success"] is True
+    assert result["operation"] == "merge"
+    assert _git_out(repo, "rev-parse", "HEAD") == head_before
+    assert not (repo / ".git" / "MERGE_HEAD").exists()
+    assert _git_out(repo, "status", "--porcelain") == ""
+    assert "Aucun merge" in core.action_abort_operation(str(repo))["error"]
+
+
+def test_apply_commit_refused_during_rebase(tmp_path):
+    """Un rebase se termine par git rebase --continue, pas par un commit."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "t@t.t")
+    _git(repo, "config", "user.name", "T")
+    (repo / "calc.py").write_bytes(b"x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "base")
+    _git(repo, "switch", "-c", "feature")
+    (repo / "calc.py").write_bytes(b"x = 3\n")
+    _git(repo, "commit", "-am", "feature")
+    _git(repo, "switch", "main")
+    (repo / "calc.py").write_bytes(b"x = 2\n")
+    _git(repo, "commit", "-am", "main")
+    _git(repo, "switch", "feature")
+    subprocess.run(["git", "rebase", "main"], cwd=repo, capture_output=True)
+    _git(repo, "add", "calc.py")
+
+    result = core.action_apply_commit(str(repo), message="x")
+
+    assert result["success"] is False
+    assert "git rebase --continue" in result["error"]

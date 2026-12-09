@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 USER_SECTION = "Documentation utilisateur"
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
+# Les légendes italiques sous les captures servent sur le site MkDocs ; dans
+# le PDF, Pandoc génère déjà une légende "Figure N: ..." : on les retire.
+CAPTION_RE = re.compile(r"^\*[^\n]+\*\s*$", re.M)
 
 
 def collect_pages(entry: Any, pages: list[tuple[str, str]], seen: set[str]) -> None:
@@ -55,7 +58,7 @@ def collect_user_pages(config: dict[str, Any]) -> list[tuple[str, str]]:
 def git_version() -> str:
     """Renvoie une version lisible du dépôt pour la page de couverture."""
     commands = (
-        ["git", "describe", "--tags", "--always", "--dirty"],
+        ["git", "describe", "--tags", "--always"],
         ["git", "rev-parse", "--short", "HEAD"],
     )
     for command in commands:
@@ -85,9 +88,9 @@ def rewrite_image_paths(text: str, file_path: Path) -> str:
         image_path = (file_path.parent / src).resolve()
         if not image_path.exists():
             return match.group(0)
-        # Limite la largeur au texte afin que Pandoc/LaTeX n'empile pas une
-        # image plus haute que la zone imprimable (et ne la coupe pas).
-        return f"![{alt}]({image_path}){{width=95%}}"
+        # Borner la largeur ET la hauteur : les captures portrait occupaient
+        # toute la hauteur de texte et leur légende débordait sur le pied de page.
+        return f"![{alt}]({image_path}){{width=82%,height=62%,keepaspectratio}}"
 
     return IMAGE_RE.sub(replace, text)
 
@@ -135,12 +138,23 @@ def build_markdown() -> Path:
     pages = collect_user_pages(config)
 
     content = [
-        "# Documentation utilisateur - Gitelligence {-}",
-        "",
-        f"Date de génération : {date.today().isoformat()}",
-        "",
-        f"Version du dépôt : {git_version()}",
-        "",
+        r"\begin{titlepage}",
+        r"\centering",
+        r"\vspace*{2.5cm}",
+        r"{\color{GitBlue}\fontsize{42}{50}\selectfont\bfseries Gitelligence}",
+        r"",
+        r"\vspace{0.4cm}",
+        r"{\color{GitCyan}\fontsize{20}{26}\selectfont Documentation utilisateur}",
+        r"",
+        r"\vspace{1.2cm}",
+        r"{\large Assistant Git intelligent}",
+        r"",
+        r"\vfill",
+        rf"Date de génération : {date.today().isoformat()}",
+        r"",
+        rf"Version du dépôt : {git_version()}",
+        r"",
+        r"\end{titlepage}",
         r"\newpage",
         "",
         r"\tableofcontents",
@@ -159,6 +173,7 @@ def build_markdown() -> Path:
             )
 
         text = file_path.read_text(encoding="utf-8").strip()
+        text = CAPTION_RE.sub("", text)
         text = rewrite_markdown_links(text, file_path)
         text = rewrite_image_paths(text, file_path)
         # La plupart des pages commencent déjà par leur propre titre H1 : ne pas
@@ -185,8 +200,8 @@ def main() -> None:
         raise SystemExit(
             f"Dependance manquante : {missing}. Installez-la avec :\n"
             "sudo apt-get update && sudo apt-get install -y pandoc "
-            "texlive-xetex texlive-latex-recommended "
-            "texlive-fonts-recommended lmodern"
+            "texlive-xetex texlive-latex-recommended texlive-latex-extra "
+            "texlive-fonts-recommended fonts-lato lmodern"
         )
 
     markdown_path = build_markdown()
@@ -205,24 +220,13 @@ def main() -> None:
             "-V",
             "linkcolor=black",
             "-V",
-            "urlcolor=blue",
+            "urlcolor=GitBlue",
             "-V",
-            "mainfont=DejaVu Sans",
+            "mainfont=Lato",
             "-V",
             "monofont=DejaVu Sans Mono",
-            "-V",
-            (
-                r"header-includes=\renewcommand{\contentsname}{Table des matières}"
-                r"\makeatletter"
-                r"\renewcommand*\l@section{\@dottedtocline{1}{0.5em}{4em}}"
-                r"\renewcommand*\l@subsection{\@dottedtocline{2}{3.5em}{4em}}"
-                r"\renewcommand*\l@subsubsection{\@dottedtocline{3}{5em}{3.5em}}"
-                r"\let\OriginalTableOfContents\tableofcontents"
-                # Police inchangée (10 pt) : on ajuste seulement l'interlignage
-                # pour répartir le sommaire sur deux pages sans page trop vide.
-                r"\renewcommand{\tableofcontents}{\begingroup\fontsize{10pt}{13pt}\selectfont\OriginalTableOfContents\endgroup}"
-                r"\makeatother"
-            ),
+            "--include-in-header",
+            str(ROOT / "assets" / "pdf" / "style.tex"),
             "-o",
             "documentation.pdf",
         ],

@@ -523,6 +523,38 @@ def test_mock_ai_contextual_responses_commit_and_release_notes(monkeypatch):
     assert "- [222bbbb] fix(bridge): corrige le timeout" in md
 
 
+def test_mock_llm_edge_cases_and_fallbacks(monkeypatch):
+    """Couvre les replis internes de mock_llm.py (URL str, scénario inconnu, JSON non-objet, schémas inconnus)."""
+    from git_commit_release_notes_generator.ollama_client import mock_llm
+
+    # Appel avec URL en str brut + scénario inconnu -> repli sur 'normal'
+    monkeypatch.setenv("MOCK_AI_SCENARIO", "scenario_inexistant")
+    with mock_llm.mock_ollama_urlopen("http://localhost:11434/api/version") as resp:
+        assert json.loads(resp.read().decode("utf-8"))["version"] == "0.6.0-mock"
+
+    # POST /api/chat avec tableau JSON [] au lieu d'objet {} -> 400
+    req_list = urllib.request.Request("http://localhost:11434/api/chat", data=b"[]", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as excinfo:
+        mock_llm.mock_ollama_urlopen(req_list)
+    assert excinfo.value.code == 400
+
+    # Extracteurs et constructeurs sur entrées atypiques
+    assert mock_llm._extract_diff_files([{"role": "user", "content": "Fichier:  (x)"}]) == []
+    assert mock_llm._extract_release_tags([{"role": "user", "content": "aucun tag"}]) == ("v0.1.0", "HEAD")
+    assert mock_llm._extract_conflict_ours([{"role": "user", "content": 'Version "ours" (notre branche) :\ncode\n'}]) == "code\n"
+    assert mock_llm._extract_conflict_ours([{"role": "user", "content": "autre"}]) == ""
+    assert mock_llm._extract_vision_info([{"role": "user", "content": "sans image"}]) == ("image.png", False)
+    assert mock_llm._build_contextual_subject(["a" * 80])[:72]
+    assert mock_llm._build_chat_content([], {"properties": {"inconnu": {"type": "string"}}}) == {}
+    assert mock_llm._build_invalid_schema_content({"properties": {"inconnu": {"type": "string"}}}) == {}
+
+    # Trace sur messages malformés (non-liste ou élément non-dict)
+    fields_bad_msgs = mock_llm._build_chat_trace_fields({"messages": "pas-une-liste"})
+    assert fields_bad_msgs["message_count"] == 0
+    fields_non_dict = mock_llm._build_chat_trace_fields({"messages": ["not-a-dict"]})
+    assert fields_non_dict["message_count"] == 1
+
+
 def test_mock_generation_populates_metrics_and_streams(monkeypatch):
     """En mode MOCK_AI, generate_commit_message et le flux --stream exposent des métriques cohérentes."""
     monkeypatch.setattr(urllib.request, "urlopen", _forbid_network)

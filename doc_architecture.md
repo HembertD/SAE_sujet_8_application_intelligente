@@ -47,6 +47,7 @@ Exemples :
 ├─ .gitignore
 ├─ pytest.ini
 ├─ requirements.txt
+├─ requirements-dev.txt
 ├─ README.md
 ├─ contributing.md
 ├─ doc_architecture.md
@@ -59,7 +60,7 @@ Exemples :
 ├─ entrypoint.sh
 ├─ scripts/
 │  ├─ generate_documentation_pdf.py
-│  └─ install_git_hooks.sh
+│  └─ run_metrics.py
 ├─ src/
 │  ├─ cli/
 │  │  ├─ go.mod
@@ -165,7 +166,10 @@ Exemples :
 │     ├─ cli/
 │     │  ├─ go_mod.md
 │     │  ├─ bridge_test.md
-│     │  └─ notification_test.md
+│     │  ├─ bridge_docker_test.md
+│     │  ├─ notification_test.md
+│     │  ├─ release_notes_test.md
+│     │  └─ ui_views_test.md
 │     ├─ test_core.md
 │     ├─ test_git_wrapper.md
 │     ├─ test_ollama_llm.md
@@ -175,17 +179,22 @@ Exemples :
 │     ├─ test_ollama_llm_slow.md
 │     ├─ fixtures/
 │     │  └─ golden_diffs.md
-│     └─ situation_test/
-│        ├─ init_test.md
-│        └─ deinit_test.md
+│     └─ e2e/
+│        ├─ helpers.md
+│        ├─ repo_factory.md
+│        ├─ test_e2e_backend_scenarios.md
+│        └─ test_e2e_cli_pty.md
 ├─ test/
 │  ├─ __init__.py
 │  ├─ conftest.py
-│  ├─ README_situation_test.md
 │  ├─ cli/
 │  │  ├─ go.mod
 │  │  ├─ bridge_test.go
-│  │  └─ notification_test.go
+│  │  ├─ bridge_docker_test.go
+│  │  ├─ fake_python_test.go
+│  │  ├─ notification_test.go
+│  │  ├─ release_notes_test.go
+│  │  └─ ui_views_test.go
 │  ├─ test_core.py
 │  ├─ test_git_wrapper.py
 │  ├─ test_ollama_llm.py
@@ -196,11 +205,12 @@ Exemples :
 │  ├─ fixtures/
 │  │  ├─ __init__.py
 │  │  └─ golden_diffs.py
-│  └─ situation_test/
-│     ├─ init_test.py
-│     ├─ deinit_test.py
-│     ├─ fake_project/
-│     └─ commit/
+│  └─ e2e/
+│     ├─ __init__.py
+│     ├─ helpers.py
+│     ├─ repo_factory.py
+│     ├─ test_e2e_backend_scenarios.py
+│     └─ test_e2e_cli_pty.py
 └─ scripts/
    └─ run_metrics.py
 ```

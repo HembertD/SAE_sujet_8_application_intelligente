@@ -528,5 +528,202 @@ def test_apply_conflict_resolution_rejects_path_not_in_conflict(tmp_path):
     assert not (tmp_path / "dehors.txt").exists()
 
 
+def test_parse_diff_and_docx_edge_cases():
+    # _parse_diff vide, en-tête invalide, chemins sans préfixes a/ b/ et /dev/null
+    assert GitWrapper._parse_diff("") == []
+    assert GitWrapper._parse_diff("diff --git entete_invalide\n+ligne\n") == []
+    parsed = GitWrapper._parse_diff(
+        "diff --git /dev/null nouveau.txt\n+hi\n"
+        "diff --git ancien.txt /dev/null\n-bye\n"
+        "diff --git /dev/null /dev/null\n"
+    )
+    assert [p.status for p in parsed] == ["A", "D", "A"]
+    assert parsed[2].path == "/dev/null"
+
+    # DOCX avec ligne de tableau entièrement vide
+    from docx import Document
+    doc = Document()
+    tbl = doc.add_table(rows=2, cols=2)
+    tbl.rows[0].cells[0].text = "Col1"
+    tbl.rows[0].cells[1].text = "Col2"
+    buf = io.BytesIO()
+    doc.save(buf)
+    assert _extract_docx_text(buf.getvalue()) == "Col1 | Col2"
+
+
+def test_staged_diff_empty_file_multiple_renamed_docs_and_git_errors(tmp_path, monkeypatch):
+    repo_dir = tmp_path / "repo_edges"
+    repo_dir.mkdir()
+    _run_git(["init", "-b", "main"], repo_dir)
+    _run_git(["config", "user.email", "t@t.fr"], repo_dir)
+    _run_git(["config", "user.name", "T"], repo_dir)
+    _run_git(["config", "commit.gpgsign", "false"], repo_dir)
+
+    # Dépôt sans commit : _read_head_blob_bytes, get_recent_commits, commit() sans rien staged
+    wrapper = GitWrapper(repo_dir)
+    assert wrapper._read_head_blob_bytes("absent.txt") is None
+    assert wrapper._read_staged_blob_bytes("absent.txt") is None
+    assert wrapper.get_recent_commits() == []
+    with pytest.raises(GitWrapperError, match="Aucune modification indexée"):
+        wrapper.commit("chore: rien")
+
+    # Fichier vide staged -> diff_text vide mais get_staged_file_names non vide
+    (repo_dir / "vide.txt").write_text("", encoding="utf-8")
+    _run_git(["add", "vide.txt"], repo_dir)
+    empty_diffs = wrapper.get_staged_diff()
+    assert len(empty_diffs) == 1 and empty_diffs[0].path == "vide.txt"
+    sha = wrapper.commit("chore: fichier vide")
+    assert sha
+
+    # Commit racine dans get_commits_between_tags (c_start sans parent)
+    commits = wrapper.get_commits_between_tags(sha, "HEAD")
+    assert len(commits) == 1
+
+    # PDF vide (texte non extractible) + 2 DOCX renommés dans un même diff
+    from docx import Document
+    def _docx(text: str) -> bytes:
+        d = Document()
+        d.add_paragraph(text)
+        b = io.BytesIO()
+        d.save(b)
+        return b.getvalue()
+
+    (repo_dir / "d1.docx").write_bytes(_docx("Doc 1 v1"))
+    (repo_dir / "d2.docx").write_bytes(_docx("Doc 2 v1"))
+    _run_git(["add", "-A"], repo_dir)
+    wrapper.commit("docs: ajout deux docx")
+
+    (repo_dir / "d1.docx").unlink()
+    (repo_dir / "d2.docx").unlink()
+    (repo_dir / "d1_ren.docx").write_bytes(_docx("Doc 1 v2"))
+    (repo_dir / "d2_ren.docx").write_bytes(_docx("Doc 2 v2"))
+    _run_git(["add", "-A"], repo_dir)
+
+    as_json = wrapper.get_staged_diff_as_json()
+    payload = wrapper.get_staged_diff_payload()
+    assert len(as_json) == 2
+    assert payload["summary"]["file_count"] == 2
+    assert wrapper._read_head_blob_bytes("inexistant.txt") is None
+
+    # Image vide ignorée par get_staged_image_changes
+    (repo_dir / "empty.png").write_bytes(b"")
+    _run_git(["add", "empty.png"], repo_dir)
+    assert wrapper.get_staged_image_changes() == []
+
+    # Erreurs git simulées
+    class _FailingGit:
+        def diff(self, *_a, **_k):
+            raise RuntimeError("git diff failed")
+
+    orig_git = wrapper.repo.git
+    monkeypatch.setattr(wrapper.repo, "git", _FailingGit())
+    assert wrapper._get_staged_rename_sources() == {}
+    with pytest.raises(GitWrapperError):
+        wrapper.get_staged_file_names()
+    with pytest.raises(GitWrapperError):
+        wrapper.get_staged_diff()
+    with pytest.raises(GitWrapperError):
+        wrapper.get_staged_image_changes()
+    monkeypatch.setattr(wrapper.repo, "git", orig_git)
+
+    # _get_staged_rename_sources avec une ligne malformée (non 3 colonnes / non R)
+    from unittest.mock import patch as _patch
+    class _WeirdRenameGit:
+        def diff(self, *_a, **_k):
+            return "M\tignore.txt\nR100\told.docx\tnew.docx\n"
+    with _patch.object(wrapper.repo, "git", _WeirdRenameGit()):
+        assert wrapper._get_staged_rename_sources() == {"new.docx": "old.docx"}
+
+    # _try_build_document_diff quand l'extracteur renvoie vide + diff_text vide avec fichier staged
+    from unittest.mock import patch as _patch
+    from git_commit_release_notes_generator.models import DiffFile
+    (repo_dir / "blank.pdf").write_bytes(b"fake")
+    _run_git(["add", "blank.pdf"], repo_dir)
+    monkeypatch.setattr(wrapper, "_read_staged_blob_bytes", lambda _p: b"")
+    assert wrapper._try_build_document_diff(DiffFile("blank.pdf", "A", 0, 0, True, "")) is None
+
+    # get_staged_diff quand diff_text est vide mais qu'un fichier est staged
+    class _EmptyDiffGit:
+        def diff(self, *args, **_k):
+            if "--name-only" in args:
+                return "vide_only.txt\n"
+            return ""
+    with _patch.object(wrapper.repo, "git", _EmptyDiffGit()):
+        empty_only = wrapper.get_staged_diff()
+        assert len(empty_only) == 1 and empty_only[0].path == "vide_only.txt"
+
+    # get_staged_image_changes ignore une image binaire sans octets récupérables
+    (repo_dir / "ghost.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00")
+    _run_git(["add", "ghost.png"], repo_dir)
+    with _patch.object(wrapper, "_read_staged_blob_bytes", return_value=None):
+        assert wrapper.get_staged_image_changes() == []
+
+    # get_recent_commits avec limit, tag cassé, erreur iter_commits et erreur index.commit
+    assert len(wrapper.get_recent_commits(limit=1)) == 1
+    class _BadTag:
+        name = "broken"
+        @property
+        def commit(self):
+            raise RuntimeError("tag broken")
+    with _patch.object(type(wrapper.repo), "tags", [_BadTag()]):
+        assert len(wrapper.get_recent_commits()) == 2
+    with _patch.object(type(wrapper.repo), "iter_commits", side_effect=RuntimeError("iter fail")):
+        with pytest.raises(GitWrapperError, match="iter fail"):
+            wrapper.get_recent_commits()
+
+    with _patch.object(type(wrapper.repo.index), "commit", side_effect=RuntimeError("commit fail")):
+        with pytest.raises(GitWrapperError, match="commit fail"):
+            wrapper.commit("chore: fail")
+
+
+def test_build_resolved_and_apply_conflict_error_branches(tmp_path, monkeypatch):
+    repo_dir = _make_merge_conflict(tmp_path)
+    wrapper = GitWrapper(repo_dir)
+    sections = wrapper.get_conflict_files()[0].sections
+
+    with pytest.raises(GitWrapperError, match="Aucune section"):
+        wrapper.build_resolved_file_content("calc.py", [], [])
+
+    with pytest.raises(GitWrapperError, match="incohérentes"):
+        wrapper.build_resolved_file_content(
+            "x.py",
+            [ConflictSection("x.py", "a", "b", source="index"), ConflictSection("x.py", "c", "d", source="index")],
+            ["1", "2"],
+        )
+
+    # Fichier disparu / binaire lors de la reconstruction
+    monkeypatch.setattr(wrapper, "_read_worktree_text", lambda _p: (None, True))
+    with pytest.raises(GitWrapperError, match="Impossible de lire"):
+        wrapper.build_resolved_file_content("calc.py", sections, ["1", "2"])
+    monkeypatch.undo()
+
+    # Fichier modifié entre détection et reconstruction (start/end hors bornes)
+    out_of_bounds = [ConflictSection("calc.py", "a", "b", start_line=999, end_line=1005)]
+    with pytest.raises(GitWrapperError, match="a changé"):
+        wrapper.build_resolved_file_content("calc.py", out_of_bounds, ["x"])
+
+    # Fichier sans '\n' final conserve l'absence de saut final
+    (repo_dir / "noeol.py").write_bytes(b"<<<<<<< HEAD\na\n=======\nb\n>>>>>>> feat")
+    s_noeol = GitWrapper._parse_conflict_sections("noeol.py", (repo_dir / "noeol.py").read_text())
+    rebuilt = wrapper.build_resolved_file_content("noeol.py", s_noeol, ["c"])
+    assert rebuilt == "c"
+
+    # apply_conflict_resolution sur bare repo & erreur d'écriture
+    from unittest.mock import patch as _patch
+    with _patch.object(type(wrapper.repo), "working_tree_dir", None):
+        with pytest.raises(GitWrapperError, match="bare"):
+            wrapper.apply_conflict_resolution("calc.py", "clean\n")
+
+    class _FailingAddGit:
+        def ls_files(self, *_a, **_k):
+            return "100644 sha 2\tcalc.py\x00"
+        def add(self, *_a, **_k):
+            raise RuntimeError("add fail")
+
+    with _patch.object(wrapper.repo, "git", _FailingAddGit()):
+        with pytest.raises(GitWrapperError, match="add fail"):
+            wrapper.apply_conflict_resolution("calc.py", "clean\n")
+
+
 if __name__ == "__main__":
     unittest.main()

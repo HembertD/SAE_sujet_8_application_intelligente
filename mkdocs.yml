@@ -103,14 +103,18 @@ nav:
           - Entrypoint Docker: doc_test_files/test_entrypoint.md
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
+              - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
               - Notifications: doc_test_files/cli/notification_test.md
+              - Vues & UI: doc_test_files/cli/ui_views_test.md
               - Progression temps réel: doc_test_files/cli/progress_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md
-          - Tests de situation:
-              - Initialisation: doc_test_files/situation_test/init_test.md
-              - Désinitialisation: doc_test_files/situation_test/deinit_test.md
+          - Tests E2E:
+              - Fabrique de dépôts: doc_test_files/e2e/repo_factory.md
+              - Utilitaires E2E: doc_test_files/e2e/helpers.md
+              - Scénarios backend: doc_test_files/e2e/test_e2e_backend_scenarios.md
+              - CLI PTY (binaire Go): doc_test_files/e2e/test_e2e_cli_pty.md
       - CI et déploiement:
           - Déploiement de la documentation: deploiement_documentation.md
           - Tests automatiques via GitHub Actions: deploiement_tests_workflows.md

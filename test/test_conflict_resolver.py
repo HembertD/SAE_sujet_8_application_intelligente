@@ -120,6 +120,14 @@ def test_validate_accepts_well_formed_resolution():
     assert error is None
 
 
+def test_validate_rejects_empty_resolved_code_and_empty_explanation():
+    err_code = cr._validate({"resolved_code": "   ", "explanation": "ok"})
+    assert err_code is not None and "resolved_code" in err_code
+
+    err_expl = cr._validate({"resolved_code": "x = 1", "explanation": ""})
+    assert err_expl is not None and "explanation" in err_expl
+
+
 def test_build_conflict_prompt_includes_surrounding_context():
     conflict = ConflictSection(
         file_path="calc.py",

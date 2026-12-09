@@ -46,17 +46,20 @@ La documentation technique reste disponible séparément dans la seconde partie 
    Ajustez au besoin l'URL du serveur Ollama (`OLLAMA_BASE_URL`), le modèle (`OLLAMA_MODEL`) ou le timeout (`OLLAMA_TIMEOUT_S`).
 
 2. **Initialisation de l'environnement Python :**
-   Le backend Python a besoin d'un interpréteur dédié avec ses dépendances (`requirements.txt`). Créez l'environnement virtuel autonome du projet :
+   Le backend Python a besoin d'un interpréteur dédié avec ses dépendances d'exécution (`requirements.txt`). Créez l'environnement virtuel autonome du projet :
    ```bash
    # Windows
    python scripts/setup_python_env.py
    # Linux / macOS (la commande "python" n'existe souvent pas, seulement "python3")
    python3 scripts/setup_python_env.py
    ```
-   Cela crée `.venv/` à la racine du projet et y installe toutes les dépendances. C'est l'étape standard attendue par le CLI Go : sans elle (et sans `PYTHON_BIN` renseigné dans le `.env`), le CLI refuse de démarrer et affiche un message guidé pour corriger la situation.
+   Cela crée `.venv/` à la racine du projet et y installe les dépendances d'exécution. C'est l'étape standard attendue par le CLI Go : sans elle (et sans `PYTHON_BIN` renseigné dans le `.env`), le CLI refuse de démarrer et affiche un message guidé pour corriger la situation.
 
    > [!NOTE]
    > Pour utiliser un interpréteur déjà existant (CI, conteneur, venv personnel) plutôt que ce `.venv` dédié, renseignez `PYTHON_BIN` dans le `.env` à la place de cette étape (ex : `PYTHON_BIN=C:\chemin\vers\python.exe` sous Windows, `PYTHON_BIN=/chemin/vers/python3` sous Linux).
+
+   > [!NOTE]
+   > **Contributeurs** : ajoutez `--dev` (`python scripts/setup_python_env.py --dev`) pour installer aussi `requirements-dev.txt` (tests, couverture et documentation).
 
 3. **Compilation du CLI :**
    ```bash
@@ -100,15 +103,23 @@ La documentation technique reste disponible séparément dans la seconde partie 
    > L'utilisation de `--mockInterface` ou `--mockIA` sans le flag `--dev` lève une erreur bloquante et interrompt immédiatement l'exécution.
 
 5. **Exécution des tests :**
-   Tous les tests sont centralisés dans le dossier `test/` :
-   - **Tests Python (backend & wrapper Git)** :
+   Tous les tests sont centralisés dans le dossier `test/`. Installez d'abord les dépendances de développement (`requirements-dev.txt`) dans l'environnement utilisé :
+   ```bash
+   .venv/bin/python -m pip install -r requirements-dev.txt
+   # Windows : .venv\Scripts\python -m pip install -r requirements-dev.txt
+   ```
+   - **Tests Python rapides (backend & wrapper Git)** :
      ```bash
-     pytest -m "not slow"
+     pytest
      ```
+     `pytest.ini` exclut par défaut les tests `slow` (réseau) et `e2e` (compilation Go + PTY, plus lents). Utilisez `pytest -m e2e` ou `make test-e2e` pour la suite E2E complète.
    - **Tests Go (CLI, bridge & mock)** :
      ```bash
      cd test/cli && go test -v ./...
      ```
+
+   > [!NOTE]
+   > Le `Makefile` est écrit pour un shell Unix (`rm -rf`, tests `[ -x ]`). Sous Windows, exécutez `make` depuis Git Bash ou WSL, ou utilisez directement les commandes Python/Go équivalentes. Les données de couverture Go sont stockées dans `.tmp/gitelligence-gocov/` à la racine du projet.
 
 6. **Serveur Ollama local via Docker (optionnel) :**
    Pour utiliser un serveur Ollama local déployé avec Docker Compose plutôt que le serveur distant de l'IUT, tout peut se faire depuis le TUI :
@@ -257,6 +268,7 @@ La sortie attendue est un document unique contenant **uniquement la documentatio
 ├── mkdocs.yml
 ├── pytest.ini
 ├── requirements.txt
+├── requirements-dev.txt
 ├── .github/
 │   └── workflows/
 │       └── ci.yml

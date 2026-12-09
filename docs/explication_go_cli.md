@@ -20,16 +20,17 @@ Le binaire propose les options suivantes pour s'adapter à tous les contextes d'
 | `-h, --help` | `-` | **Aide intégrée** : affiche l'aide complète détaillée et quitte immédiatement avec le code de succès `0`. |
 | `-v, --version` | `-` | **Version de l'application** : affiche la version courante de Gitelligence et quitte avec le code `0`. |
 | `--repo <chemin>` | `.` (répertoire courant) | **Dépôt Git cible à analyser** : chemin du projet sur lequel vous travaillez (pour extraire le `git diff`, générer un message de commit ou créer les release notes). |
-| `--dev` | `false` | **Mode développeur** : débloque les options de mockage nécessaires au développement et aux tests de l'application. |
-| `--mockInterface` | `false` | **Mockage de l'interface** : active le mockage complet pour développer et tester l'interface sans dépendre de Git ni de Python (requiert obligatoirement `--dev`). |
-| `--mockIA` | `false` | **Mockage de l'IA** : active le mockage des réponses du modèle pour développer l'application sans serveur Ollama (requiert obligatoirement `--dev`). |
-| `--docker-llm` | `false` | **Ollama via Docker** : force l'usage du serveur Ollama conteneurisé sous Docker. |
-| `--python-bin <chemin>` | Auto-détecté | **Interpréteur Python** : surcharge le chemin de l'exécutable Python (.env et .venv). |
-| `--app-dir <chemin>` | Auto-détecté | **Racine de l'application Gitelligence** : chemin vers le dossier de notre outil (`SAE_sujet_8_application_intelligente`), où résident le fichier `.env` applicatif et le code Python. |
+| `--app-dir <chemin>` | Auto-détecté | **Racine de l'application Gitelligence** : chemin vers le dossier de notre outil, où résident le fichier `.env` applicatif et le code Python. |
+| `--docker-llm` | `false` | **Ollama via Docker** : utilise le serveur Ollama local conteneurisé sous Docker. Option d'utilisation normale, accessible sans `--dev`. |
+| `--dev` | `false` | **Mode développeur** : débloque les options avancées et de mock. |
+| `--mockInterface` | `false` | **Mock de l'interface** : données fictives pour les tests et démonstrations (requiert obligatoirement `--dev`). |
+| `--mockIA` | `false` | **Mock de l'IA** : réponses fictives, sans analyse réelle du diff (requiert obligatoirement `--dev`). |
+| `--python-bin <chemin>` | Auto-détecté | **Interpréteur Python** : chemin explicite vers l'exécutable Python (surcharge le `.env` et le `.venv`). Option d'utilisation normale : exécute le vrai backend, sans simulation. |
 
 > [!CAUTION]
-> **Contrôle d'accès au mode mock**  
-> L'utilisation de `--mockInterface` ou `--mockIA` sans le flag `--dev` lève une erreur bloquante et interrompt immédiatement l'exécution.
+> **Périmètre du mode développeur**  
+> Seuls `--mockInterface` et `--mockIA` sans `--dev` lèvent une erreur bloquante.  
+> `--repo`, `--app-dir`, `--docker-llm` et `--python-bin` sont des options d'utilisation normale et restent accessibles sans `--dev`.
 
 > [!NOTE]
 > **Pourquoi séparer `--repo` et `--app-dir` ? (Isolation stricte)**  
@@ -62,6 +63,12 @@ Le binaire propose les options suivantes pour s'adapter à tous les contextes d'
 
 # 7. Lancement avec indication explicite de la racine de l'application :
 ./git-generator --repo /chemin/vers/projet --app-dir /chemin/vers/SAE_sujet_8_application_intelligente
+
+# 8. Lancement avec un interpréteur Python existant (usage normal, sans --dev) :
+./git-generator --python-bin /chemin/vers/python3
+
+# 9. Lancement avec le serveur Ollama local via Docker (usage normal, sans --dev) :
+./git-generator --docker-llm
 ```
 
 ### Exécuter les tests unitaires Go :

@@ -43,7 +43,24 @@ func main() {
 	pythonBinFlag := flags.PythonBin
 	flag.Parse()
 
-	// Si un interpréteur Python est explicitement passé en argument CLI, il surcharge l'environnement
+	// Seuls les mocks sont réservés au développement. --python-bin est une
+	// option d'utilisation normale : elle exécute le vrai backend Python.
+	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
+		flagName := "--mockIA"
+		if *mockInterfaceFlag && *mockIAFlag {
+			flagName = "--mockIA et --mockInterface"
+		} else if *mockInterfaceFlag {
+			flagName = "--mockInterface"
+		}
+		ui.PrintErrorCard(
+			"Mode Développeur Requis",
+			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
+			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
+		)
+		os.Exit(1)
+	}
+
+	// Appliquée après les contrôles bloquants : surcharge de l'interpréteur Python.
 	if *pythonBinFlag != "" {
 		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
 	}
@@ -57,21 +74,6 @@ func main() {
 		os.Exit(0)
 	}()
 	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
-
-	// En CLI, les flags de mock nécessitent impérativement le mode --dev
-	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
-		flagName := "--mockIA"
-		if *mockInterfaceFlag && *mockIAFlag {
-			flagName = "--mockIA et --mockInterface"
-		} else if *mockInterfaceFlag {
-			flagName = "--mockInterface"
-		}
-		ui.PrintErrorCard("Mode Développeur Requis",
-			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
-			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
-		)
-		os.Exit(1)
-	}
 
 	forceMockInterface := *mockInterfaceFlag
 	forceMockIA := *mockIAFlag

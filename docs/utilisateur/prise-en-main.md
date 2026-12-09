@@ -33,15 +33,22 @@ Pour afficher l’aide intégrée ou la version sans lancer l’interface :
 |---|---|
 | `-h`, `--help` | Affiche l’aide intégrée et quitte avec le code `0`, sans lancer Python ni l’interface. |
 | `-v`, `--version` | Affiche la version de Gitelligence et quitte avec le code `0`. |
-| `--repo <chemin>` | Dépôt Git à analyser. Par défaut, le répertoire courant. |
-| `--app-dir <chemin>` | Racine de Gitelligence, là où se trouve le `.env`. Détectée automatiquement dans la plupart des cas. |
-| `--python-bin <chemin>` | Interpréteur Python à utiliser. Surcharge le `.env`. |
-| `--dev` | Mode développeur : autorise les options de simulation et l’affichage des réglages de mock. |
-| `--mockIA` | Simule les réponses du modèle, sans réseau. Requiert `--dev`. |
-| `--mockInterface` | Simule l’interface complète, sans Git ni Python. Requiert `--dev`. |
-| `--docker-llm` | Force l’utilisation du serveur Ollama local via Docker. |
+| `--repo <chemin>` | Dépôt Git à analyser. Par défaut, le répertoire courant. Option d’utilisation normale. |
+| `--app-dir <chemin>` | Racine de Gitelligence, là où se trouve le `.env`. Détectée automatiquement dans la plupart des cas. Option d’utilisation normale. |
+| `--python-bin <chemin>` | Interpréteur Python explicite : surcharge `PYTHON_BIN` du `.env` et le `.venv`. Exécute le vrai backend Python, sans simulation. Option d’utilisation normale. |
+| `--docker-llm` | Utilise le serveur Ollama local via Docker. Option d’utilisation normale, accessible sans `--dev`. |
+| `--dev` | Mode développeur : autorise uniquement les options de simulation. |
+| `--mockIA` | Bouchon de test : renvoie des réponses fictives, sans analyse réelle du diff. Requiert `--dev`. |
+| `--mockInterface` | Bouchon de test : interface fictive, sans Git ni Python. Requiert `--dev`. |
 
-> **Attention** : `--mockIA` et `--mockInterface` sans `--dev` provoquent une erreur bloquante.
+### Décision sur le périmètre `--dev`
+
+Les options se divisent en deux catégories :
+
+- **Utilisation normale**, accessible sans `--dev` : `--repo`, `--app-dir`, `--docker-llm`, `--python-bin`. Elles exécutent toutes le vrai backend et produisent un résultat réel. `--python-bin` est utile en CI, dans un conteneur ou avec un environnement Python existant, sans modifier le `.env`.
+- **Développement / tests**, protégées par `--dev` : `--mockIA` et `--mockInterface`. Elles renvoient des données fictives et ne produisent jamais un résultat réel.
+
+> **Attention** : seuls `--mockIA` et `--mockInterface` sans `--dev` provoquent une erreur bloquante. `--python-bin`, `--docker-llm`, `--repo` et `--app-dir` restent utilisables directement.
 
 ![Menu principal](../assets/images/utilisateur/menu-principal.png)
 

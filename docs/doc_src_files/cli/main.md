@@ -13,13 +13,13 @@ Ce fichier constitue le point d'entrée exécutable de l'interface en ligne de c
   - `--repo <chemin>` : dépôt Git cible à analyser (défaut : `.`) ;
   - `--app-dir <chemin>` : racine de l'application Gitelligence contenant le `.env` (auto-détecté) ;
   - `--dev` : active le mode développeur (débloque les options de mock pour développer l'application) ;
-  - `--mockInterface` : active le mockage complet de l'interface pour le développement (sans Git ni Python, requiert `--dev`) ;
-  - `--mockIA` : active le mockage de l'IA pour le développement (sans serveur Ollama, requiert `--dev`) ;
-  - `--docker-llm` : force l'usage du serveur Ollama local via conteneur Docker ;
-  - `--python-bin <chemin>` : chemin explicite vers l'interpréteur Python (surcharge le `.env` et le `.venv`) ;
+  - `--mockInterface` : mock de l’interface pour les tests et démonstrations (requiert `--dev`) ;
+  - `--mockIA` : mock du LLM avec réponses fictives (requiert `--dev`) ;
+  - `--docker-llm` : utilise le serveur Ollama local via Docker (usage normal, sans `--dev`) ;
+  - `--python-bin <chemin>` : interpréteur Python explicite (usage normal, sans `--dev`) ;
   - `-h, --help` : affiche l'aide détaillée ;
   - `-v, --version` : affiche la version du programme ;
-- **Contrôle d'accès au mode mock** : vérifie que l'utilisation de `--mockInterface` ou `--mockIA` s'accompagne bien de `--dev` sous peine d'interruption immédiate ;
+- **Contrôle du périmètre `--dev`** : vérifie que `--mockInterface` et `--mockIA` s'accompagnent bien de `--dev` sous peine d'interruption immédiate. `--repo`, `--app-dir`, `--docker-llm` et `--python-bin` restent accessibles en usage normal ;
 - **Vérification automatique et approfondie de l'environnement Python** : s'assure qu'un environnement valide est configuré (`bridge.VerifyPythonEnvironment`) avant toute initialisation du backend, sauf en mode mock-interface ;
 - **Interception des signaux OS** : capture `SIGINT` / `SIGTERM` (`Ctrl+C`) pour restaurer la visibilité du curseur et réinitialiser les attributs du terminal ;
 - **Pilote de la boucle interactive TUI** : initialise le `BackendClient`, interroge l'état du dépôt Git et dirige l'utilisateur vers les différentes vues (`views.ShowMainMenu`).
@@ -32,11 +32,11 @@ Ce fichier constitue le point d'entrée exécutable de l'interface en ligne de c
 | `-v, --version` | `-` | Affiche la version de Gitelligence et quitte avec le code 0 |
 | `--repo <chemin>` | `.` | Chemin vers le dépôt Git cible à analyser |
 | `--app-dir <chemin>` | Auto-détecté | Racine de l'application Gitelligence contenant le `.env` |
-| `--dev` | `false` | Active le mode développeur (débloque les options de mock pour développer l'application) |
-| `--mockInterface` | `false` | Active le mockage complet de l'interface pour le développement (mode sans Git ni Python, requiert `--dev`) |
-| `--mockIA` | `false` | Active le mockage de l'IA pour le développement (sans serveur Ollama, requiert `--dev`) |
-| `--docker-llm` | `false` | Force l'usage du serveur Ollama local via conteneur Docker |
-| `--python-bin <chemin>` | Auto-détecté | Chemin explicite vers l'interpréteur Python à utiliser |
+| `--dev` | `false` | Active le mode développeur (débloque les options avancées et de mock) |
+| `--mockInterface` | `false` | Mock de l’interface pour les tests et démonstrations (requiert `--dev`) |
+| `--mockIA` | `false` | Mock du LLM avec réponses fictives (requiert `--dev`) |
+| `--docker-llm` | `false` | Utilise le serveur Ollama local via Docker (usage normal, sans `--dev`) |
+| `--python-bin <chemin>` | Auto-détecté | Interpréteur Python explicite (usage normal, sans `--dev`) |
 
 ## Points clés
 

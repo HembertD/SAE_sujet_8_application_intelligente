@@ -395,7 +395,13 @@ def list_ollama_models(timeout: float = _PING_TIMEOUT_S) -> list[str]:
     if not isinstance(raw_models, list):
         raise OllamaCallError(f"Réponse inattendue de {tags_url} : champ 'models' absent.")
 
-    names = [str(m["name"]) for m in raw_models if isinstance(m, dict) and m.get("name")]
+    # Seuls les noms texte non vides sont retenus : un nom numérique ou null
+    # deviendrait un « modèle » que l'utilisateur pourrait choisir sans qu'il existe.
+    names = [
+        m["name"].strip()
+        for m in raw_models
+        if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip()
+    ]
     return list(dict.fromkeys(names))
 
 

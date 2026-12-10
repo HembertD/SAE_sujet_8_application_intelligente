@@ -605,6 +605,10 @@ def test_list_ollama_models_returns_names_in_server_order_without_duplicates(mon
             {"name": "gemma4:26b"},
             {"model": "sans-nom"},
             "pas-un-dict",
+            {"name": 42},
+            {"name": None},
+            {"name": "   "},
+            {"name": " llama3.2 "},
         ]})
 
     monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_urlopen)

@@ -5,7 +5,7 @@ les frappes clavier d'un utilisateur sur tous les menus et boutons du TUI :
 - garde `--dev` ;
 - menu `[1]` Commit (stage-all auto, diff, feedback `[R]`, type forcé `[T]`, édition `[M]`, validation `[V]`, annulation `[A]`) sur texte/secrets, gros texte, PDF, DOCX, image PNG et archive ZIP ;
 - menu `[2]` Release Notes (navigation clavier dans `SelectCommit` en mode raw `stty`, génération et sauvegarde `[S]` dans `release-notes/*.md`) ;
-- menu `[3]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- menu `[3]` Configuration (ping `[T]`, choix du modèle `[L]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
 - gestion d'erreurs CLI (`MOCK_AI_SCENARIO=unreachable` et `malformed_once`).
 """
 from __future__ import annotations
@@ -359,6 +359,64 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
     assert child.exitstatus == 0
     env_content = (app_dir / ".env").read_text(encoding="utf-8")
     assert "OLLAMA_MODEL=gemma4:12b" in env_content
+
+
+def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[3]` Configuration > `[L]` : liste des modèles du serveur, puis choix enregistré dans le `.env`.
+
+    Le backend Python réel interroge `/api/tags` (transport simulé par `MOCK_AI`) :
+    la liste affichée vient donc bien du serveur, pas du client Go.
+    """
+    repo_dir = create_text_repo(tmp_path / "repo_tui_models", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_models.jsonl"
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file)
+    try:
+        child.expect("Choisissez une option")
+        child.send("3\r")
+
+        # [L] Liste des modèles installés : le modèle courant est signalé
+        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.send("L\r")
+        child.expect("Modèles IA disponibles sur")
+        child.expect("gemma4:26b")
+        child.expect(r"\(actuel\)")
+        child.expect("mistral:latest")
+
+        # Numéro hors liste : refusé, la question est reposée
+        child.expect(r"Modèle à utiliser \(numéro ou nom, 0 pour annuler\)")
+        child.send("99\r")
+        child.expect("Numéro invalide")
+
+        # Nom sans le tag :latest : retrouvé et enregistré
+        child.expect(r"Modèle à utiliser")
+        child.send("mistral\r")
+        child.expect(r"Modèle mistral:latest enregistré dans le \.env")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # Le nouvel écran Configuration affiche le modèle choisi
+        child.expect("mistral:latest")
+        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.send("R\r")
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    env_content = (app_dir / ".env").read_text(encoding="utf-8")
+    assert "OLLAMA_MODEL=mistral:latest" in env_content
+    assert "OLLAMA_MODEL=gemma4:26b" not in env_content
+    # Les autres réglages sont conservés
+    assert "OLLAMA_BASE_URL=http://localhost:11434" in env_content
+    assert "OLLAMA_TIMEOUT_S=30" in env_content
+    # La liste vient bien du backend Python (GET /api/tags), sans appel au LLM
+    traces = read_trace_lines(trace_file)
+    assert any(t["endpoint"] == "/api/tags" and t["method"] == "GET" for t in traces)
+    assert not any(t["endpoint"] == "/api/chat" for t in traces)
 
 
 def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tmp_path: Path) -> None:

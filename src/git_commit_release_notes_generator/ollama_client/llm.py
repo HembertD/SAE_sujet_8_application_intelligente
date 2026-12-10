@@ -420,6 +420,9 @@ def check_ollama_reachable(
     installés sur le serveur, et échoue explicitement si ce n'est pas le cas,
     *avant* de tenter une génération (plutôt que de découvrir l'absence du
     modèle après coup, via une erreur HTTP 404 réactive lors de l'appel réel).
+    Un serveur joignable mais sans aucun modèle échoue aussi. Seul un échec de
+    lecture de `/api/tags` laisse passer : on ne conclut pas à l'absence d'un
+    modèle à partir d'une liste qu'on n'a pas pu lire.
     """
     if validate_model:
         fetch_models = True
@@ -435,13 +438,26 @@ def check_ollama_reachable(
         latency_ms = int((time.perf_counter() - start) * 1000)
 
         installed_models: list[str] = []
+        models_known = False  # True si /api/tags a été lu, même vide
         if fetch_models:
             try:
                 installed_models = list_ollama_models(timeout=timeout)
+                models_known = True
             except OllamaCallError as e:
                 logger.debug(f"Impossible de récupérer les modèles Ollama : {e}")
 
-        if validate_model and installed_models and OLLAMA_MODEL not in installed_models:
+        if validate_model and models_known and not installed_models:
+            return PingResult(
+                reachable=False,
+                error=(
+                    f"Aucun modèle n'est installé sur le serveur Ollama ({OLLAMA_BASE_URL}). "
+                    f"Lancez `ollama pull {OLLAMA_MODEL}` puis réessayez."
+                ),
+                latency_ms=latency_ms,
+                installed_models=installed_models,
+            )
+
+        if validate_model and models_known and OLLAMA_MODEL not in installed_models:
             return PingResult(
                 reachable=False,
                 error=(

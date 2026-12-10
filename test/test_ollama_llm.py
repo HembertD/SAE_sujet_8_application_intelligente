@@ -264,6 +264,34 @@ def test_check_ollama_reachable_validate_model_succeeds_when_model_present(monke
     assert res.error is None
 
 
+def test_check_ollama_reachable_validate_model_fails_when_server_has_no_model(monkeypatch):
+    """Serveur joignable mais /api/tags renvoie une liste vide : la génération ne
+    doit pas démarrer pour échouer plus tard sur /api/chat (revue PR #114)."""
+    responses = [_FakeResponse({"version": "0.1.30"}), _FakeResponse({"models": []})]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(validate_model=True)
+
+    assert res.reachable is False
+    assert "Aucun modèle n'est installé" in res.error
+    assert f"ollama pull {llm.OLLAMA_MODEL}" in res.error
+    assert res.installed_models == []
+    reachable, error = res
+    assert reachable is False and error == res.error
+
+
+def test_check_ollama_reachable_empty_server_stays_reachable_without_validation(monkeypatch):
+    """Sans validate_model (ping de l'écran Configuration), un serveur vide reste
+    joignable : c'est l'écran qui explique qu'aucun modèle n'est installé."""
+    responses = [_FakeResponse({"version": "0.1.30"}), _FakeResponse({"models": []})]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(fetch_models=True)
+
+    assert res.reachable is True
+    assert res.installed_models == []
+
+
 def test_check_ollama_reachable_validate_model_does_not_false_positive_on_empty_tags_fetch(monkeypatch):
     """Si /api/tags echoue (liste vide), on ne doit pas conclure a tort que le
     modele configure est absent : on ne peut pas affirmer ce qu'on n'a pas pu lire."""

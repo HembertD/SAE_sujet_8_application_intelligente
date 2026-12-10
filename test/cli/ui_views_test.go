@@ -61,6 +61,8 @@ type fakeViewClient struct {
 	stopDockerCalls      int
 	lastMarkdownPath     string
 	lastMarkdownContent  string
+	pingCalls            int
+	lastSavedModel       string
 }
 
 func (f *fakeViewClient) GetRepoStatus() (*models.RepoStatus, error) {
@@ -112,9 +114,13 @@ func (f *fakeViewClient) SaveConfig(baseURL, model string, timeout float64, mock
 }
 func (f *fakeViewClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	f.saveConfigCalls++
+	f.lastSavedModel = model
 	return f.saveCfgRes, f.saveCfgErr
 }
-func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) { return f.pingResp, f.pingErr }
+func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) {
+	f.pingCalls++
+	return f.pingResp, f.pingErr
+}
 func (f *fakeViewClient) SaveMarkdownFile(relPath, content string) error {
 	f.saveMarkdownCalls++
 	f.lastMarkdownPath = relPath

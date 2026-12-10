@@ -38,7 +38,11 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		lines = append(lines, "")
 		displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
 		lines = append(lines, fmt.Sprintf("  • %sURL Serveur Ollama%s : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, displayBaseURL, ui.Reset))
-		lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s", ui.Bold, ui.Reset, ui.Yellow, cfg.OllamaModel, ui.Reset))
+		modelNote := ""
+		if bridge.SessionModel() != "" {
+			modelNote = fmt.Sprintf(" %s(session uniquement, .env inchangé)%s", ui.Dim, ui.Reset)
+		}
+		lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, cfg.OllamaModel, ui.Reset, modelNote))
 		lines = append(lines, fmt.Sprintf("  • %sTimeout requête%s   : %.0fs", ui.Bold, ui.Reset, cfg.TimeoutS))
 
 		dockerLLMColor := ui.Green
@@ -122,12 +126,13 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
 		fmt.Printf("    %s[T]%s 📡 Tester la connexion Ollama (Ping & modèles disponibles)\n", ui.Cyan+ui.Bold, ui.Reset)
+		fmt.Printf("    %s[L]%s 🤖 Choisir le modèle IA parmi ceux installés sur le serveur\n", ui.Cyan+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[P]%s 🐍 Vérification de l'environnement Python (dépendances & intégrité)\n", ui.Yellow+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[M]%s ✏️  Modifier les paramètres et sauvegarder dans le .env\n", ui.Green+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[D]%s 🐳 Activer/Désactiver LLM Docker (démarre/arrête le conteneur)\n", ui.Magenta+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[R]%s 🚪 Retour au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (T/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
+		prompt := fmt.Sprintf("  %s👉 Votre choix (T/L/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
 		choice, err := ReadChoice(reader, prompt)
 		if err != nil {
 			return
@@ -163,6 +168,9 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 				}
 			}
 			waitForEnter(reader)
+
+		case "L":
+			chooseModelFromServer(reader, client, cfg)
 
 		case "P":
 			spinner := ui.NewSpinner("Vérification approfondie de l'environnement Python et des dépendances...")

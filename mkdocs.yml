@@ -52,6 +52,7 @@ nav:
                   - Menu: doc_src_files/cli/views/menu_view.md
                   - Commit: doc_src_files/cli/views/commit_view.md
                   - Config: doc_src_files/cli/views/config_view.md
+                  - Choix du modèle: doc_src_files/cli/views/model_view.md
                   - Release notes: doc_src_files/cli/views/release_notes_view.md
           - git_commit_release_notes_generator:
               - __init__: doc_src_files/git_commit_release_notes_generator/__init__.md
@@ -106,6 +107,7 @@ nav:
               - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
               - Notifications: doc_test_files/cli/notification_test.md
               - Vues & UI: doc_test_files/cli/ui_views_test.md
+              - Choix du modèle: doc_test_files/cli/model_view_test.md
               - Progression temps réel: doc_test_files/cli/progress_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md

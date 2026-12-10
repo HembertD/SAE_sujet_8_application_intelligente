@@ -13,6 +13,7 @@ Ce module couvre la logique de validation et d’interaction avec le client Olla
 - l’échec après plusieurs réponses invalides ;
 - les règles de validation du message (`type`, `scope`, `subject`) ;
 - la vérification de joignabilité rapide et extraction des modèles via `check_ollama_reachable()` / `ping_ollama()` (succès, échec réseau, mesure de latence, récupération des modèles avec `fetch_models`, sérialisation `to_dict`, compatibilité tuple) ;
+- la liste des modèles installés via `list_ollama_models()` (issue #111) : ordre du serveur conservé et doublons ou entrées sans nom ignorés, liste vide pour un serveur sans modèle, `OllamaCallError` si le serveur est injoignable (`URLError`, `TimeoutError`) ou si la réponse est inexploitable (JSON invalide, champ `models` absent, liste à la racine), et `check_ollama_reachable()` qui reste joignable quand seul `/api/tags` échoue ;
 - la validation du modèle configuré (`validate_model=True`) : échec explicite avec la liste des modèles disponibles dans le message si `OLLAMA_MODEL` n'y figure pas, succès si présent, et absence de faux positif si `/api/tags` lui-même a échoué (liste vide — on ne peut pas affirmer l'absence de ce qu'on n'a pas pu lire) ;
 - la compatibilité avec les anciennes structures de données binaires ;
 - le résumé de diff envoyé au modèle (`_build_diff_summary`) : un fichier binaire y est présenté explicitement comme tel (`binaire : contenu non lisible...`) au lieu d'un `+0/-0` suivi d'un patch vide ;

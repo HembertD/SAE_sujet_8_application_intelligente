@@ -582,3 +582,78 @@ def test_call_chat_json_stream_interrupted_without_done_raises(monkeypatch):
         metrics = tracker.to_metrics()
 
     assert metrics.completion_tokens == 1
+
+
+# --- list_ollama_models (issue #111) ----------------------------------------
+
+
+class _RawResponse(_FakeResponse):
+    """Réponse dont le corps brut est fourni tel quel (JSON invalide, etc.)."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+
+def test_list_ollama_models_returns_names_in_server_order_without_duplicates(monkeypatch):
+    calls = []
+
+    def _fake_urlopen(request, timeout):
+        calls.append((request.full_url, timeout))
+        return _FakeResponse({"models": [
+            {"name": "gemma4:26b"},
+            {"name": "llama3.2"},
+            {"name": "gemma4:26b"},
+            {"model": "sans-nom"},
+            "pas-un-dict",
+        ]})
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_urlopen)
+
+    assert llm.list_ollama_models(timeout=1.5) == ["gemma4:26b", "llama3.2"]
+    assert calls == [(f"{llm.OLLAMA_BASE_URL.rstrip('/')}/api/tags", 1.5)]
+
+
+def test_list_ollama_models_empty_server_returns_empty_list(monkeypatch):
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse({"models": []}))
+
+    assert llm.list_ollama_models() == []
+
+
+@pytest.mark.parametrize(
+    "error",
+    [urllib.error.URLError("connection refused"), TimeoutError("timed out")],
+)
+def test_list_ollama_models_raises_when_server_unreachable(monkeypatch, error):
+    def _raise(*a, **k):
+        raise error
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _raise)
+
+    with pytest.raises(OllamaCallError, match="non joignable"):
+        llm.list_ollama_models()
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        (b"pas du json", "illisible"),
+        (json.dumps({"autre": 1}).encode("utf-8"), "'models' absent"),
+        (json.dumps(["liste"]).encode("utf-8"), "'models' absent"),
+    ],
+)
+def test_list_ollama_models_raises_on_unexpected_payload(monkeypatch, body, message):
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _RawResponse(body))
+
+    with pytest.raises(OllamaCallError, match=message):
+        llm.list_ollama_models()
+
+
+def test_check_ollama_reachable_keeps_working_when_tags_fail(monkeypatch):
+    """Si /api/version répond mais /api/tags échoue, le serveur reste joignable."""
+    responses = [_FakeResponse({"version": "0.1.30"}), _RawResponse(b"<html>")]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(fetch_models=True)
+
+    assert res.reachable is True
+    assert res.installed_models == []

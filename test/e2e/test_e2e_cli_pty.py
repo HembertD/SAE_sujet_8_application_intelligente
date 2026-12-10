@@ -5,7 +5,8 @@ les frappes clavier d'un utilisateur sur tous les menus et boutons du TUI :
 - garde `--dev` ;
 - menu `[1]` Commit (stage-all auto, diff, feedback `[R]`, type forcé `[T]`, édition `[M]`, validation `[V]`, annulation `[A]`) sur texte/secrets, gros texte, PDF, DOCX, image PNG et archive ZIP ;
 - menu `[2]` Release Notes (navigation clavier dans `SelectCommit` en mode raw `stty`, génération et sauvegarde `[S]` dans `release-notes/*.md`) ;
-- menu `[3]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- menu `[4]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- menu `[3]` Conflits sur un vrai merge en conflit (proposition IA `[I]`, validation `[V]`, fin du merge `[F]`, version entrante `[T]`, annulation `[X]`) ;
 - gestion d'erreurs CLI (`MOCK_AI_SCENARIO=unreachable` et `malformed_once`).
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from test.e2e.helpers import ROOT, build_mock_env, read_trace_lines
 from test.e2e.repo_factory import (
     build_minimal_png,
     build_pdf_bytes,
+    create_conflict_repo,
     create_mixed_repo,
     create_release_notes_repo,
     create_text_repo,
@@ -191,9 +193,9 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # Quitter proprement avec [4]
+        # Quitter proprement avec [5]
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -280,7 +282,7 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -299,14 +301,14 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
 
 
 def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_path: Path) -> None:
-    """Pilote `[3]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
+    """Pilote `[4]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
     repo_dir = create_text_repo(tmp_path / "repo_tui_cfg", staged=True)
     app_dir = _make_isolated_app_dir(tmp_path)
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
         child.expect("Choisissez une option")
-        child.send("3\r")
+        child.send("4\r")
 
         # [T] Ping Ollama mocké
         child.expect(r"Votre choix \(T/P/M/D/R\)")
@@ -347,11 +349,11 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # [R] Retour au menu puis [4] Quitter
+        # [R] Retour au menu puis [5] Quitter
         child.expect(r"Votre choix \(T/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -377,7 +379,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_err.expect("Appuyez sur Entrée pour continuer")
         child_err.send("\r")
         child_err.expect("Choisissez une option")
-        child_err.send("4\r")
+        child_err.send("5\r")
         child_err.expect(pexpect.EOF)
     finally:
         child_err.close()
@@ -403,7 +405,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_ok.expect("Appuyez sur Entrée pour continuer")
         child_ok.send("\r")
         child_ok.expect("Choisissez une option")
-        child_ok.send("4\r")
+        child_ok.send("5\r")
         child_ok.expect(pexpect.EOF)
     finally:
         child_ok.close()
@@ -440,7 +442,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child1.expect("Appuyez sur Entrée pour continuer")
         child1.send("\r")
         child1.expect("Choisissez une option")
-        child1.send("4\r")
+        child1.send("5\r")
         child1.expect(pexpect.EOF)
     finally:
         child1.close()
@@ -482,7 +484,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child2.send("\r")
 
         child2.expect("Choisissez une option")
-        child2.send("4\r")
+        child2.send("5\r")
         child2.expect(pexpect.EOF)
     finally:
         child2.close()
@@ -567,7 +569,7 @@ def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_pa
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -598,13 +600,13 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
     assert child.exitstatus == 0
 
-    # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [4]
+    # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [5]
     env = build_mock_env()
     env["TERM"] = "xterm-256color"
     mock_child = pexpect.spawn(
@@ -626,7 +628,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         mock_child.expect("Appuyez sur Entrée pour continuer")
         mock_child.send("\r")
         mock_child.expect("Choisissez une option")
-        mock_child.send("4\r")
+        mock_child.send("5\r")
         mock_child.expect(pexpect.EOF)
     finally:
         mock_child.close()
@@ -668,7 +670,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         assert proc.returncode == 1
         assert "Environnement Python Invalide" in proc.stdout
 
-    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [4]
+    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [5]
     env = build_mock_env()
     env["TERM"] = "xterm-256color"
     child = _spawn_cli(cli_binary, repo_dir, app_dir, extra_cli_args=["--docker-llm"])
@@ -685,7 +687,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -709,3 +711,127 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
     finally:
         sig_child.close()
     assert sig_child.exitstatus == 0
+
+
+def _merge_parents(repo_dir: Path) -> list[str]:
+    return [p.hexsha for p in Repo(repo_dir).head.commit.parents]
+
+
+def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[3]` sur un vrai conflit : proposition IA `[I]`, validation `[V]`, puis `[F]` (commit de merge)."""
+    repo_dir = create_conflict_repo(tmp_path / "repo_tui_conflict")
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_tui_conflict.jsonl"
+    head_before = Repo(repo_dir).head.commit.hexsha
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file)
+    try:
+        # Le bandeau et le menu signalent le merge en cours
+        child.expect("Opération en cours : merge")
+        child.expect("Choisissez une option")
+        child.send("3\r")
+
+        # Sélecteur au clavier : la touche place le curseur, Entrée valide
+        child.expect("Fichiers et actions")
+        child.send("1\r")
+        child.expect("Résoudre calcul.py")
+        child.send("I\r")
+
+        # Progression en temps réel puis métriques, comme pour un commit (#78)
+        child.expect("Métriques IA")
+        # La proposition est affichée, rien n'est encore écrit sur disque
+        child.expect("Proposition de l'IA")
+        child.expect("Proposition pour calcul.py")
+        assert "<<<<<<<" in (repo_dir / "calcul.py").read_text(encoding="utf-8")
+        child.send("V\r")
+        child.expect(r"marquer comme résolu \? \[o/N\]")
+        child.send("o\r")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # Plus aucun conflit : [F] termine le merge avec le message préparé par Git
+        child.expect("Tous les conflits sont résolus")
+        child.expect("Fichiers et actions")
+        child.send("F\r")
+        child.expect("Message du commit")
+        child.send("\r")
+        child.expect(r"\[o/N\]")
+        child.send("o\r")
+        child.expect("Le merge terminé")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        child.expect("Choisissez une option")
+        child.send("5\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    # Vrai commit de merge : 2 parents, le premier est l'ancien HEAD
+    parents = _merge_parents(repo_dir)
+    assert len(parents) == 2 and parents[0] == head_before
+    assert Repo(repo_dir).head.commit.message.startswith("Merge branch 'feature/incoming'")
+    assert not (repo_dir / ".git" / "MERGE_HEAD").exists()
+    content = (repo_dir / "calcul.py").read_text(encoding="utf-8")
+    assert "<<<<<<<" not in content and "def calcul" in content
+
+    chat_traces = [t for t in read_trace_lines(trace_file) if t["endpoint"] == "/api/chat"]
+    assert len(chat_traces) == 1
+
+
+def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Path, tmp_path: Path) -> None:
+    """`[1]` est bloqué pendant un conflit ; `[3]` garde la version entrante puis `[X]` annule le merge."""
+    repo_dir = create_conflict_repo(tmp_path / "repo_tui_abort")
+    app_dir = _make_isolated_app_dir(tmp_path)
+    head_before = Repo(repo_dir).head.commit.hexsha
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        # [1] Commit : refusé, sans proposer git add -A
+        child.expect("Choisissez une option")
+        child.send("1\r")
+        child.expect("Conflits Non Résolus")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [3] -> fichier 1 -> [T] garder la version entrante, refus puis accord
+        child.expect("Choisissez une option")
+        child.send("3\r")
+        child.expect("Fichiers et actions")
+        child.send("1\r")
+        child.expect("Résoudre calcul.py")
+        child.send("T\r")
+        child.expect(r"\[o/N\]")
+        child.send("n\r")
+        child.expect("Rien n'a été modifié")
+        child.expect("Résoudre calcul.py")
+        child.send("T\r")
+        child.expect(r"\[o/N\]")
+        child.send("o\r")
+        child.expect("version entrante conservée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [X] annule le merge après confirmation (navigation aux flèches : Fin puis haut)
+        child.expect("Fichiers et actions")
+        child.send("\x1b[F")
+        child.send("\x1b[A")
+        child.send("\r")
+        child.expect(r"\[o/N\]")
+        child.send("o\r")
+        child.expect("annulé")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        child.expect("Choisissez une option")
+        child.send("5\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    assert Repo(repo_dir).head.commit.hexsha == head_before
+    assert not (repo_dir / ".git" / "MERGE_HEAD").exists()
+    # Version de la branche courante écrite par create_conflict_repo
+    assert (repo_dir / "calcul.py").read_text(encoding="utf-8") == "def calcul(x):\n    return x + 42\n"

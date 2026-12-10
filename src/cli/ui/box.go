@@ -29,6 +29,11 @@ func PrintBanner(repoStatus *models.RepoStatus) {
 			repoStatus.UnstagedCount,
 		)
 		fmt.Printf("%s│  %s│%s\n", Cyan, PadRight(statusText, width-4), Cyan)
+		if repoStatus.HasOperationInProgress() {
+			opText := fmt.Sprintf("%s⚔️  Opération en cours : %s  |  Conflits : %d%s",
+				Bold+Red, repoStatus.Operation, repoStatus.ConflictCount, Reset)
+			fmt.Printf("%s│  %s│%s\n", Cyan, PadRight(opText, width-4), Cyan)
+		}
 	} else {
 		errText := Red + "⚠️ Aucun dépôt Git détecté dans le répertoire courant" + Reset
 		fmt.Printf("%s│  %s│%s\n", Cyan, PadRight(errText, width-4), Cyan)

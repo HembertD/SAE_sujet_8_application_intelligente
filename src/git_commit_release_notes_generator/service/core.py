@@ -497,7 +497,12 @@ def action_list_conflicts(repo_path: str = ".") -> dict:
     }
 
 
-def action_resolve_conflict(repo_path: str = ".", file_path: str = "") -> dict:
+def action_resolve_conflict(
+    repo_path: str = ".",
+    file_path: str = "",
+    *,
+    stream_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict:
     """Propose une résolution LLM pour chaque section de conflit d'un fichier.
 
     N'écrit jamais sur disque : la proposition doit être relue et validée
@@ -507,8 +512,12 @@ def action_resolve_conflict(repo_path: str = ".", file_path: str = "") -> dict:
     {"success": bool, "file_path": str,
      "sections": [{"section_index", "start_line", "end_line", "base", "ours", "theirs",
                    "resolved_code", "explanation"}],
-     "resolved_full_content": str}
+     "resolved_full_content": str, "metrics": dict}
+
+    Avec `stream_callback`, la progression (tokens, durée, section en cours)
+    est émise en temps réel, comme pour la génération de commit.
     """
+    start_wall = time.perf_counter()
     if not file_path.strip():
         return {"success": False, "error": "Le paramètre --file (fichier en conflit) est requis."}
 
@@ -534,34 +543,45 @@ def action_resolve_conflict(repo_path: str = ".", file_path: str = "") -> dict:
 
     sections_out: list[dict] = []
     resolved_codes: list[str] = []
-    try:
-        for section in conflict.sections:
-            resolution = suggest_conflict_resolution(section)
-            resolved_codes.append(resolution.resolved_code)
-            sections_out.append({
-                "section_index": section.section_index,
-                "start_line": section.start_line,
-                "end_line": section.end_line,
-                "base": section.base or "",
-                "ours": section.ours,
-                "theirs": section.theirs,
-                "resolved_code": resolution.resolved_code,
-                "explanation": resolution.explanation,
-            })
-        resolved_full_content = wrapper.build_resolved_file_content(file_path, conflict.sections, resolved_codes)
-    except (OllamaCallError, ConflictResolutionError, ValueError) as e:
-        logger.warning(f"Résolution de conflit échouée pour '{file_path}' : {e}")
-        return {"success": False, "error": str(e)}
-    except Exception as e:
-        logger.error(f"Erreur inattendue résolution de conflit : {e}")
-        return {"success": False, "error": f"Erreur inattendue : {e}"}
+    total_sections = len(conflict.sections)
+    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
+        try:
+            for idx, section in enumerate(conflict.sections, 1):
+                tracker.set_phase("prompt", detail=f"Section {idx}/{total_sections} de {file_path}")
+                resolution = suggest_conflict_resolution(section)
+                resolved_codes.append(resolution.resolved_code)
+                sections_out.append({
+                    "section_index": section.section_index,
+                    "start_line": section.start_line,
+                    "end_line": section.end_line,
+                    "base": section.base or "",
+                    "ours": section.ours,
+                    "theirs": section.theirs,
+                    "resolved_code": resolution.resolved_code,
+                    "explanation": resolution.explanation,
+                })
+            resolved_full_content = wrapper.build_resolved_file_content(file_path, conflict.sections, resolved_codes)
+        except (OllamaCallError, ConflictResolutionError, ValueError) as e:
+            logger.warning(f"Résolution de conflit échouée pour '{file_path}' : {e}")
+            return {"success": False, "error": str(e), "metrics": _wall_metrics(tracker, start_wall)}
+        except Exception as e:
+            logger.error(f"Erreur inattendue résolution de conflit : {e}")
+            return {"success": False, "error": f"Erreur inattendue : {e}", "metrics": _wall_metrics(tracker, start_wall)}
 
     return {
         "success": True,
         "file_path": file_path,
         "sections": sections_out,
         "resolved_full_content": resolved_full_content,
+        "metrics": _wall_metrics(tracker, start_wall),
     }
+
+
+def _wall_metrics(tracker: Any, start_wall: float) -> dict:
+    """Métriques du tracker, avec une durée au moins égale au temps réel écoulé."""
+    metrics = tracker.to_metrics()
+    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+    return metrics.to_dict()
 
 
 def action_apply_conflict(repo_path: str = ".", file_path: str = "", content_file: str = "") -> dict:
@@ -731,7 +751,7 @@ def main() -> None:
             args.repo, from_tag=args.from_tag, to_tag=args.to_tag, stream_callback=stream_cb
         ),
         "list-conflicts": lambda: action_list_conflicts(args.repo),
-        "resolve-conflict": lambda: action_resolve_conflict(args.repo, file_path=args.file),
+        "resolve-conflict": lambda: action_resolve_conflict(args.repo, file_path=args.file, stream_callback=stream_cb),
         "apply-conflict": lambda: action_apply_conflict(
             args.repo, file_path=args.file, content_file=args.resolved_content_file
         ),

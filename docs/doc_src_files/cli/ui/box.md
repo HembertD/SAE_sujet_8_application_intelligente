@@ -8,7 +8,7 @@ Ce module assemble les primitives de style pour construire des composants visuel
 
 ## Responsabilités
 
-- `PrintBanner` : affiche la bannière d'en-tête dynamique du projet avec le statut Git fourni par Python (dépôt, branche, nombre de fichiers staged/non-staged) ;
+- `PrintBanner` : affiche la bannière d'en-tête dynamique du projet avec le statut Git fourni par Python (dépôt, branche, nombre de fichiers staged/non-staged). Pendant un merge, rebase, cherry-pick ou revert, une ligne rouge supplémentaire affiche l'opération en cours et le nombre de fichiers en conflit ;
 - `PrintCard` : trace des panneaux encadrés rectilignes avec titre centré et couleur de bordure personnalisée ;
 - `PrintDiffTable` : affiche le tableau récapitulatif des fichiers modifiés avec coloration syntaxique du statut (`[M]` jaune/cyan, `[A]` vert, `[D]` rouge), métriques de lignes `+`/`-`, et badge d'avertissement `🔒 [Secret Masqué]` ;
 - `PrintCommitCard` : présente la proposition de commit mise en valeur (Type en vert gras, Scope en jaune, Sujet en blanc gras, Body séparé par un filet discret) ;

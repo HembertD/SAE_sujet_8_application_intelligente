@@ -61,7 +61,8 @@ En haut de l’écran, la bannière affiche :
 - le chemin du dépôt analysé ;
 - la branche Git courante ;
 - le nombre de fichiers indexés (`Staged`) ;
-- le nombre de fichiers non indexés (`Non-staged`).
+- le nombre de fichiers non indexés (`Non-staged`) ;
+- pendant un merge, rebase, cherry-pick ou revert, l’opération en cours et le nombre de fichiers en conflit.
 
 Si aucun dépôt Git n’est détecté, un avertissement s’affiche. Vérifiez alors le chemin passé à `--repo`.
 
@@ -71,8 +72,9 @@ Si aucun dépôt Git n’est détecté, un avertissement s’affiche. Vérifiez 
 |---|---|
 | `1` | Générer un message de commit. |
 | `2` | Générer les release notes entre deux commits. |
-| `3` | Configuration et diagnostics. |
-| `4` ou `q` | Quitter l’application. |
+| `3` | Résoudre les conflits d’un merge, rebase, cherry-pick ou revert (voir [Conflits Git](conflits-git.md)). |
+| `4` | Configuration et diagnostics. |
+| `5` ou `q` | Quitter l’application. |
 
 Tapez le chiffre correspondant et validez avec `Entrée`. Une entrée vide relance simplement la ligne de saisie.
 

@@ -13,7 +13,8 @@ Ce module implémente l'interface `BackendClient` en fournissant des réponses s
 - Produire des Release Notes formatées en Markdown sans appel réseau.
 - Simuler la connectivité et la latence avec un serveur Ollama.
 - Simuler l'état du conteneur Ollama (`DockerOllamaStatus`) et son cycle de vie (démarrage/arrêt) sans exécuter de commande Docker réelle.
-- Permettre la surcharge (`CustomError`, `CustomDiff`, `SimulateDelay = false`) pour les tests unitaires Go.
+- Simuler un merge en conflit pour l'écran `[C]` : trois fichiers typiques (`src/auth/login.py` modifié des deux côtés avec une proposition IA, `assets/logo.png` binaire, `docs/old_api.md` supprimé en entrée). Le merge simulé est créé au premier `ListConflicts` : le reste du mode mock (commit, release notes) garde son comportement habituel tant que l'écran n'a pas été ouvert. Chaque résolution (`ApplyConflict`, `TakeSide`) retire le fichier de la liste. `ApplyCommit` est refusé tant qu'il reste des conflits, puis termine le merge. `AbortOperation` l'annule.
+- Permettre la surcharge (`CustomError`, `CustomDiff`, `CustomConflicts`, `SimulateDelay = false`) pour les tests unitaires Go.
 
 ## Points clés
 
@@ -50,5 +51,10 @@ Précisions issues des commentaires retirés de `mock_client.go` :
 - `MockClient.StartDockerOllama()` : Passe l'état simulé du conteneur à « en cours ».
 - `MockClient.StopDockerOllama()` : Passe l'état simulé du conteneur à « arrêté ».
 - `MockClient.SaveMarkdownFile()` : Sauvegarde le contenu Markdown dans le dépôt simulé, à un chemin relatif à sa racine, en créant les dossiers manquants (même code d'écriture que `PythonClient`).
+- `MockClient.ListConflicts()` : Renvoie le merge simulé et les fichiers encore en conflit.
+- `MockClient.ResolveConflict()` : Simule une proposition IA (refusée pour un binaire ou une suppression), sans rien écrire.
+- `MockClient.ApplyConflict()` : Simule l'écriture d'une résolution validée (refusée si elle contient des marqueurs).
+- `MockClient.TakeSide()` : Simule la conservation d'une version entière (`kept` ou `deleted`), refusée pendant un rebase.
+- `MockClient.AbortOperation()` : Simule l'annulation de l'opération en cours.
 - `extractForcedType()` : Détecte un type forcé dans la consigne de feedback via regex d'intention explicite (aligné sur `_extract_forced_type` de `llm.py`).
 

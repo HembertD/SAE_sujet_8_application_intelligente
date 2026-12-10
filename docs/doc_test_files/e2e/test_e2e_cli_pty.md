@@ -21,6 +21,8 @@ Le module est marqué `e2e` et entièrement sauté lorsque `pexpect.spawn` est i
 9. **`test_cli_pty_select_commit_arrows_scroll_and_cancel`** : teste toutes les touches de navigation (`j`/`k`, flèches, `PageUp`/`PageDown`, `Home`/`End`, `g`/`G`, `q`) sur plus de 10 commits.
 10. **`test_cli_pty_commit_with_real_push_and_mock_interface`** : exécute un vrai `git push` vers un dépôt bare local ainsi qu'une session `--dev --mockInterface`.
 11. **`test_cli_pty_main_flags_signal_and_selector_step2_cancel`** : couvre `--mockIA`, `--docker-llm`, les sondes Python en échec au démarrage (`missing_deps` / `app_load_error`), l'annulation à l'étape 2 du sélecteur (`Échap`) et l'arrêt propre sur `SIGTERM`.
+12. **`test_cli_pty_conflict_ai_resolution_then_merge_commit`** : sur un vrai merge en conflit (`create_conflict_repo`), pilote `[C]` → fichier `1` → proposition IA `[I]` (le fichier garde ses marqueurs tant qu'elle n'est pas validée) → `[V]` + `o` → `[F]` avec le message préparé par Git. Vérifie un vrai commit de merge à 2 parents (le premier est l'ancien `HEAD`), le message `Merge branch 'feature/incoming'`, la suppression de `MERGE_HEAD`, l'absence de marqueurs et un seul appel `/api/chat`.
+13. **`test_cli_pty_conflict_blocks_commit_then_take_side_and_abort`** : `[1]` est bloqué pendant le conflit (carte « Conflits Non Résolus », pas de `git add -A`). `[C]` → `[T]` garde la version entrante, refusée une première fois (`n` : rien n'est modifié) puis acceptée (`o`), et `[X]` annule le merge. Vérifie que `HEAD` est inchangé, que `MERGE_HEAD` est supprimé et que le fichier est revenu à la version de la branche courante.
 
 ## Exécution
 

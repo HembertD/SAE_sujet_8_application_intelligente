@@ -12,7 +12,8 @@ Ce module implémente l'interface `BackendClient` en exécutant le backend Pytho
 - Configurer les variables d'environnement du sous-processus : `PYTHONPATH` pointant sur `<appRoot>/src` (séparateur `os.PathListSeparator`, portable Windows/Unix), et transmission de `GITELLIGENCE_APP_ROOT` (avec maintien de `SMART_COMMIT_APP_ROOT` pour rétrocompatibilité).
 - Choisir l'URL Ollama effective via `EffectiveOllamaBaseURL` : `http://localhost:11434` quand `USE_DOCKER_LLM=true`, sinon l'URL distante du `.env`. La variable `USE_DOCKER_LLM` est également transmise au sous-processus Python.
 - Piloter le conteneur Ollama local (`DockerOllamaStatus`, `StartDockerOllama` / `StopDockerOllama`) via `docker compose`, avec `cmd.Dir` fixé à la racine applicative et des messages d'erreur explicites (binaire Docker absent, sortie vide). Le statut est lu avec `docker compose ps -q ollama` (sortie non vide = conteneur en cours). Le démarrage utilise `--build` pour reconstruire l'image si le Dockerfile ou `entrypoint.sh` a changé.
-- Exécuter les commandes métier (`--action status`, `diff`, `stage-all`, `generate-commit`, `apply-commit`, `push`, `release-notes`, `ping-ollama`).
+- Exécuter les commandes métier (`--action status`, `diff`, `stage-all`, `generate-commit`, `apply-commit`, `push`, `release-notes`, `ping-ollama`, et pour les conflits `list-conflicts`, `resolve-conflict`, `apply-conflict`, `take-side`, `abort-operation`).
+- **Conflits** : contrairement à `StageAll`, `ApplyCommit` et `Push` (qui renvoient `Success=false` sans erreur Go), les actions de conflit transforment un refus du backend en erreur portant son message (`runActionResult`). L'écran des conflits ne peut donc jamais confondre un refus avec un succès. `ApplyConflict` écrit le contenu validé dans un fichier temporaire passé via `--resolved-content-file`, puis le supprime : un fichier source entier dépasserait la limite d'une ligne de commande Windows (~32 000 caractères).
 - Isoler les flux : capture du JSON strict sur `stdout` et redirection des logs/traces sur `stderr`.
 - Désérialiser les réponses JSON dans des structures Go fortement typées (`models`).
 
@@ -61,3 +62,9 @@ Précisions issues des commentaires retirés de `python_client.go` :
 - `PythonClient.DockerOllamaStatus()` : Vérifie si le conteneur Ollama est en cours via `docker compose ps -q ollama`.
 - `PythonClient.StartDockerOllama()` : Lance le conteneur Ollama via `docker compose up -d --build`.
 - `PythonClient.StopDockerOllama()` : Arrête le conteneur Ollama via `docker compose down`.
+- `PythonClient.runActionResult()` : Exécute une action renvoyant un `ActionResult` et transforme un refus métier (`success=false`) en erreur.
+- `PythonClient.ListConflicts()` : Demande au backend l'opération en cours et ses fichiers en conflit (`list-conflicts`).
+- `PythonClient.ResolveConflict()` : Demande une proposition de résolution IA (`resolve-conflict`), sans écriture sur disque.
+- `PythonClient.ApplyConflict()` : Écrit la résolution validée via un fichier temporaire (`apply-conflict --resolved-content-file`).
+- `PythonClient.TakeSide()` : Garde entièrement une version, `ours` ou `theirs` (`take-side`).
+- `PythonClient.AbortOperation()` : Annule le merge, rebase, cherry-pick ou revert en cours (`abort-operation`).

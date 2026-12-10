@@ -8,6 +8,7 @@ Ce module orchestre le workflow interactif de génération, de validation et d'a
 
 ## Workflow en 4 étapes
 
+0. **Garde-fou conflits** : si `RepoStatus.ConflictCount > 0` (merge, rebase, cherry-pick ou revert avec des fichiers non résolus), le flux s'arrête avant toute action avec la carte « Conflits Non Résolus », qui renvoie vers l'option `[C]`. Sans ce garde-fou, l'indexation automatique proposée à l'étape 1 (`git add -A`) aurait indexé les fichiers avec leurs marqueurs `<<<<<<<` (le backend la refuse aussi, cf. `stage-all`).
 1. **Analyse du diff** : demande au backend Python la liste des fichiers modifiés et les affiche. Si aucun fichier n'est indexé, propose une indexation automatique (`git add -A`) via Python.
 2. **Génération par le LLM** : déclenche l'afficheur temps réel `ui.LiveProgress` (`GenerateCommitWithProgress`) montrant le chronomètre, les tokens consommés et le débit en direct pendant que Python interroge Ollama.
 3. **Restitution structurée** : affiche la carte du message proposé au format Conventional Commits ainsi que la carte de bilan `PrintGenerationMetricsCard` (durée et consommation exacte de tokens).
@@ -22,6 +23,7 @@ Ce module orchestre le workflow interactif de génération, de validation et d'a
 
 - **Respect absolu du rôle front-end** : aucune commande Git directe n'est exécutée depuis ce fichier ; toutes les requêtes (`stage`, `commit`, `push`, `llm`) sont transmises au `BackendClient` ;
 - **Contrôle utilisateur total** : l'utilisateur reste maître absolu de la validation finale du commit ;
+- **Refus du backend traités comme des erreurs** : `StageAll`, `ApplyCommit` et `Push` peuvent renvoyer `Success=false` sans erreur Go (contrat de `PythonClient`). Le flux affiche alors la carte d'erreur avec le message du backend (`actionError`), au lieu d'annoncer « Commit créé avec succès » avec un SHA vide comme auparavant ;
 - **Fonction `ReadChoice`** : utilitaire de saisie partagé absorbant les appuis sur Entrée à vide in-situ via des séquences ANSI (`\033[1A\r` + `\033[K`) avec préservation de l'espace après l'emoji, sans générer de sauts de ligne intempestifs ;
 - **Architecture Event Loop (Clean Code)** : découplage strict entre la génération initiale et la boucle d'interaction utilisateur, avec appel direct du LLM dans les choix `[R]` et `[T]`, et édition manuelle dédiée (`promptManualEdit`) ;
 - **Raccordement du type imposé (carte #58 / #42)** : interfaçage avec `_extract_forced_type()` du backend via `BuildForcedTypeFeedback()` et `ResolveForcedType()`, garantissant l'alignement strict du type retenu.

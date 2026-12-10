@@ -6,6 +6,7 @@ les frappes clavier d'un utilisateur sur tous les menus et boutons du TUI :
 - menu `[1]` Commit (stage-all auto, diff, feedback `[R]`, type forcé `[T]`, édition `[M]`, validation `[V]`, annulation `[A]`) sur texte/secrets, gros texte, PDF, DOCX, image PNG et archive ZIP ;
 - menu `[2]` Release Notes (navigation clavier dans `SelectCommit` en mode raw `stty`, génération et sauvegarde `[S]` dans `release-notes/*.md`) ;
 - menu `[3]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- menu `[C]` Conflits sur un vrai merge en conflit (proposition IA `[I]`, validation `[V]`, fin du merge `[F]`, version entrante `[T]`, annulation `[X]`) ;
 - gestion d'erreurs CLI (`MOCK_AI_SCENARIO=unreachable` et `malformed_once`).
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from test.e2e.helpers import ROOT, build_mock_env, read_trace_lines
 from test.e2e.repo_factory import (
     build_minimal_png,
     build_pdf_bytes,
+    create_conflict_repo,
     create_mixed_repo,
     create_release_notes_repo,
     create_text_repo,
@@ -709,3 +711,122 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
     finally:
         sig_child.close()
     assert sig_child.exitstatus == 0
+
+
+def _merge_parents(repo_dir: Path) -> list[str]:
+    return [p.hexsha for p in Repo(repo_dir).head.commit.parents]
+
+
+def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[C]` sur un vrai conflit : proposition IA `[I]`, validation `[V]`, puis `[F]` (commit de merge)."""
+    repo_dir = create_conflict_repo(tmp_path / "repo_tui_conflict")
+    app_dir = _make_isolated_app_dir(tmp_path)
+    trace_file = tmp_path / "trace_tui_conflict.jsonl"
+    head_before = Repo(repo_dir).head.commit.hexsha
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file)
+    try:
+        # Le bandeau et le menu signalent le merge en cours
+        child.expect("Opération en cours : merge")
+        child.expect("Choisissez une option")
+        child.send("C\r")
+
+        child.expect(r"Votre choix \(1-1/X/R\)")
+        child.send("1\r")
+        child.expect(r"Votre choix \(I/O/T/R\)")
+        child.send("I\r")
+
+        # La proposition est affichée, rien n'est encore écrit sur disque
+        child.expect("Proposition de l'IA")
+        child.expect(r"Votre choix \(V/E/O/T/R\)")
+        assert "<<<<<<<" in (repo_dir / "calcul.py").read_text(encoding="utf-8")
+        child.send("V\r")
+        child.expect(r"marquer comme résolu \? \[o/N\]")
+        child.send("o\r")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # Plus aucun conflit : [F] termine le merge avec le message préparé par Git
+        child.expect("Tous les conflits sont résolus")
+        child.expect(r"Votre choix \(F/X/R\)")
+        child.send("F\r")
+        child.expect("Message du commit")
+        child.send("\r")
+        child.expect(r"\[o/N\]")
+        child.send("o\r")
+        child.expect("Le merge terminé")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    # Vrai commit de merge : 2 parents, le premier est l'ancien HEAD
+    parents = _merge_parents(repo_dir)
+    assert len(parents) == 2 and parents[0] == head_before
+    assert Repo(repo_dir).head.commit.message.startswith("Merge branch 'feature/incoming'")
+    assert not (repo_dir / ".git" / "MERGE_HEAD").exists()
+    content = (repo_dir / "calcul.py").read_text(encoding="utf-8")
+    assert "<<<<<<<" not in content and "def calcul" in content
+
+    chat_traces = [t for t in read_trace_lines(trace_file) if t["endpoint"] == "/api/chat"]
+    assert len(chat_traces) == 1
+
+
+def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Path, tmp_path: Path) -> None:
+    """`[1]` est bloqué pendant un conflit ; `[C]` garde la version entrante puis `[X]` annule le merge."""
+    repo_dir = create_conflict_repo(tmp_path / "repo_tui_abort")
+    app_dir = _make_isolated_app_dir(tmp_path)
+    head_before = Repo(repo_dir).head.commit.hexsha
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        # [1] Commit : refusé, sans proposer git add -A
+        child.expect("Choisissez une option")
+        child.send("1\r")
+        child.expect("Conflits Non Résolus")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [C] -> fichier 1 -> [T] garder la version entrante, refus puis accord
+        child.expect("Choisissez une option")
+        child.send("C\r")
+        child.expect(r"Votre choix \(1-1/X/R\)")
+        child.send("1\r")
+        child.expect(r"Votre choix \(I/O/T/R\)")
+        child.send("T\r")
+        child.expect(r"\[o/N\]")
+        child.send("n\r")
+        child.expect("Rien n'a été modifié")
+        child.expect(r"Votre choix \(I/O/T/R\)")
+        child.send("T\r")
+        child.expect(r"\[o/N\]")
+        child.send("o\r")
+        child.expect("version entrante conservée")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        # [X] annule le merge après confirmation
+        child.expect(r"Votre choix \(F/X/R\)")
+        child.send("X\r")
+        child.expect(r"\[o/N\]")
+        child.send("o\r")
+        child.expect("annulé")
+        child.expect("Appuyez sur Entrée pour continuer")
+        child.send("\r")
+
+        child.expect("Choisissez une option")
+        child.send("4\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    assert Repo(repo_dir).head.commit.hexsha == head_before
+    assert not (repo_dir / ".git" / "MERGE_HEAD").exists()
+    # Version de la branche courante écrite par create_conflict_repo
+    assert (repo_dir / "calcul.py").read_text(encoding="utf-8") == "def calcul(x):\n    return x + 42\n"

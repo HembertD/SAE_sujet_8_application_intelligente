@@ -212,7 +212,8 @@ src/cli/
     ├── menu_view.go           # Écran 1 : Accueil et affichage du contexte dépôt
     ├── commit_view.go         # Écran 2 : Diff, validation, feedback LLM, git push
     ├── release_notes_view.go  # Écran 3 : Sélection tags et rendu Markdown
-    └── config_view.go         # Écran 4 : Paramètres .env et test ping Ollama
+    ├── config_view.go         # Écran 4 : Paramètres .env et test ping Ollama
+    └── conflict_view.go       # Écran [C] : Résolution des conflits (IA, version, merge)
 ```
 
 ### Rôle de chaque paquet :

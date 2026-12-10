@@ -399,20 +399,17 @@ func TestAppEnvNeverInSrc(t *testing.T) {
 		t.Fatalf("FindAppEnvPath a renvoyé un chemin dans src: %s", envPath)
 	}
 
-	// Tenter d'écrire en forçant un chemin contenant /src/.env
-	// Sauvegarde/restauration du .env réel : ce test écrit volontairement à la
-	// racine de l'application, il ne doit pas écraser la configuration locale.
-	realRootEnv := filepath.Join(root, ".env")
-	originalEnv, errOriginal := os.ReadFile(realRootEnv)
-	t.Cleanup(func() {
-		if errOriginal == nil {
-			_ = os.WriteFile(realRootEnv, originalEnv, 0644)
-		} else {
-			_ = os.Remove(realRootEnv)
-		}
-	})
+	// Tenter d'écrire en forçant un chemin contenant /src/.env. L'écriture se
+	// fait dans une racine temporaire et jamais dans le .env réel du dépôt :
+	// un run interrompu (Ctrl+C, timeout) ne peut ainsi plus laisser la
+	// configuration locale du développeur remplacée par celle du test.
+	tmpRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmpRoot, "src"), 0755); err != nil {
+		t.Fatalf("création de src/ impossible: %v", err)
+	}
+	rootEnv := filepath.Join(tmpRoot, ".env")
 
-	forcedSrcPath := filepath.Join(root, "src", ".env")
+	forcedSrcPath := filepath.Join(tmpRoot, "src", ".env")
 	err := bridge.WriteEnvFile(forcedSrcPath, "http://localhost:11434", "gemma4:26b", 30.0, true)
 	if err != nil {
 		t.Fatalf("WriteEnvFile a échoué: %v", err)
@@ -424,8 +421,12 @@ func TestAppEnvNeverInSrc(t *testing.T) {
 	}
 
 	// S'assurer que le fichier a bien été écrit à la racine
-	if _, errStat := os.Stat(realRootEnv); errStat != nil {
-		t.Fatalf("Le fichier .env devrait exister à la racine (%s)", realRootEnv)
+	data, errRead := os.ReadFile(rootEnv)
+	if errRead != nil {
+		t.Fatalf("Le fichier .env devrait exister à la racine (%s)", rootEnv)
+	}
+	if !strings.Contains(string(data), "OLLAMA_MODEL=gemma4:26b") {
+		t.Errorf("contenu inattendu dans %s :\n%s", rootEnv, data)
 	}
 }
 

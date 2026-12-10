@@ -15,7 +15,7 @@ Ce fichier définit l'interface maîtresse `BackendClient` et le coordinateur ad
 - Maintenir la référence vers le dépôt cible (`repoRoot`) et la racine de l'application (`appRoot`).
 - Assurer le routage dynamique vers le délégué actif en fonction du drapeau `--mockInterface` ou du paramètre `MOCK_INTERFACE` du `.env`.
 - Fournir les méthodes de consultation et modification de la configuration (`GetConfig`, `SaveConfig`).
-- Exposer la résolution des conflits (`ListConflicts`, `ResolveConflict`, `ApplyConflict`, `TakeSide`, `AbortOperation`), déléguée au client actif. Seules `ApplyConflict`, `TakeSide` et `AbortOperation` modifient le dépôt : l'écran `conflict_view.go` ne les appelle qu'après une confirmation explicite.
+- Exposer la résolution des conflits (`ListConflicts`, `ResolveConflict`, `ResolveConflictWithProgress`, `ApplyConflict`, `TakeSide`, `AbortOperation`), déléguée au client actif. Seules `ApplyConflict`, `TakeSide` et `AbortOperation` modifient le dépôt : l'écran `conflict_view.go` ne les appelle qu'après une confirmation explicite.
 
 ## Points clés
 
@@ -62,6 +62,7 @@ Précisions issues des commentaires retirés de `client.go` :
 - `BridgeClient.StopDockerOllama()` : Arrête le conteneur Ollama Docker via `docker compose down`.
 - `BridgeClient.ListConflicts()` : Délègue la liste des fichiers en conflit au client actif.
 - `BridgeClient.ResolveConflict()` : Délègue la proposition de résolution IA (sans écriture) au client actif.
+- `BridgeClient.ResolveConflictWithProgress()` : Idem, en transmettant les événements de progression à `onProgress` (barre `LiveProgress` de l'écran des conflits).
 - `BridgeClient.ApplyConflict()` : Délègue l'écriture d'une résolution validée au client actif.
 - `BridgeClient.TakeSide()` : Délègue la résolution « garder une version entière » au client actif.
 - `BridgeClient.AbortOperation()` : Délègue l'annulation de l'opération en cours au client actif.

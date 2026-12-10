@@ -65,6 +65,7 @@ Précisions issues des commentaires retirés de `python_client.go` :
 - `PythonClient.runActionResult()` : Exécute une action renvoyant un `ActionResult` et transforme un refus métier (`success=false`) en erreur.
 - `PythonClient.ListConflicts()` : Demande au backend l'opération en cours et ses fichiers en conflit (`list-conflicts`).
 - `PythonClient.ResolveConflict()` : Demande une proposition de résolution IA (`resolve-conflict`), sans écriture sur disque.
+- `PythonClient.ResolveConflictWithProgress()` : Idem avec `--stream` quand `onProgress` est fourni : les événements NDJSON de progression sont transmis au fur et à mesure (`runPythonStreamingCommand`), puis le résultat final est décodé.
 - `PythonClient.ApplyConflict()` : Écrit la résolution validée via un fichier temporaire (`apply-conflict --resolved-content-file`).
 - `PythonClient.TakeSide()` : Garde entièrement une version, `ours` ou `theirs` (`take-side`).
 - `PythonClient.AbortOperation()` : Annule le merge, rebase, cherry-pick ou revert en cours (`abort-operation`).

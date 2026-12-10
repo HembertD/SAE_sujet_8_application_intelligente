@@ -74,7 +74,7 @@ Si l’application affiche une erreur, consultez la page [Dépannage](depannage.
 
 Depuis le menu principal :
 
-1. Choisissez **3 — Configuration**.
+1. Choisissez **4 — Configuration**.
 2. Appuyez sur `T` pour tester la connexion.
 
 ![Écran de configuration](../assets/images/utilisateur/configuration.png)

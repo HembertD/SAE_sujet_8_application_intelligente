@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,9 +15,21 @@ import (
 	"sae-git-cli/views"
 )
 
-// Tests de l'écran de résolution des conflits (option [C]) avec un faux client :
+// Tests de l'écran de résolution des conflits (option [3]) avec un faux client :
 // on vérifie surtout qu'aucune action qui modifie le dépôt n'est appelée sans
 // confirmation explicite, et que chaque action reçoit les bons arguments.
+
+// conflictANSI retire les couleurs et déplacements de curseur du terminal
+// pour comparer le texte affiché.
+var conflictANSI = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+func stripANSI(s string) string { return conflictANSI.ReplaceAllString(s, "") }
+
+// flatText retire aussi les bordures et retours à la ligne des cartes, pour
+// vérifier une phrase même quand la carte l'a coupée sur plusieurs lignes.
+func flatText(s string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(stripANSI(s), "│", " ")), " ")
+}
 
 func textConflictList(op string) *models.ConflictListResponse {
 	return &models.ConflictListResponse{
@@ -295,10 +308,13 @@ func TestConflictFlowFinishCustomMessageCancelAndFailure(t *testing.T) {
 	}
 }
 
-func TestConflictFlowFinishRefusedWhileConflictsRemain(t *testing.T) {
+func TestConflictFlowFinishNotOfferedWhileConflictsRemain(t *testing.T) {
 	fc := &fakeViewClient{conflictList: textConflictList("merge")}
-	out := runConflictFlow(t, fc, "F\n\nR\n")
-	assertContains(t, out, "Résolvez d'abord tous les fichiers en conflit.")
+	out := runConflictFlow(t, fc, "F\nR\n")
+	assertContains(t, out, "Choix non reconnu.", "Votre choix (1/X/R)")
+	if strings.Contains(out, "[F]") {
+		t.Error("[F] ne doit pas être proposé tant qu'il reste des conflits")
+	}
 	if fc.applyCommitCalls != 0 {
 		t.Errorf("aucun commit tant qu'il reste des conflits, ApplyCommit appelé %d fois", fc.applyCommitCalls)
 	}
@@ -322,8 +338,10 @@ func TestConflictFlowAbortRequiresConfirmation(t *testing.T) {
 
 func TestConflictFlowInvalidChoices(t *testing.T) {
 	fc := &fakeViewClient{conflictList: textConflictList("merge")}
-	out := runConflictFlow(t, fc, "9\n\nZ\n\nR\n")
-	assertContains(t, out, "Numéro de fichier inconnu.", "Choix non reconnu.")
+	out := runConflictFlow(t, fc, "9\nZ\nR\n")
+	if strings.Count(out, "Choix non reconnu.") != 2 {
+		t.Errorf("deux saisies invalides attendues :\n%s", out)
+	}
 }
 
 func TestCommitFlowRedirectsToConflictScreen(t *testing.T) {
@@ -334,7 +352,7 @@ func TestCommitFlowRedirectsToConflictScreen(t *testing.T) {
 	out := captureStdout(t, func() {
 		views.ShowCommitFlow(bufio.NewReader(strings.NewReader("\n")), fc, status)
 	})
-	assertContains(t, out, "Conflits Non Résolus", "2 fichier(s) en conflit", "[C]")
+	assertContains(t, flatText(out), "Conflits Non Résolus", "2 fichier(s) en conflit", "option [3] Résoudre les conflits")
 	if fc.stageAllCalls != 0 || fc.generateCommitCalls != 0 {
 		t.Errorf("le flux commit ne doit ni indexer ni générer pendant un conflit (stage=%d, gen=%d)", fc.stageAllCalls, fc.generateCommitCalls)
 	}
@@ -377,12 +395,14 @@ func TestMainMenuShowsConflictEntry(t *testing.T) {
 	status := &models.RepoStatus{IsGitRepo: true, Branch: "main", Operation: "merge", ConflictCount: 3}
 	var choice string
 	out := captureStdout(t, func() {
-		choice = views.ShowMainMenu(bufio.NewReader(strings.NewReader("c\n")), fc, status)
+		choice = views.ShowMainMenu(bufio.NewReader(strings.NewReader("3\n")), fc, status)
 	})
-	if choice != "C" {
-		t.Errorf("ShowMainMenu = %q, attendu C", choice)
+	if choice != "3" {
+		t.Errorf("ShowMainMenu = %q, attendu 3", choice)
 	}
-	assertContains(t, out, "[C]", "Résoudre les conflits", "Le merge en cours : 3 fichier(s) en conflit", "Opération en cours : merge")
+	plain := stripANSI(out)
+	assertContains(t, plain, "[3] ⚔️  Résoudre les conflits", "[4] ⚙️  Configuration", "[5] 🚪 Quitter",
+		"Choisissez une option (1-5 ou q)", "Le merge en cours : 3 fichier(s) en conflit → option [3]", "Opération en cours : merge")
 }
 
 func TestEditorCommandPriorityAndQuotes(t *testing.T) {
@@ -408,5 +428,165 @@ func TestEditorCommandPriorityAndQuotes(t *testing.T) {
 	}
 	if got := views.SplitCommandLine(`  a  "b c"   ""  d`); len(got) != 4 || got[1] != "b c" || got[2] != "" {
 		t.Errorf("SplitCommandLine inattendu : %q", got)
+	}
+}
+
+// --- Revue #112 : refus métier du backend, progression et sélecteur ---------
+
+func TestConflictWriteActionsTreatBackendRefusalAsError(t *testing.T) {
+	refusals := map[string]*models.ActionResult{
+		"refus avec erreur":  {Success: false, Error: "refusé par le backend"},
+		"refus avec message": {Success: false, Message: "refusé par le backend"},
+		"réponse vide":       nil,
+	}
+	for name, refusal := range refusals {
+		want := "refusé par le backend"
+		if refusal == nil {
+			want = "le backend a refusé l'opération sans préciser la raison"
+		}
+
+		// [V] Appliquer la proposition : le fichier ne doit pas être annoncé résolu.
+		apply := &fakeViewClient{conflictList: textConflictList("merge"), resolution: fakeProposal(), applyConflictRes: refusal}
+		out := runConflictFlow(t, apply, "1\nI\nV\no\nR\nR\nR\n")
+		assertContains(t, flatText(out), "Échec de la Résolution", want)
+		if apply.applyConflictCalls != 1 || strings.Contains(out, "Proposition refusée") == false {
+			t.Errorf("%s / apply : appels=%d, la proposition doit rester ouverte après l'échec", name, apply.applyConflictCalls)
+		}
+
+		// [O] Garder ma version.
+		side := &fakeViewClient{conflictList: textConflictList("merge"), takeSideRes: refusal}
+		out = runConflictFlow(t, side, "1\nO\no\nR\nR\n")
+		assertContains(t, flatText(out), "Impossible de garder cette version", want)
+		if side.takeSideCalls != 1 {
+			t.Errorf("%s / take-side : appels=%d", name, side.takeSideCalls)
+		}
+
+		// [X] Annuler le merge : l'écran ne doit pas se fermer comme si c'était fait.
+		abort := &fakeViewClient{conflictList: textConflictList("merge"), abortRes: refusal}
+		out = runConflictFlow(t, abort, "X\no\n\nR\n")
+		assertContains(t, flatText(out), "Échec de l'Annulation", want)
+		if abort.abortCalls != 1 || strings.Count(out, "Fichiers et actions") < 2 {
+			t.Errorf("%s / abort : appels=%d, l'écran doit rester ouvert après l'échec", name, abort.abortCalls)
+		}
+	}
+}
+
+func TestConflictProposalShowsLiveProgressAndMetrics(t *testing.T) {
+	proposal := fakeProposal()
+	proposal.Metrics = &models.GenerationMetrics{Model: "gemma4:26b", TotalTokens: 512, PromptTokens: 400, CompletionTokens: 112, DurationMs: 2300}
+	fc := &fakeViewClient{conflictList: textConflictList("merge"), resolution: proposal}
+
+	out := stripANSI(runConflictFlow(t, fc, "1\nI\nR\nR\nR\n"))
+
+	assertContains(t, out, "Métriques IA", "512", "Proposition de l'IA", "Combine les deux modifications.")
+	if fc.resolveCalls != 1 {
+		t.Errorf("ResolveConflictWithProgress attendu une fois, appelé %d fois", fc.resolveCalls)
+	}
+}
+
+func TestConflictProposalFailureReportsMetricsBeforeFailure(t *testing.T) {
+	failed := &models.ConflictResolution{Success: false, Error: "réponse invalide après retry",
+		Metrics: &models.GenerationMetrics{TotalTokens: 77, DurationMs: 1500}}
+	fc := &fakeViewClient{conflictList: textConflictList("merge"), resolution: failed}
+
+	out := stripANSI(runConflictFlow(t, fc, "1\nI\nR\nR\n"))
+
+	assertContains(t, out, "Proposition IA Indisponible", "réponse invalide après retry", "Tokens consommés : 77", "menu [4] Configuration")
+	if strings.Contains(out, "Que faire") || fc.applyConflictCalls != 0 {
+		t.Error("une proposition en échec ne doit jamais être proposée à l'application")
+	}
+}
+
+func TestConflictMenusUseSelectorLayout(t *testing.T) {
+	fc := &fakeViewClient{conflictList: textConflictList("merge"), resolution: fakeProposal()}
+	out := stripANSI(runConflictFlow(t, fc, "1\nI\nR\nR\nR\n"))
+	assertContains(t, out,
+		"Fichiers et actions :", "[1] 📄 calcul.py", "[X] 🛑 Annuler le merge", "[R] 🚪 Retour au menu principal",
+		"Résoudre calcul.py :", "[I] 🤖 Demander une proposition", "[O] ⬅️  Garder ma version", "[T] ➡️  Garder la version entrante",
+		"Proposition pour calcul.py :", "[V] ✅ Appliquer la proposition de l'IA", "[E] ✏️  Modifier le fichier complet",
+		"Votre choix (1/X/R)", "Votre choix (I/O/T/R)", "Votre choix (V/E/O/T/R)")
+}
+
+func TestRenderMenuLinesHighlightsSelectionAndDetail(t *testing.T) {
+	items := []ui.MenuItem{
+		{Key: "1", Label: "📄 a.py", Detail: "modifié des deux côtés"},
+		{Key: "R", Label: "Retour", Detail: ""},
+	}
+	first := stripANSI(strings.Join(ui.RenderMenuLines("Fichiers", items, 0), "\n"))
+	assertContains(t, first, "╭─ Fichiers", "Naviguer : [↑/↓] ou touche", "❯ [1] 📄 a.py", "modifié des deux côtés", "╰")
+	second := stripANSI(strings.Join(ui.RenderMenuLines("Fichiers", items, 1), "\n"))
+	if !strings.Contains(second, "❯ [R] Retour") || strings.Contains(second, "❯ [1]") {
+		t.Errorf("la sélection doit suivre l'index :\n%s", second)
+	}
+	// Sans détail, la barre du bas reprend le libellé de l'entrée sélectionnée.
+	if !strings.Contains(second, "│  Retour") {
+		t.Errorf("libellé attendu dans la barre de détail :\n%s", second)
+	}
+}
+
+func TestSelectMenuItemTextModeEdgeCases(t *testing.T) {
+	items := []ui.MenuItem{{Key: "1", Label: "a"}, {Key: "2", Label: "b"}, {Key: "V", Label: "valider"}}
+	var got string
+	var err error
+	out := stripANSI(captureStdout(t, func() {
+		got, err = ui.SelectMenuItem(bufio.NewReader(strings.NewReader("\nv\n")), "Menu", items, 9, "")
+	}))
+	if err != nil || got != "V" {
+		t.Errorf("minuscule acceptée attendue : (%q, %v)", got, err)
+	}
+	assertContains(t, out, "Votre choix (1-2/V)")
+
+	withNullStdout(t, func() {
+		_, err = ui.SelectMenuItem(bufio.NewReader(strings.NewReader("")), "Menu", items, 0, "")
+	})
+	if err == nil {
+		t.Error("une entrée fermée doit renvoyer une erreur")
+	}
+	if _, err := ui.SelectMenuItem(bufio.NewReader(strings.NewReader("")), "Menu", nil, 0, ""); err == nil {
+		t.Error("un menu vide doit renvoyer une erreur")
+	}
+}
+
+func TestApplyMenuKeysKeyboardNavigation(t *testing.T) {
+	items := []ui.MenuItem{{Key: "1"}, {Key: "2"}, {Key: "V"}, {Key: "R"}}
+	cases := []struct {
+		name     string
+		input    string
+		start    int
+		cancel   string
+		selected int
+		key      string
+		done     bool
+	}{
+		{"touche puis Entrée dans la même lecture", "2\r", 0, "R", 1, "2", true},
+		{"touche seule : déplace sans valider", "v", 0, "R", 2, "", false},
+		{"Entrée valide la sélection courante", "\n", 2, "R", 2, "V", true},
+		{"flèche bas", "\x1b[B", 0, "R", 1, "", false},
+		{"flèche haut bornée en haut", "\x1b[A", 0, "R", 0, "", false},
+		{"Fin puis bornes", "\x1b[F", 0, "R", 3, "", false},
+		{"Début", "\x1b[H", 3, "R", 0, "", false},
+		{"j et k", "jjk", 0, "R", 1, "", false},
+		{"Échap annule", "\x1b", 1, "R", 1, "R", true},
+		{"q annule", "q", 1, "R", 1, "R", true},
+		{"Ctrl+C annule", "\x03", 1, "R", 1, "R", true},
+		{"Échap sans entrée d'annulation : ignoré", "\x1b", 1, "", 1, "", false},
+		{"touche inconnue ignorée", "z", 1, "R", 1, "", false},
+		{"flèches puis Entrée dans la même lecture", "\x1b[F\x1b[A\r", 0, "R", 2, "V", true},
+		{"séquence tronquée ignorée", "\x1b[", 1, "R", 1, "", false},
+	}
+	for _, c := range cases {
+		selected, key, done := ui.ApplyMenuKeys([]byte(c.input), items, c.start, c.cancel)
+		if selected != c.selected || key != c.key || done != c.done {
+			t.Errorf("%s : obtenu (%d, %q, %v), attendu (%d, %q, %v)", c.name, selected, key, done, c.selected, c.key, c.done)
+		}
+	}
+
+	// Une entrée dont la touche est Q ou J reste sélectionnable par sa touche.
+	withQ := []ui.MenuItem{{Key: "J"}, {Key: "Q"}}
+	if sel, key, done := ui.ApplyMenuKeys([]byte("q\r"), withQ, 0, "J"); sel != 1 || key != "Q" || !done {
+		t.Errorf("touche Q propre au menu : (%d, %q, %v)", sel, key, done)
+	}
+	if sel, _, _ := ui.ApplyMenuKeys([]byte("j"), withQ, 1, "J"); sel != 0 {
+		t.Errorf("touche J propre au menu : sélection %d", sel)
 	}
 }

@@ -116,7 +116,13 @@ func (f *fakeViewClient) ListConflicts() (*models.ConflictListResponse, error) {
 	return f.conflictList, f.conflictListErr
 }
 func (f *fakeViewClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return f.ResolveConflictWithProgress(filePath, nil)
+}
+func (f *fakeViewClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
 	f.resolveCalls++
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "generating", Detail: "Section 1/1"})
+	}
 	return f.resolution, f.resolveErr
 }
 func (f *fakeViewClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {

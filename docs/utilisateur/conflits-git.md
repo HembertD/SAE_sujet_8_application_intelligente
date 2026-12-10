@@ -1,6 +1,6 @@
 # Conflits Git
 
-Quand un merge, un rebase, un cherry-pick ou un revert s’arrête sur un conflit, Gitelligence vous aide à le résoudre depuis l’option `[C]` du menu principal.
+Quand un merge, un rebase, un cherry-pick ou un revert s’arrête sur un conflit, Gitelligence vous aide à le résoudre depuis l’option `[3]` du menu principal.
 
 > **À retenir** : la résolution est toujours validée par un humain. Gitelligence ne modifie jamais un fichier sans que vous l’ayez confirmé avec `o`. Une simple pression sur `Entrée` vaut toujours « non ».
 
@@ -14,11 +14,24 @@ Pendant une opération en cours, le bandeau affiche une ligne rouge, par exemple
 
 et le menu principal rappelle l’option à utiliser. L’option `[1]` (générer un commit) est bloquée tant qu’il reste des conflits : elle aurait sinon proposé d’indexer les fichiers avec leurs marqueurs `<<<<<<<`.
 
-## Résoudre avec l’option `[C]`
+## Résoudre avec l’option `[3]`
 
-Tapez `C` dans le menu principal. L’écran liste les fichiers en conflit, avec pour chacun le type de conflit (modifié des deux côtés, supprimé d’un côté, binaire…).
+Tapez `3` dans le menu principal. L’écran liste les fichiers en conflit, avec pour chacun le type de conflit (modifié des deux côtés, supprimé d’un côté, binaire…).
 
-1. **Ouvrez un fichier** en tapant son numéro.
+### Naviguer dans les menus
+
+Chaque étape (liste des fichiers, choix de résolution, relecture de la proposition) affiche ses actions dans un cadre, comme le sélecteur de commits des release notes :
+
+- `↑` / `↓` déplacent le curseur `❯`, `Début` / `Fin` vont à la première ou à la dernière action ;
+- taper la touche d’une action (`1`, `I`, `V`…) place le curseur dessus ;
+- `Entrée` valide l’action sélectionnée ;
+- `Échap` ou `q` reviennent en arrière.
+
+La ligne du bas du cadre explique l’action sélectionnée avant que vous la validiez. Si le terminal ne permet pas la navigation aux flèches (sortie redirigée, certaines consoles Windows), le même menu s’affiche en texte : tapez la touche puis `Entrée`.
+
+### Étapes
+
+1. **Ouvrez un fichier** en sélectionnant son numéro.
 2. **Choisissez comment le résoudre** :
 
    | Touche | Action |
@@ -27,6 +40,8 @@ Tapez `C` dans le menu principal. L’écran liste les fichiers en conflit, avec
    | `O` | Garder ma version (celle de votre branche) en entier. |
    | `T` | Garder la version entrante (celle de l’autre branche) en entier. |
    | `R` | Revenir à la liste sans rien modifier. |
+
+   Pendant la demande à l’IA, une barre de progression indique l’étape en cours (section analysée, génération). À la fin, une carte **Métriques IA** affiche la durée et les tokens consommés, comme pour les commits et les release notes. Elle s’affiche aussi quand la proposition échoue.
 
 3. **Relisez la proposition de l’IA.** Pour chaque zone en conflit, l’écran affiche votre version, la version entrante, la proposition et son explication. Vous pouvez alors :
 
@@ -127,7 +142,7 @@ L’application peut alors analyser un diff indexé propre et proposer un messag
 
 ## Conflits et commits de fusion
 
-Le plus simple est de terminer le merge avec `F` dans l’écran `[C]`, qui reprend le message préparé par Git. Vous pouvez aussi utiliser `git commit` sans passer par l’application.
+Le plus simple est de terminer le merge avec `F` dans l’écran `[3]`, qui reprend le message préparé par Git. Vous pouvez aussi utiliser `git commit` sans passer par l’application.
 
 ## Cas particuliers (résolution manuelle)
 

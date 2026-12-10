@@ -22,7 +22,7 @@ Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racin
 
 ## Modifier la configuration depuis l’interface
 
-Depuis le menu principal, choisissez **3 — Configuration**. L’écran affiche les valeurs actives, puis les actions suivantes :
+Depuis le menu principal, choisissez **4 — Configuration**. L’écran affiche les valeurs actives, puis les actions suivantes :
 
 | Touche | Action |
 |---|---|

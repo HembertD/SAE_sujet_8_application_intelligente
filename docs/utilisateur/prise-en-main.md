@@ -72,9 +72,9 @@ Si aucun dépôt Git n’est détecté, un avertissement s’affiche. Vérifiez 
 |---|---|
 | `1` | Générer un message de commit. |
 | `2` | Générer les release notes entre deux commits. |
-| `3` | Configuration et diagnostics. |
-| `4` ou `q` | Quitter l’application. |
-| `C` | Résoudre les conflits d’un merge, rebase, cherry-pick ou revert (voir [Conflits Git](conflits-git.md)). |
+| `3` | Résoudre les conflits d’un merge, rebase, cherry-pick ou revert (voir [Conflits Git](conflits-git.md)). |
+| `4` | Configuration et diagnostics. |
+| `5` ou `q` | Quitter l’application. |
 
 Tapez le chiffre correspondant et validez avec `Entrée`. Une entrée vide relance simplement la ligne de saisie.
 

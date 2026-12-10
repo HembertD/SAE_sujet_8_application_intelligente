@@ -32,14 +32,19 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 		ui.ClearTerminal()
 		ui.PrintBanner(status)
 		fmt.Println(ui.Bold + ui.Cyan + "⚔️  Résolution des conflits" + ui.Reset)
+		fmt.Println(ui.Dim + "Proposition de résolution par le LLM, relue et validée fichier par fichier." + ui.Reset)
 		fmt.Println()
 
 		spinner := ui.NewSpinner("Recherche des fichiers en conflit...")
 		spinner.Start()
 		list, err := client.ListConflicts()
 		spinner.Stop("")
-		if err != nil {
-			ui.PrintErrorCard("Conflits Inaccessibles", fmt.Sprintf("Impossible de lister les conflits : %v", err),
+		if err != nil || list == nil {
+			msg := "réponse vide du backend"
+			if err != nil {
+				msg = err.Error()
+			}
+			ui.PrintErrorCard("Conflits Inaccessibles", fmt.Sprintf("Impossible de lister les conflits : %s", msg),
 				"Vérifiez que le répertoire cible est un dépôt Git valide.")
 			waitForEnter(reader)
 			return
@@ -54,47 +59,37 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 		isRebase := list.Operation == "rebase"
 		canFinish := len(list.Conflicts) == 0 && !isRebase
 
-		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
-		choices := []string{}
-		if len(list.Conflicts) > 0 {
-			fmt.Printf("    %s[1-%d]%s Ouvrir un fichier en conflit\n", ui.Yellow+ui.Bold, len(list.Conflicts), ui.Reset)
-			choices = append(choices, fmt.Sprintf("1-%d", len(list.Conflicts)))
+		var items []ui.MenuItem
+		for i, f := range list.Conflicts {
+			items = append(items, ui.MenuItem{
+				Key:    strconv.Itoa(i + 1),
+				Label:  "📄 " + f.Path,
+				Detail: conflictSummary(f),
+				Color:  ui.Yellow,
+			})
 		}
 		if canFinish {
-			fmt.Printf("    %s[F]%s Terminer %s (créer le commit)\n", ui.Green+ui.Bold, ui.Reset, operationLabel(list.Operation))
-			choices = append(choices, "F")
+			items = append(items, ui.MenuItem{Key: "F", Label: fmt.Sprintf("✅ Terminer %s (créer le commit)", operationLabel(list.Operation)),
+				Detail: "Crée le commit qui clôt l'opération, après confirmation.", Color: ui.Green})
 		}
-		fmt.Printf("    %s[X]%s Annuler %s (revenir à l'état d'avant)\n", ui.Red+ui.Bold, ui.Reset, operationLabel(list.Operation))
-		fmt.Printf("    %s[R]%s Retour au menu principal\n\n", ui.Cyan+ui.Bold, ui.Reset)
-		choices = append(choices, "X", "R")
+		items = append(items,
+			ui.MenuItem{Key: "X", Label: fmt.Sprintf("🛑 Annuler %s (revenir à l'état d'avant)", operationLabel(list.Operation)),
+				Detail: "Les résolutions déjà faites seront perdues, après confirmation.", Color: ui.Red},
+			ui.MenuItem{Key: "R", Label: "🚪 Retour au menu principal", Detail: "Rien n'est modifié.", Color: ui.Cyan},
+		)
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, strings.Join(choices, "/"), ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
+		choice, err := ui.SelectMenuItem(reader, "Fichiers et actions", items, 0, "R")
 		if err != nil {
 			return
 		}
 
 		if n, errNum := strconv.Atoi(choice); errNum == nil {
-			if n < 1 || n > len(list.Conflicts) {
-				ui.PrintWarning("Numéro de fichier inconnu.")
-				waitForEnter(reader)
-				continue
-			}
 			showConflictFile(reader, client, list.Conflicts[n-1], list.Operation)
 			continue
 		}
 
 		switch choice {
 		case "F":
-			if !canFinish {
-				if isRebase {
-					ui.PrintWarning("Un rebase se termine avec « git rebase --continue » dans un terminal.")
-				} else {
-					ui.PrintWarning("Résolvez d'abord tous les fichiers en conflit.")
-				}
-				waitForEnter(reader)
-				continue
-			}
 			if finishOperation(reader, client, list) {
 				return
 			}
@@ -104,26 +99,28 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 			}
 		case "R":
 			return
-		default:
-			ui.PrintWarning("Choix non reconnu.")
-			waitForEnter(reader)
 		}
 	}
 }
 
-// printConflictList affiche l'opération en cours et ses fichiers en conflit.
+// printConflictList affiche l'opération en cours et le résumé de ses fichiers en conflit.
 func printConflictList(list *models.ConflictListResponse) {
 	width := 72
-	lines := []string{"", fmt.Sprintf("  Opération en cours : %s%s%s", ui.Bold+ui.Yellow, list.Operation, ui.Reset), ""}
+	lines := []string{"",
+		fmt.Sprintf("  Opération en cours : %s%s%s", ui.Bold+ui.Yellow, list.Operation, ui.Reset),
+		fmt.Sprintf("  Fichiers en conflit : %s%d%s", ui.Bold, len(list.Conflicts), ui.Reset),
+		""}
 	if len(list.Conflicts) == 0 {
-		lines = append(lines, fmt.Sprintf("  %s✔ Tous les conflits sont résolus.%s", ui.Green+ui.Bold, ui.Reset))
+		lines = append(lines, fmt.Sprintf("  %s✔ Tous les conflits sont résolus.%s", ui.Green+ui.Bold, ui.Reset), "")
 	}
-	for i, f := range list.Conflicts {
-		lines = append(lines, fmt.Sprintf("  %s[%d]%s %s", ui.Yellow+ui.Bold, i+1, ui.Reset, f.Path))
-		lines = append(lines, fmt.Sprintf("      %s%s%s", ui.Dim, conflictSummary(f), ui.Reset))
+	for _, f := range list.Conflicts {
+		lines = append(lines, fmt.Sprintf("  📄 %s%s%s", ui.Bold, f.Path, ui.Reset))
+		lines = append(lines, fmt.Sprintf("     %s%s%s", ui.Dim, conflictSummary(f), ui.Reset))
 	}
-	lines = append(lines, "")
-	ui.PrintCard("Fichiers en conflit", lines, width, ui.Magenta)
+	if len(list.Conflicts) > 0 {
+		lines = append(lines, "")
+	}
+	ui.PrintCard("Conflits Git", lines, width, ui.Magenta)
 	if list.Operation == "rebase" {
 		ui.PrintWarning("Pendant un rebase, Git inverse « ma version » et « la version entrante » : seule la proposition de l'IA est disponible ici, et le rebase se termine avec « git rebase --continue ».")
 	}
@@ -206,72 +203,80 @@ func showConflictFile(reader *bufio.Reader, client bridge.BackendClient, file mo
 	}
 
 	for {
-		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
-		choices := []string{}
+		var items []ui.MenuItem
 		if file.ResolutionSupported {
-			fmt.Printf("    %s[I]%s Demander une proposition de résolution à l'IA\n", ui.Green+ui.Bold, ui.Reset)
-			choices = append(choices, "I")
+			items = append(items, ui.MenuItem{Key: "I", Label: "🤖 Demander une proposition de résolution à l'IA",
+				Detail: "La proposition est affichée pour relecture : rien n'est écrit sans votre validation.", Color: ui.Green})
 		}
 		if canTakeSide {
-			printTakeSideActions(file)
-			choices = append(choices, "O", "T")
+			items = append(items, takeSideItems(file)...)
 		}
-		fmt.Printf("    %s[R]%s Retour à la liste (rien n'est modifié)\n\n", ui.Cyan+ui.Bold, ui.Reset)
-		choices = append(choices, "R")
+		items = append(items, ui.MenuItem{Key: "R", Label: "↩️  Retour à la liste", Detail: "Rien n'est modifié.", Color: ui.Cyan})
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, strings.Join(choices, "/"), ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
+		choice, err := ui.SelectMenuItem(reader, "Résoudre "+file.Path, items, 0, "R")
 		if err != nil {
 			return
 		}
-		switch {
-		case choice == "I" && file.ResolutionSupported:
+		switch choice {
+		case "I":
 			proposal := requestProposal(client, file)
 			if proposal != nil && reviewProposal(reader, client, file, proposal, canTakeSide) {
 				return
 			}
-		case (choice == "O" || choice == "T") && canTakeSide:
+		case "O", "T":
 			if takeSide(reader, client, file, choice) {
 				return
 			}
-		case choice == "R":
+		case "R":
 			return
-		default:
-			ui.PrintWarning("Choix non reconnu.")
 		}
 	}
 }
 
-func printTakeSideActions(file models.ConflictFile) {
-	ours := "Garder ma version"
-	theirs := "Garder la version entrante"
+// takeSideItems renvoie les entrées « garder ma version » / « garder la version entrante ».
+func takeSideItems(file models.ConflictFile) []ui.MenuItem {
+	ours := "⬅️  Garder ma version"
+	theirs := "➡️  Garder la version entrante"
 	if file.ConflictType == "deleted_by_us" {
-		ours = "Garder ma version (supprimer le fichier)"
+		ours = "⬅️  Garder ma version (supprimer le fichier)"
 	}
 	if file.ConflictType == "deleted_by_them" {
-		theirs = "Garder la version entrante (supprimer le fichier)"
+		theirs = "➡️  Garder la version entrante (supprimer le fichier)"
 	}
-	fmt.Printf("    %s[O]%s %s\n", ui.Yellow+ui.Bold, ui.Reset, ours)
-	fmt.Printf("    %s[T]%s %s\n", ui.Magenta+ui.Bold, ui.Reset, theirs)
+	return []ui.MenuItem{
+		{Key: "O", Label: ours, Detail: "Remplace tout le fichier par votre version, après confirmation.", Color: ui.Yellow},
+		{Key: "T", Label: theirs, Detail: "Remplace tout le fichier par la version entrante, après confirmation.", Color: ui.Magenta},
+	}
 }
 
-// requestProposal interroge l'IA. Renvoie nil (après avoir affiché l'erreur) en cas d'échec.
+// requestProposal interroge l'IA en affichant la progression en temps réel
+// (tokens, durée), comme pour un commit. Renvoie nil après avoir affiché l'erreur.
 func requestProposal(client bridge.BackendClient, file models.ConflictFile) *models.ConflictResolution {
-	spinner := ui.NewSpinner(fmt.Sprintf("L'IA analyse %d section(s) de conflit dans %s...", file.SectionCount, file.Path))
-	spinner.Start()
-	proposal, err := client.ResolveConflict(file.Path)
-	spinner.Stop("")
-	if err != nil || proposal == nil {
+	progress := ui.NewLiveProgress(fmt.Sprintf("Résolution de %s (%d section(s))", file.Path, file.SectionCount))
+	progress.Start()
+	proposal, err := client.ResolveConflictWithProgress(file.Path, progress.Update)
+	progress.Stop()
+
+	if err != nil || proposal == nil || !proposal.Success {
 		msg := "aucune réponse du backend"
 		if err != nil {
 			msg = err.Error()
+		} else if proposal != nil && proposal.Error != "" {
+			msg = proposal.Error
 		}
 		ui.PrintErrorCard("Proposition IA Indisponible", msg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [3] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
 			"Vous pouvez aussi garder une des deux versions [O] / [T]",
 		)
+		if proposal != nil && proposal.Metrics != nil && (proposal.Metrics.DurationMs > 0 || proposal.Metrics.TotalTokens > 0) {
+			ui.PrintInfo(fmt.Sprintf("Durée avant échec : %s  •  Tokens consommés : %d",
+				ui.FormatDurationMs(proposal.Metrics.DurationMs), proposal.Metrics.TotalTokens))
+		}
 		ui.NotifyError(fmt.Sprintf("Échec de la proposition de résolution : %s", msg))
 		return nil
+	}
+	if proposal.Metrics != nil {
+		ui.PrintGenerationMetricsCard(proposal.Metrics, 72)
 	}
 	ui.NotifySuccess("Proposition de résolution prête : relisez-la avant de l'appliquer.")
 	return proposal
@@ -286,28 +291,26 @@ func reviewProposal(reader *bufio.Reader, client bridge.BackendClient, file mode
 	edited := false
 
 	for {
-		fmt.Println(ui.Bold + "  Que faire de cette proposition ?" + ui.Reset)
-		label := "la proposition de l'IA"
+		label := "✅ Appliquer la proposition de l'IA"
 		if edited {
-			label = "votre version modifiée"
+			label = "✅ Appliquer votre version modifiée"
 		}
-		fmt.Printf("    %s[V]%s Appliquer %s\n", ui.Green+ui.Bold, ui.Reset, label)
-		fmt.Printf("    %s[E]%s Modifier le fichier complet dans un éditeur\n", ui.Cyan+ui.Bold, ui.Reset)
-		choices := []string{"V", "E"}
+		items := []ui.MenuItem{
+			{Key: "V", Label: label, Detail: "Écrit le fichier et le marque comme résolu, après confirmation.", Color: ui.Green},
+			{Key: "E", Label: "✏️  Modifier le fichier complet dans un éditeur",
+				Detail: "Éditeur : " + strings.Join(EditorCommand(), " ") + " (GIT_EDITOR, VISUAL ou EDITOR).", Color: ui.Cyan},
+		}
 		if canTakeSide {
-			printTakeSideActions(file)
-			choices = append(choices, "O", "T")
+			items = append(items, takeSideItems(file)...)
 		}
-		fmt.Printf("    %s[R]%s Refuser et revenir (rien n'est modifié)\n\n", ui.Red+ui.Bold, ui.Reset)
-		choices = append(choices, "R")
+		items = append(items, ui.MenuItem{Key: "R", Label: "❌ Refuser et revenir", Detail: "Rien n'est modifié : le fichier reste en conflit.", Color: ui.Red})
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, strings.Join(choices, "/"), ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
+		choice, err := ui.SelectMenuItem(reader, "Proposition pour "+file.Path, items, 0, "R")
 		if err != nil {
 			return false
 		}
-		switch {
-		case choice == "V":
+		switch choice {
+		case "V":
 			if hasConflictMarkers(content) {
 				ui.PrintErrorCard("Marqueurs de Conflit Restants", "Le contenu contient encore des lignes <<<<<<< ou >>>>>>>.",
 					"Modifiez-le avec [E] pour les retirer.")
@@ -318,14 +321,14 @@ func reviewProposal(reader *bufio.Reader, client bridge.BackendClient, file mode
 				continue
 			}
 			res, errApply := client.ApplyConflict(file.Path, content)
-			if errApply != nil {
+			if errApply = actionFailure(res, errApply); errApply != nil {
 				ui.PrintErrorCard("Échec de la Résolution", fmt.Sprintf("Impossible d'appliquer la résolution : %v", errApply))
 				continue
 			}
 			ui.PrintSuccess(res.Message)
 			waitForEnter(reader)
 			return true
-		case choice == "E":
+		case "E":
 			newContent, errEdit := editContent(reader, file.Path, content)
 			if errEdit != nil {
 				ui.PrintErrorCard("Éditeur Indisponible", fmt.Sprintf("Impossible d'ouvrir l'éditeur : %v", errEdit),
@@ -342,15 +345,13 @@ func reviewProposal(reader *bufio.Reader, client bridge.BackendClient, file mode
 			if hasConflictMarkers(content) {
 				ui.PrintWarning("Le contenu contient encore des marqueurs de conflit : il sera refusé tant qu'ils restent.")
 			}
-		case (choice == "O" || choice == "T") && canTakeSide:
+		case "O", "T":
 			if takeSide(reader, client, file, choice) {
 				return true
 			}
-		case choice == "R":
+		case "R":
 			ui.PrintInfo("Proposition refusée : le fichier reste en conflit.")
 			return false
-		default:
-			ui.PrintWarning("Choix non reconnu.")
 		}
 	}
 }
@@ -401,7 +402,7 @@ func takeSide(reader *bufio.Reader, client bridge.BackendClient, file models.Con
 		return false
 	}
 	res, err := client.TakeSide(file.Path, side)
-	if err != nil {
+	if err = actionFailure(res, err); err != nil {
 		ui.PrintErrorCard("Échec de la Résolution", fmt.Sprintf("Impossible de garder cette version : %v", err))
 		return false
 	}
@@ -433,10 +434,7 @@ func finishOperation(reader *bufio.Reader, client bridge.BackendClient, list *mo
 	spinner.Start()
 	res, err := client.ApplyCommit(message)
 	spinner.Stop("")
-	if err == nil && (res == nil || !res.Success) {
-		err = fmt.Errorf("%s", actionError(res))
-	}
-	if err != nil {
+	if err = actionFailure(res, err); err != nil {
 		ui.PrintErrorCard("Échec du Commit", fmt.Sprintf("Impossible de terminer %s : %v", operationLabel(list.Operation), err))
 		waitForEnter(reader)
 		return false
@@ -456,7 +454,7 @@ func abortOperation(reader *bufio.Reader, client bridge.BackendClient, operation
 		return false
 	}
 	res, err := client.AbortOperation()
-	if err != nil {
+	if err = actionFailure(res, err); err != nil {
 		ui.PrintErrorCard("Échec de l'Annulation", fmt.Sprintf("Impossible d'annuler %s : %v", operationLabel(operation), err))
 		waitForEnter(reader)
 		return false
@@ -464,6 +462,19 @@ func abortOperation(reader *bufio.Reader, client bridge.BackendClient, operation
 	ui.PrintSuccess(res.Message)
 	waitForEnter(reader)
 	return true
+}
+
+// actionFailure ramène un refus métier du backend (res == nil ou
+// res.Success == false, sans erreur Go) à une erreur : une action d'écriture
+// n'est jamais annoncée comme réussie sur la seule absence d'erreur Go.
+func actionFailure(res *models.ActionResult, err error) error {
+	if err != nil {
+		return err
+	}
+	if res == nil || !res.Success {
+		return fmt.Errorf("%s", actionError(res))
+	}
+	return nil
 }
 
 // confirm pose une question fermée. Seul « o » / « oui » vaut accord : par

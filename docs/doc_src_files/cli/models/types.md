@@ -26,7 +26,7 @@ Structures des actions `list-conflicts` et `resolve-conflict` du backend (voir `
 - `ConflictFile` : un fichier en conflit (`Path`, `ConflictType` comme `both_modified` ou `deleted_by_them`, `ResolutionSupported`, `IsBinary`, `Reason`, `SectionCount`) ;
 - `ConflictListResponse` : l'opération en cours (`Operation`, `InProgress`), le message de fin préparé par Git (`MergeMessage`) et la liste `Conflicts` ;
 - `ConflictSection` : une zone `<<<<<<<` / `>>>>>>>` avec ses versions (`Base`, `Ours`, `Theirs`), la proposition de l'IA (`ResolvedCode`) et son explication (`Explanation`) ;
-- `ConflictResolution` : la proposition complète pour un fichier (`Sections` et `ResolvedFullContent`, le fichier entier reconstruit). Rien n'est écrit sur disque tant que l'utilisateur ne l'a pas validée.
+- `ConflictResolution` : la proposition complète pour un fichier (`Sections` et `ResolvedFullContent`, le fichier entier reconstruit), et les métriques de génération (`Metrics`, `*GenerationMetrics`, absent si le backend n'en fournit pas). Rien n'est écrit sur disque tant que l'utilisateur ne l'a pas validée.
 
 ### DiffFile
 Détail d'un fichier extrait du diff Git par le backend :

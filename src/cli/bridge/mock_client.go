@@ -131,6 +131,11 @@ func (m *MockClient) ListConflicts() (*models.ConflictListResponse, error) {
 
 // ResolveConflict simule une proposition IA, sans rien écrire.
 func (m *MockClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return m.ResolveConflictWithProgress(filePath, nil)
+}
+
+// ResolveConflictWithProgress simule la proposition IA avec progression temps réel.
+func (m *MockClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -142,13 +147,14 @@ func (m *MockClient) ResolveConflict(filePath string) (*models.ConflictResolutio
 		if !f.ResolutionSupported {
 			return nil, fmt.Errorf("résolution assistée impossible pour '%s' : %s", filePath, f.Reason)
 		}
-		m.sleep(1200 * time.Millisecond)
+		metrics := m.simulateGenerationStream("mock-ia", 420, 38, 96, 1200*time.Millisecond, onProgress)
 		sections := mockConflictSections()
 		return &models.ConflictResolution{
 			Success:             true,
 			FilePath:            filePath,
 			Sections:            sections,
 			ResolvedFullContent: "from auth import authenticate\n\n\n" + sections[0].ResolvedCode,
+			Metrics:             metrics,
 		}, nil
 	}
 	return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)

@@ -195,7 +195,7 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
 
         # Quitter proprement avec [4]
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -282,7 +282,7 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -308,7 +308,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
         child.expect("Choisissez une option")
-        child.send("3\r")
+        child.send("4\r")
 
         # [T] Ping Ollama mocké
         child.expect(r"Votre choix \(T/P/M/D/R\)")
@@ -353,7 +353,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.expect(r"Votre choix \(T/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -379,7 +379,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_err.expect("Appuyez sur Entrée pour continuer")
         child_err.send("\r")
         child_err.expect("Choisissez une option")
-        child_err.send("4\r")
+        child_err.send("5\r")
         child_err.expect(pexpect.EOF)
     finally:
         child_err.close()
@@ -405,7 +405,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_ok.expect("Appuyez sur Entrée pour continuer")
         child_ok.send("\r")
         child_ok.expect("Choisissez une option")
-        child_ok.send("4\r")
+        child_ok.send("5\r")
         child_ok.expect(pexpect.EOF)
     finally:
         child_ok.close()
@@ -442,7 +442,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child1.expect("Appuyez sur Entrée pour continuer")
         child1.send("\r")
         child1.expect("Choisissez une option")
-        child1.send("4\r")
+        child1.send("5\r")
         child1.expect(pexpect.EOF)
     finally:
         child1.close()
@@ -484,7 +484,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child2.send("\r")
 
         child2.expect("Choisissez une option")
-        child2.send("4\r")
+        child2.send("5\r")
         child2.expect(pexpect.EOF)
     finally:
         child2.close()
@@ -569,7 +569,7 @@ def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_pa
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -600,7 +600,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -628,7 +628,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         mock_child.expect("Appuyez sur Entrée pour continuer")
         mock_child.send("\r")
         mock_child.expect("Choisissez une option")
-        mock_child.send("4\r")
+        mock_child.send("5\r")
         mock_child.expect(pexpect.EOF)
     finally:
         mock_child.close()
@@ -687,7 +687,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -718,7 +718,7 @@ def _merge_parents(repo_dir: Path) -> list[str]:
 
 
 def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_path: Path) -> None:
-    """Pilote `[C]` sur un vrai conflit : proposition IA `[I]`, validation `[V]`, puis `[F]` (commit de merge)."""
+    """Pilote `[3]` sur un vrai conflit : proposition IA `[I]`, validation `[V]`, puis `[F]` (commit de merge)."""
     repo_dir = create_conflict_repo(tmp_path / "repo_tui_conflict")
     app_dir = _make_isolated_app_dir(tmp_path)
     trace_file = tmp_path / "trace_tui_conflict.jsonl"
@@ -729,16 +729,19 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
         # Le bandeau et le menu signalent le merge en cours
         child.expect("Opération en cours : merge")
         child.expect("Choisissez une option")
-        child.send("C\r")
+        child.send("3\r")
 
-        child.expect(r"Votre choix \(1-1/X/R\)")
+        # Sélecteur au clavier : la touche place le curseur, Entrée valide
+        child.expect("Fichiers et actions")
         child.send("1\r")
-        child.expect(r"Votre choix \(I/O/T/R\)")
+        child.expect("Résoudre calcul.py")
         child.send("I\r")
 
+        # Progression en temps réel puis métriques, comme pour un commit (#78)
+        child.expect("Métriques IA")
         # La proposition est affichée, rien n'est encore écrit sur disque
         child.expect("Proposition de l'IA")
-        child.expect(r"Votre choix \(V/E/O/T/R\)")
+        child.expect("Proposition pour calcul.py")
         assert "<<<<<<<" in (repo_dir / "calcul.py").read_text(encoding="utf-8")
         child.send("V\r")
         child.expect(r"marquer comme résolu \? \[o/N\]")
@@ -748,7 +751,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
 
         # Plus aucun conflit : [F] termine le merge avec le message préparé par Git
         child.expect("Tous les conflits sont résolus")
-        child.expect(r"Votre choix \(F/X/R\)")
+        child.expect("Fichiers et actions")
         child.send("F\r")
         child.expect("Message du commit")
         child.send("\r")
@@ -759,7 +762,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -778,7 +781,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
 
 
 def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Path, tmp_path: Path) -> None:
-    """`[1]` est bloqué pendant un conflit ; `[C]` garde la version entrante puis `[X]` annule le merge."""
+    """`[1]` est bloqué pendant un conflit ; `[3]` garde la version entrante puis `[X]` annule le merge."""
     repo_dir = create_conflict_repo(tmp_path / "repo_tui_abort")
     app_dir = _make_isolated_app_dir(tmp_path)
     head_before = Repo(repo_dir).head.commit.hexsha
@@ -792,17 +795,17 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # [C] -> fichier 1 -> [T] garder la version entrante, refus puis accord
+        # [3] -> fichier 1 -> [T] garder la version entrante, refus puis accord
         child.expect("Choisissez une option")
-        child.send("C\r")
-        child.expect(r"Votre choix \(1-1/X/R\)")
+        child.send("3\r")
+        child.expect("Fichiers et actions")
         child.send("1\r")
-        child.expect(r"Votre choix \(I/O/T/R\)")
+        child.expect("Résoudre calcul.py")
         child.send("T\r")
         child.expect(r"\[o/N\]")
         child.send("n\r")
         child.expect("Rien n'a été modifié")
-        child.expect(r"Votre choix \(I/O/T/R\)")
+        child.expect("Résoudre calcul.py")
         child.send("T\r")
         child.expect(r"\[o/N\]")
         child.send("o\r")
@@ -810,9 +813,11 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # [X] annule le merge après confirmation
-        child.expect(r"Votre choix \(F/X/R\)")
-        child.send("X\r")
+        # [X] annule le merge après confirmation (navigation aux flèches : Fin puis haut)
+        child.expect("Fichiers et actions")
+        child.send("\x1b[F")
+        child.send("\x1b[A")
+        child.send("\r")
         child.expect(r"\[o/N\]")
         child.send("o\r")
         child.expect("annulé")
@@ -820,7 +825,7 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()

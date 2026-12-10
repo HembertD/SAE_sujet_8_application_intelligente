@@ -54,11 +54,12 @@ type ConflictSection struct {
 // ConflictResolution est la proposition de l'IA pour un fichier. Rien n'est écrit
 // sur disque tant que l'utilisateur ne l'a pas validée (action apply-conflict).
 type ConflictResolution struct {
-	Success             bool              `json:"success"`
-	Error               string            `json:"error,omitempty"`
-	FilePath            string            `json:"file_path"`
-	Sections            []ConflictSection `json:"sections"`
-	ResolvedFullContent string            `json:"resolved_full_content"`
+	Success             bool               `json:"success"`
+	Error               string             `json:"error,omitempty"`
+	FilePath            string             `json:"file_path"`
+	Sections            []ConflictSection  `json:"sections"`
+	ResolvedFullContent string             `json:"resolved_full_content"`
+	Metrics             *GenerationMetrics `json:"metrics,omitempty"`
 }
 
 // DiffFile représente un fichier modifié analysé et assaini par le backend.

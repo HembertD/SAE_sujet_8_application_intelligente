@@ -22,7 +22,7 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		ui.PrintErrorCard("Conflits Non Résolus",
 			fmt.Sprintf("%s est en cours avec %d fichier(s) en conflit : impossible de créer un commit classique.",
 				capitalize(operationLabel(status.Operation)), status.ConflictCount),
-			"Résolvez-les depuis le menu principal, option [C] Résoudre les conflits.",
+			"Résolvez-les depuis le menu principal, option [3] Résoudre les conflits.",
 		)
 		waitForEnter(reader)
 		return
@@ -223,7 +223,7 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 		}
 
 		ui.PrintErrorCard("Erreur de Génération du Commit", errMsg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [3] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
 			"Réessayez avec une consigne [R] ou imposez un type [T]",
 			"Ou saisissez manuellement votre message [M]",
 			"Vous pouvez aussi annuler l'opération et revenir au menu principal [A]",

@@ -871,7 +871,20 @@ func (p *PythonClient) ListConflicts() (*models.ConflictListResponse, error) {
 // ResolveConflict demande une proposition de résolution IA. Le backend
 // n'écrit rien sur disque : c'est ApplyConflict qui le fera après validation.
 func (p *PythonClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
-	out, err := p.runPythonCommand("--action", "resolve-conflict", "--file", filePath)
+	return p.ResolveConflictWithProgress(filePath, nil)
+}
+
+// ResolveConflictWithProgress interroge l'IA en mode streaming lorsque onProgress
+// est fourni, pour afficher la progression comme la génération de commit.
+func (p *PythonClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	args := []string{"--action", "resolve-conflict", "--file", filePath}
+	var out []byte
+	var err error
+	if onProgress != nil {
+		out, err = p.runPythonStreamingCommand(onProgress, args...)
+	} else {
+		out, err = p.runPythonCommand(args...)
+	}
 	if err != nil {
 		return nil, err
 	}

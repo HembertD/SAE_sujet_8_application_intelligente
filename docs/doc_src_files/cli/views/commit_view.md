@@ -8,7 +8,7 @@ Ce module orchestre le workflow interactif de génération, de validation et d'a
 
 ## Workflow en 4 étapes
 
-0. **Garde-fou conflits** : si `RepoStatus.ConflictCount > 0` (merge, rebase, cherry-pick ou revert avec des fichiers non résolus), le flux s'arrête avant toute action avec la carte « Conflits Non Résolus », qui renvoie vers l'option `[C]`. Sans ce garde-fou, l'indexation automatique proposée à l'étape 1 (`git add -A`) aurait indexé les fichiers avec leurs marqueurs `<<<<<<<` (le backend la refuse aussi, cf. `stage-all`).
+0. **Garde-fou conflits** : si `RepoStatus.ConflictCount > 0` (merge, rebase, cherry-pick ou revert avec des fichiers non résolus), le flux s'arrête avant toute action avec la carte « Conflits Non Résolus », qui renvoie vers l'option `[3]`. Sans ce garde-fou, l'indexation automatique proposée à l'étape 1 (`git add -A`) aurait indexé les fichiers avec leurs marqueurs `<<<<<<<` (le backend la refuse aussi, cf. `stage-all`).
 1. **Analyse du diff** : demande au backend Python la liste des fichiers modifiés et les affiche. Si aucun fichier n'est indexé, propose une indexation automatique (`git add -A`) via Python.
 2. **Génération par le LLM** : déclenche l'afficheur temps réel `ui.LiveProgress` (`GenerateCommitWithProgress`) montrant le chronomètre, les tokens consommés et le débit en direct pendant que Python interroge Ollama.
 3. **Restitution structurée** : affiche la carte du message proposé au format Conventional Commits ainsi que la carte de bilan `PrintGenerationMetricsCard` (durée et consommation exacte de tokens).

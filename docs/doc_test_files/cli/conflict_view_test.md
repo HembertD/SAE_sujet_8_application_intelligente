@@ -4,7 +4,7 @@ Fichier source associé : `test/cli/conflict_view_test.go`
 
 ## Description
 
-Ce fichier teste l'écran `[C]` (`src/cli/views/conflict_view.go`) avec le faux client `fakeViewClient` (défini dans `ui_views_test.go`) et des saisies simulées. Il vérifie surtout **qu'aucune action qui modifie le dépôt n'est appelée sans confirmation explicite**, et que chaque action reçoit les bons arguments (fichier, contenu, côté gardé, message de commit).
+Ce fichier teste l'écran `[3]` (`src/cli/views/conflict_view.go`) avec le faux client `fakeViewClient` (défini dans `ui_views_test.go`) et des saisies simulées. Il vérifie surtout **qu'aucune action qui modifie le dépôt n'est appelée sans confirmation explicite**, et que chaque action reçoit les bons arguments (fichier, contenu, côté gardé, message de commit).
 
 L'éditeur externe est remplacé par une fonction (`views.OpenEditor`), sauf dans `TestConflictFlowLaunchesRealExternalEditor`, qui lance un vrai processus.
 
@@ -26,11 +26,18 @@ L'éditeur externe est remplacé par une fonction (`views.OpenEditor`), sauf dan
 14. **`TestConflictFlowFinishCustomMessageCancelAndFailure`** : un message personnalisé refusé à la confirmation ne crée rien. Un échec du commit s'affiche, et `ApplyCommit` n'est appelé qu'une fois.
 15. **`TestConflictFlowFinishRefusedWhileConflictsRemain`** : `[F]` est refusé tant qu'il reste des conflits.
 16. **`TestConflictFlowAbortRequiresConfirmation`** : `[X]` + `Entrée` n'annule rien ; `[X]` + `o` annule. Un échec d'annulation s'affiche.
-17. **`TestConflictFlowInvalidChoices`** : un numéro de fichier inconnu ou une lettre invalide sont signalés.
-18. **`TestCommitFlowRedirectsToConflictScreen`** : pendant un conflit, le flux commit `[1]` s'arrête et renvoie vers `[C]`, sans indexer ni générer.
+17. **`TestConflictFlowInvalidChoices`** : un numéro de fichier inconnu ou une lettre invalide affichent « Choix non reconnu. » et le menu est redemandé.
+18. **`TestCommitFlowRedirectsToConflictScreen`** : pendant un conflit, le flux commit `[1]` s'arrête et renvoie vers `[3]`, sans indexer ni générer.
 19. **`TestCommitFlowTreatsBackendRefusalAsError`** : un refus du backend (`Success=false`) sur `StageAll`, `ApplyCommit` ou `Push` s'affiche comme une erreur. Avant, l'écran annonçait « Commit créé avec succès » avec un SHA vide.
-20. **`TestMainMenuShowsConflictEntry`** : le menu affiche `[C]` et, pendant un merge, l'avertissement et la ligne du bandeau. La saisie `c` (minuscule) renvoie `C`.
+20. **`TestMainMenuShowsConflictEntry`** : le menu affiche `[3]` Résoudre les conflits, `[4]` Configuration et `[5]` Quitter, le prompt `(1-5 ou q)` et, pendant un merge, l'avertissement (« option [3] ») et la ligne du bandeau. La saisie `3` renvoie `3`.
 21. **`TestEditorCommandPriorityAndQuotes`** : priorité `GIT_EDITOR` > `VISUAL` > `EDITOR`, chemin entre guillemets avec option (`"C:\Program Files\...\code.exe" --wait`), éditeur par défaut, et découpage `SplitCommandLine`.
+22. **`TestConflictWriteActionsTreatBackendRefusalAsError`** (revue de la PR #112) : pour `ApplyConflict` (`[V]`), `TakeSide` (`[O]`/`[T]`) et `AbortOperation` (`[X]`), un résultat `Success=false` **sans erreur Go**, avec `Error` ou seulement `Message`, ou un résultat `nil`, s'affiche comme un échec. Aucun « résolu » ou « annulé » n'est annoncé à tort.
+23. **`TestConflictProposalShowsLiveProgressAndMetrics`** : `[I]` passe par `ResolveConflictWithProgress`, affiche la progression puis la carte « Métriques IA ».
+24. **`TestConflictProposalFailureReportsMetricsBeforeFailure`** : un échec de l'IA rappelle les tokens consommés dans la carte d'erreur.
+25. **`TestConflictMenusUseSelectorLayout`** : les trois menus (liste, fichier, proposition) utilisent le cadre du sélecteur (titres « Fichiers et actions », « Résoudre … », « Proposition pour … »).
+26. **`TestRenderMenuLinesHighlightsSelectionAndDetail`** : le cadre surligne l'entrée sélectionnée (`❯`) et affiche sa ligne d'aide.
+27. **`TestSelectMenuItemTextModeEdgeCases`** : menu texte (touches compactées `1-3`, saisie en minuscules, choix inconnu, fin d'entrée).
+28. **`TestApplyMenuKeysKeyboardNavigation`** : flèches, `Début`/`Fin`, `j`/`k`, touche d'action + `Entrée`, `Échap` seul, `q`, `Ctrl+C`, séquences collées (`\x1b[F\x1b[A\r` → `V`) et séquence tronquée.
 
 ## Vérification par mutation
 
@@ -40,5 +47,5 @@ Si l'on fait toujours répondre « oui » à `confirm()`, les tests 3, 10, 14 et
 
 ```bash
 cd test/cli
-go test -v -run 'TestConflictFlow|TestCommitFlowRedirects|TestCommitFlowTreats|TestMainMenuShowsConflict|TestEditorCommand' ./...
+go test -v -run 'TestConflict|TestCommitFlowRedirects|TestCommitFlowTreats|TestMainMenuShowsConflict|TestEditorCommand|TestRenderMenuLines|TestSelectMenuItem|TestApplyMenuKeys' ./...
 ```

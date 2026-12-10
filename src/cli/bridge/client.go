@@ -55,6 +55,7 @@ type BackendClient interface {
 	// l'interface ne les appelle qu'après confirmation explicite.
 	ListConflicts() (*models.ConflictListResponse, error)
 	ResolveConflict(filePath string) (*models.ConflictResolution, error)
+	ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error)
 	ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error)
 	TakeSide(filePath, side string) (*models.ActionResult, error)
 	AbortOperation() (*models.ActionResult, error)
@@ -283,6 +284,11 @@ func (b *BridgeClient) ListConflicts() (*models.ConflictListResponse, error) {
 // ResolveConflict délègue la proposition de résolution IA (sans écriture) au client actif.
 func (b *BridgeClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
 	return b.activeDelegate().ResolveConflict(filePath)
+}
+
+// ResolveConflictWithProgress délègue la proposition de résolution IA avec remontée temps réel (tokens/durée).
+func (b *BridgeClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	return b.activeDelegate().ResolveConflictWithProgress(filePath, onProgress)
 }
 
 // ApplyConflict délègue l'écriture d'une résolution validée au client actif.

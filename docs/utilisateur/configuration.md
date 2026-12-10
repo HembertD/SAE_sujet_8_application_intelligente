@@ -1,6 +1,6 @@
 # Configuration
 
-Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racine de l’application. Ils peuvent aussi être modifiés depuis l’interface, dans le menu **3 — Configuration**.
+Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racine de l’application. Ils peuvent aussi être modifiés depuis l’interface, dans le menu **4 — Configuration**.
 
 > **Important** : le fichier `.env` de l’application est distinct du dépôt que vous analysez. Le drapeau `--repo` ne modifie jamais le `.env` du projet cible.
 
@@ -22,7 +22,7 @@ Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racin
 
 ## Modifier la configuration depuis l’interface
 
-Depuis le menu principal, choisissez **3 — Configuration**. L’écran affiche les valeurs actives, puis les actions suivantes :
+Depuis le menu principal, choisissez **4 — Configuration**. L’écran affiche les valeurs actives, puis les actions suivantes :
 
 | Touche | Action |
 |---|---|
@@ -66,7 +66,7 @@ Le modèle par défaut est `gemma4:26b`, le modèle de référence du serveur IU
 
 Le modèle doit être installé sur le serveur Ollama. Trois façons de le choisir :
 
-- **Dans l’interface** : menu **3 — Configuration**, puis `L`. La liste des modèles du serveur s’affiche ; tapez un numéro ou un nom (`llama3.2` suffit pour `llama3.2:latest`). Le choix est enregistré dans le `.env`.
+- **Dans l’interface** : menu **4 — Configuration**, puis `L`. La liste des modèles du serveur s’affiche ; tapez un numéro ou un nom (`llama3.2` suffit pour `llama3.2:latest`). Le choix est enregistré dans le `.env`.
 - **Pour une seule session** : lancez l’application avec `--model <nom>`, par exemple `./git-generator --model gemma4:12b`. Ce modèle remplace `OLLAMA_MODEL` jusqu’à la fermeture, sans modifier le `.env`. L’écran Configuration affiche alors « session uniquement, .env inchangé ».
 - **Dans le fichier** : modifiez `OLLAMA_MODEL` dans le `.env`, ou utilisez `M`.
 

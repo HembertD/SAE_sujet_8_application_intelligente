@@ -34,7 +34,7 @@ Ce fichier constitue le point d'entrée exécutable de l'interface en ligne de c
 | `-v, --version` | `-` | Affiche la version de Gitelligence et quitte avec le code 0 |
 | `--repo <chemin>` | `.` | Chemin vers le dépôt Git cible à analyser |
 | `--app-dir <chemin>` | Auto-détecté | Racine de l'application Gitelligence contenant le `.env` |
-| `--dev` | `false` | Active le mode développeur (débloque les options avancées et de mock) |
+| `--dev` | `false` | Active le mode développeur (débloque uniquement les options de mock `--mockIA` et `--mockInterface`) |
 | `--mockInterface` | `false` | Mock de l’interface pour les tests et démonstrations (requiert `--dev`) |
 | `--mockIA` | `false` | Mock du LLM avec réponses fictives (requiert `--dev`) |
 | `--docker-llm` | `false` | Utilise le serveur Ollama local via Docker (usage normal, sans `--dev`) |
@@ -56,6 +56,7 @@ Précisions issues des commentaires retirés de `main.go` et non redondantes ave
 
 - En cas d'erreur de `GetRepoStatus`, le statut est dégradé à `nil` (`status = nil`) et le menu principal est quand même affiché via `views.ShowMainMenu`.
 - Toute option non reconnue dans le `switch` (`default`) provoque un retour direct au menu, sans message d'erreur ni sortie.
+- Le choix `C` (saisie convertie en majuscule par `ReadChoice`) ouvre l'écran de résolution des conflits (`views.ShowConflictFlow`).
 - Le contrôle de l'environnement Python (`VerifyPythonEnvironment`) vérifie à la fois la résolution de l'interpréteur, la présence de toutes les dépendances indispensables (`GitPython`, `PyYAML`) et le chargement du backend applicatif. Il arrête immédiatement l'application avec `ui.PrintErrorCard` et des conseils de remédiation clairs en cas de manquement. Il est volontairement sauté si le mode mock-interface est actif (flag `--mockInterface` ou `.env`), puisqu'aucun sous-processus Python n'est alors jamais lancé.
 
 ## Commentaires de fonction (dupliqués du code source)

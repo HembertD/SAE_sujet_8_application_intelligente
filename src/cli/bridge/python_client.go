@@ -830,6 +830,104 @@ func (p *PythonClient) StopDockerOllama() (*models.ActionResult, error) {
 	return p.runDockerCompose("down")
 }
 
+// runActionResult exécute une action Python qui renvoie un ActionResult. Un refus
+// métier (success=false) devient une erreur portant le message du backend : pour
+// les conflits, l'interface ne doit jamais confondre un refus avec un succès.
+func (p *PythonClient) runActionResult(args ...string) (*models.ActionResult, error) {
+	out, err := p.runPythonCommand(args...)
+	if err != nil {
+		return nil, err
+	}
+	var res models.ActionResult
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("réponse inattendue du backend Python : %w", err)
+	}
+	if !res.Success {
+		msg := res.Error
+		if msg == "" {
+			msg = "le backend a refusé l'opération sans préciser la raison"
+		}
+		return &res, fmt.Errorf("%s", msg)
+	}
+	return &res, nil
+}
+
+// ListConflicts demande au backend l'opération en cours et ses fichiers en conflit.
+func (p *PythonClient) ListConflicts() (*models.ConflictListResponse, error) {
+	out, err := p.runPythonCommand("--action", "list-conflicts")
+	if err != nil {
+		return nil, err
+	}
+	var res models.ConflictListResponse
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("impossible de décoder la liste des conflits : %w", err)
+	}
+	if !res.Success {
+		return &res, fmt.Errorf("%s", res.Error)
+	}
+	return &res, nil
+}
+
+// ResolveConflict demande une proposition de résolution IA. Le backend
+// n'écrit rien sur disque : c'est ApplyConflict qui le fera après validation.
+func (p *PythonClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return p.ResolveConflictWithProgress(filePath, nil)
+}
+
+// ResolveConflictWithProgress interroge l'IA en mode streaming lorsque onProgress
+// est fourni, pour afficher la progression comme la génération de commit.
+func (p *PythonClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	args := []string{"--action", "resolve-conflict", "--file", filePath}
+	var out []byte
+	var err error
+	if onProgress != nil {
+		out, err = p.runPythonStreamingCommand(onProgress, args...)
+	} else {
+		out, err = p.runPythonCommand(args...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var res models.ConflictResolution
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("impossible de décoder la proposition de résolution : %w", err)
+	}
+	if !res.Success {
+		return &res, fmt.Errorf("%s", res.Error)
+	}
+	return &res, nil
+}
+
+// ApplyConflict écrit le contenu validé par l'utilisateur et marque le fichier
+// résolu. Le contenu transite par un fichier temporaire : un fichier source
+// entier dépasserait la limite d'une ligne de commande Windows (~32 000 caractères).
+func (p *PythonClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
+	tmp, err := os.CreateTemp("", "gitelligence-resolution-*.txt")
+	if err != nil {
+		return nil, fmt.Errorf("impossible de créer le fichier temporaire de résolution : %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := tmp.WriteString(resolvedContent); err != nil {
+		tmp.Close()
+		return nil, fmt.Errorf("impossible d'écrire la résolution temporaire : %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return nil, fmt.Errorf("impossible de finaliser la résolution temporaire : %w", err)
+	}
+	return p.runActionResult("--action", "apply-conflict", "--file", filePath, "--resolved-content-file", tmpPath)
+}
+
+// TakeSide résout un conflit en gardant entièrement une version ("ours" ou "theirs").
+func (p *PythonClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	return p.runActionResult("--action", "take-side", "--file", filePath, "--side", side)
+}
+
+// AbortOperation annule le merge, rebase, cherry-pick ou revert en cours.
+func (p *PythonClient) AbortOperation() (*models.ActionResult, error) {
+	return p.runActionResult("--action", "abort-operation")
+}
+
 // SaveConfigWithDockerLLM persiste la configuration avec l'option USE_DOCKER_LLM explicite.
 func (p *PythonClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	envPath := FindAppEnvPath(p.appRoot)

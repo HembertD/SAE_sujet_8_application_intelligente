@@ -46,6 +46,188 @@ type MockClient struct {
 	CustomCommits        *models.CommitsResponse
 	CustomPing           *models.PingResponse
 	CustomError          error
+
+	// État simulé des conflits : un merge de démonstration, initialisé au
+	// premier appel de ListConflicts, que les résolutions vident au fur et à
+	// mesure. CustomConflicts permet aux tests d'imposer un autre état.
+	CustomConflicts   *models.ConflictListResponse
+	conflictsLoaded   bool
+	conflictOperation string
+	conflictFiles     []models.ConflictFile
+}
+
+const mockMergeMessage = "Merge branch 'feature/oauth' into interface-cli"
+
+// mockConflictSections renvoie les sections simulées d'un fichier texte en conflit.
+func mockConflictSections() []models.ConflictSection {
+	return []models.ConflictSection{
+		{
+			SectionIndex: 0,
+			StartLine:    12,
+			EndLine:      18,
+			Ours:         "def login(user):\n    return authenticate(user, timeout=30)\n",
+			Theirs:       "def login(user, token=None):\n    return authenticate(user, token=token)\n",
+			ResolvedCode: "def login(user, token=None):\n    return authenticate(user, token=token, timeout=30)\n",
+			Explanation:  "Garde le paramètre token de la branche entrante et le timeout de la branche courante.",
+		},
+	}
+}
+
+func (m *MockClient) loadConflicts() {
+	if m.conflictsLoaded {
+		return
+	}
+	m.conflictsLoaded = true
+	if m.CustomConflicts != nil {
+		m.conflictOperation = m.CustomConflicts.Operation
+		m.conflictFiles = append([]models.ConflictFile(nil), m.CustomConflicts.Conflicts...)
+		return
+	}
+	m.conflictOperation = "merge"
+	m.conflictFiles = []models.ConflictFile{
+		{Path: "src/auth/login.py", ConflictType: "both_modified", ResolutionSupported: true, SectionCount: 1},
+		{Path: "assets/logo.png", ConflictType: "both_modified", IsBinary: true, Reason: "fichier binaire"},
+		{Path: "docs/old_api.md", ConflictType: "deleted_by_them", Reason: "fichier supprimé d'un côté et modifié de l'autre"},
+	}
+}
+
+func (m *MockClient) removeConflict(filePath string) bool {
+	for i, f := range m.conflictFiles {
+		if f.Path == filePath {
+			m.conflictFiles = append(m.conflictFiles[:i], m.conflictFiles[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// ListConflicts renvoie le merge simulé et les fichiers encore en conflit.
+func (m *MockClient) ListConflicts() (*models.ConflictListResponse, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	m.sleep(200 * time.Millisecond)
+	inProgress := m.conflictOperation != "" && m.conflictOperation != "none"
+	msg := ""
+	if inProgress {
+		msg = mockMergeMessage
+		if m.CustomConflicts != nil {
+			msg = m.CustomConflicts.MergeMessage
+		}
+	}
+	op := m.conflictOperation
+	if op == "" {
+		op = "none"
+	}
+	return &models.ConflictListResponse{
+		Success:      true,
+		Operation:    op,
+		InProgress:   inProgress,
+		MergeMessage: msg,
+		Conflicts:    append([]models.ConflictFile(nil), m.conflictFiles...),
+	}, nil
+}
+
+// ResolveConflict simule une proposition IA, sans rien écrire.
+func (m *MockClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return m.ResolveConflictWithProgress(filePath, nil)
+}
+
+// ResolveConflictWithProgress simule la proposition IA avec progression temps réel.
+func (m *MockClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	for _, f := range m.conflictFiles {
+		if f.Path != filePath {
+			continue
+		}
+		if !f.ResolutionSupported {
+			return nil, fmt.Errorf("résolution assistée impossible pour '%s' : %s", filePath, f.Reason)
+		}
+		metrics := m.simulateGenerationStream("mock-ia", 420, 38, 96, 1200*time.Millisecond, onProgress)
+		sections := mockConflictSections()
+		return &models.ConflictResolution{
+			Success:             true,
+			FilePath:            filePath,
+			Sections:            sections,
+			ResolvedFullContent: "from auth import authenticate\n\n\n" + sections[0].ResolvedCode,
+			Metrics:             metrics,
+		}, nil
+	}
+	return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)
+}
+
+// ApplyConflict simule l'écriture d'une résolution validée.
+func (m *MockClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	if strings.Contains(resolvedContent, "<<<<<<<") || strings.Contains(resolvedContent, ">>>>>>>") {
+		return nil, fmt.Errorf("le contenu proposé pour '%s' contient encore des marqueurs de conflit", filePath)
+	}
+	if !m.removeConflict(filePath) {
+		return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)
+	}
+	return &models.ActionResult{
+		Success: true,
+		Message: fmt.Sprintf("Résolution appliquée : '%s' est marqué comme résolu (simulation).", filePath),
+	}, nil
+}
+
+// TakeSide simule la conservation d'une version entière du fichier.
+func (m *MockClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	if side != "ours" && side != "theirs" {
+		return nil, fmt.Errorf("side doit valoir 'ours' ou 'theirs', reçu '%s'", side)
+	}
+	if m.conflictOperation == "rebase" {
+		return nil, fmt.Errorf("pendant un rebase, ours et theirs sont inversés : résolvez ce fichier manuellement")
+	}
+	var target *models.ConflictFile
+	for i := range m.conflictFiles {
+		if m.conflictFiles[i].Path == filePath {
+			target = &m.conflictFiles[i]
+			break
+		}
+	}
+	if target == nil {
+		return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)
+	}
+	result := "kept"
+	if (side == "ours" && target.ConflictType == "deleted_by_us") || (side == "theirs" && target.ConflictType == "deleted_by_them") {
+		result = "deleted"
+	}
+	m.removeConflict(filePath)
+	return &models.ActionResult{
+		Success: true,
+		Result:  result,
+		Message: fmt.Sprintf("'%s' résolu (simulation, %s).", filePath, result),
+	}, nil
+}
+
+// AbortOperation simule l'annulation de l'opération en cours.
+func (m *MockClient) AbortOperation() (*models.ActionResult, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	if m.conflictOperation == "" || m.conflictOperation == "none" {
+		return nil, fmt.Errorf("aucune opération en cours à annuler")
+	}
+	op := m.conflictOperation
+	m.conflictOperation = "none"
+	m.conflictFiles = nil
+	return &models.ActionResult{
+		Success: true,
+		Message: fmt.Sprintf("%s annulé : le dépôt est revenu à l'état d'avant l'opération (simulation).", op),
+	}, nil
 }
 
 // NewMockClient instancie un client de test avec les données types du projet.
@@ -85,13 +267,22 @@ func (m *MockClient) GetRepoStatus() (*models.RepoStatus, error) {
 		return m.CustomRepoStatus, nil
 	}
 
-	return &models.RepoStatus{
+	status := &models.RepoStatus{
 		IsGitRepo:     true,
 		RepoPath:      m.repoRoot,
 		Branch:        "interface-cli",
 		StagedCount:   3,
 		UnstagedCount: 1,
-	}, nil
+		Operation:     "none",
+	}
+	// Le merge simulé n'apparaît qu'une fois l'écran des conflits ouvert : le
+	// reste du mode mock (commit, release notes) garde son comportement habituel.
+	if m.conflictsLoaded && m.conflictOperation != "" && m.conflictOperation != "none" {
+		status.Operation = m.conflictOperation
+		status.ConflictCount = len(m.conflictFiles)
+		status.MergeMessage = mockMergeMessage
+	}
+	return status, nil
 }
 
 // GetDiff renvoie les fichiers indexés et les indicateurs de filtrage.
@@ -287,6 +478,17 @@ func (m *MockClient) GenerateCommitWithProgress(feedback string, onProgress func
 func (m *MockClient) ApplyCommit(message string) (*models.ActionResult, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
+	}
+	// Comme le vrai backend : un commit est refusé tant qu'il reste des
+	// conflits, et il termine le merge simulé sinon.
+	if m.conflictsLoaded && m.conflictOperation != "none" && m.conflictOperation != "" {
+		if len(m.conflictFiles) > 0 {
+			return &models.ActionResult{
+				Success: false,
+				Error:   fmt.Sprintf("%d fichier(s) encore en conflit : résolvez-les avant de commiter", len(m.conflictFiles)),
+			}, nil
+		}
+		m.conflictOperation = "none"
 	}
 	m.sleep(400 * time.Millisecond)
 	return &models.ActionResult{

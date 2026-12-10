@@ -63,6 +63,28 @@ type fakeViewClient struct {
 	lastMarkdownContent  string
 	pingCalls            int
 	lastSavedModel       string
+	lastCommitMessage    string
+
+	// Résolution des conflits (conflict_view_test.go)
+	conflictList       *models.ConflictListResponse
+	conflictListErr    error
+	resolution         *models.ConflictResolution
+	resolveErr         error
+	applyConflictRes   *models.ActionResult
+	applyConflictErr   error
+	takeSideRes        *models.ActionResult
+	takeSideErr        error
+	abortRes           *models.ActionResult
+	abortErr           error
+	listConflictsCalls int
+	resolveCalls       int
+	applyConflictCalls int
+	takeSideCalls      int
+	abortCalls         int
+	lastAppliedPath    string
+	lastAppliedContent string
+	lastSidePath       string
+	lastSide           string
 }
 
 func (f *fakeViewClient) GetRepoStatus() (*models.RepoStatus, error) {
@@ -88,7 +110,38 @@ func (f *fakeViewClient) GenerateCommitWithProgress(feedback string, onProgress 
 }
 func (f *fakeViewClient) ApplyCommit(message string) (*models.ActionResult, error) {
 	f.applyCommitCalls++
+	f.lastCommitMessage = message
 	return f.applyRes, f.applyErr
+}
+func (f *fakeViewClient) ListConflicts() (*models.ConflictListResponse, error) {
+	f.listConflictsCalls++
+	return f.conflictList, f.conflictListErr
+}
+func (f *fakeViewClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return f.ResolveConflictWithProgress(filePath, nil)
+}
+func (f *fakeViewClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	f.resolveCalls++
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "generating", Detail: "Section 1/1"})
+	}
+	return f.resolution, f.resolveErr
+}
+func (f *fakeViewClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
+	f.applyConflictCalls++
+	f.lastAppliedPath = filePath
+	f.lastAppliedContent = resolvedContent
+	return f.applyConflictRes, f.applyConflictErr
+}
+func (f *fakeViewClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	f.takeSideCalls++
+	f.lastSidePath = filePath
+	f.lastSide = side
+	return f.takeSideRes, f.takeSideErr
+}
+func (f *fakeViewClient) AbortOperation() (*models.ActionResult, error) {
+	f.abortCalls++
+	return f.abortRes, f.abortErr
 }
 func (f *fakeViewClient) Push() (*models.ActionResult, error) {
 	f.pushCalls++

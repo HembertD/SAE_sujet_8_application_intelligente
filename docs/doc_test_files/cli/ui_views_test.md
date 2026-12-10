@@ -6,6 +6,8 @@ Fichier source associé : `test/cli/ui_views_test.go`
 
 Couvre les composants d'affichage terminal (`src/cli/ui/`) et les flux interactifs des vues (`src/cli/views/`) en injectant un `BackendClient` factice configurable (`fakeViewClient`) et des flux d'entrée simulés (`bufio.NewReader`).
 
+`fakeViewClient` implémente aussi les actions de conflit (`ListConflicts`, `ResolveConflict`, `ApplyConflict`, `TakeSide`, `AbortOperation`). Il enregistre leurs arguments (fichier, contenu appliqué, côté gardé, message de commit) pour les tests de `conflict_view_test.go`.
+
 Les scénarios capturent la sortie réelle du TUI et comptabilisent les appels au client (`ApplyCommit`, `Push`, `SaveConfig`, `SaveMarkdownFile`, démarrage/arrêt Docker) : ils vérifient les messages utilisateur et les effets attendus (par exemple, aucun commit créé après une annulation), pas seulement l'absence de panique. Les faux interpréteurs Python passent par `writeFakePython`, compatible Windows et Linux.
 
 ## Tests couverts

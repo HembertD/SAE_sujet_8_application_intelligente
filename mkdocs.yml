@@ -49,12 +49,14 @@ nav:
                   - Spinner: doc_src_files/cli/ui/spinner.md
                   - Styles: doc_src_files/cli/ui/styles.md
                   - Sélecteur: doc_src_files/cli/ui/selector.md
+                  - Sélecteur de menu: doc_src_files/cli/ui/menu_selector.md
                   - Aide: doc_src_files/cli/ui/help.md
               - Vues:
                   - Menu: doc_src_files/cli/views/menu_view.md
                   - Commit: doc_src_files/cli/views/commit_view.md
                   - Config: doc_src_files/cli/views/config_view.md
                   - Release notes: doc_src_files/cli/views/release_notes_view.md
+                  - Conflits: doc_src_files/cli/views/conflict_view.md
           - git_commit_release_notes_generator:
               - __init__: doc_src_files/git_commit_release_notes_generator/__init__.md
               - config: doc_src_files/git_commit_release_notes_generator/config.md
@@ -108,6 +110,8 @@ nav:
               - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
               - Notifications: doc_test_files/cli/notification_test.md
               - Vues & UI: doc_test_files/cli/ui_views_test.md
+              - Écran des conflits: doc_test_files/cli/conflict_view_test.md
+              - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
               - Progression temps réel: doc_test_files/cli/progress_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md

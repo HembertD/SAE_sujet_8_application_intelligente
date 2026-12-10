@@ -414,6 +414,39 @@ def test_action_resolve_conflict_proposes_without_writing(tmp_path):
     assert (repo / "calc.py").read_bytes() == before
 
 
+def test_action_resolve_conflict_streams_progress_and_returns_metrics(tmp_path):
+    """Avec stream_callback, la résolution émet sa progression et ses métriques (#112)."""
+    from git_commit_release_notes_generator import config
+
+    repo = _make_merge_conflict(tmp_path)
+    events: list[dict] = []
+
+    with patch.object(config, "MOCK_AI", True):
+        result = core.action_resolve_conflict(str(repo), file_path="calc.py", stream_callback=events.append)
+
+    assert result["success"] is True
+    assert result["metrics"]["total_tokens"] > 0
+    assert result["metrics"]["duration_ms"] > 0
+    progress = [e for e in events if e.get("event") == "progress"]
+    assert progress, "aucun événement de progression émis"
+    assert any("Section 1/1 de calc.py" in (e.get("detail") or "") for e in progress)
+
+
+def test_action_resolve_conflict_failure_still_returns_metrics(tmp_path):
+    repo = _make_merge_conflict(tmp_path)
+
+    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+        with patch(
+            "git_commit_release_notes_generator.service.core.suggest_conflict_resolution",
+            side_effect=RuntimeError("panne"),
+        ):
+            result = core.action_resolve_conflict(str(repo), file_path="calc.py")
+
+    assert result["success"] is False
+    assert "Erreur inattendue : panne" in result["error"]
+    assert result["metrics"]["duration_ms"] >= 0
+
+
 def test_action_resolve_conflict_rejects_file_not_in_conflict(tmp_path):
     repo = _make_merge_conflict(tmp_path)
 

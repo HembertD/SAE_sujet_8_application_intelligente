@@ -45,21 +45,23 @@ Ces tests tournent sur de vrais dépôts Git temporaires, placés en plein merge
 30. **`test_action_resolve_conflict_requires_file`** : erreur explicite si `--file` est absent.
 31. **`test_action_resolve_conflict_reports_llm_failure`** : une `ConflictResolutionError` remonte en JSON d'erreur, pas en crash.
 32. **`test_action_resolve_conflict_ollama_unreachable`** : échec immédiat sans appel au résolveur.
-33. **`test_action_apply_conflict_writes_validated_content`** : le contenu validé est écrit à l'octet près et le conflit disparaît de `list-conflicts`.
-34. **`test_action_apply_conflict_requires_parameters`** : erreurs explicites si `--file` ou `--resolved-content-file` manquent, ou si le fichier de contenu est introuvable.
+33. **`test_action_resolve_conflict_streams_progress_and_returns_metrics`** : avec un `stream_callback`, une phase de progression « Section 1/1 de calc.py » est émise et la réponse contient `metrics` (durée, tokens), comme pour un commit.
+34. **`test_action_resolve_conflict_failure_still_returns_metrics`** : un échec de génération renvoie quand même `metrics`, pour afficher les tokens consommés.
+35. **`test_action_apply_conflict_writes_validated_content`** : le contenu validé est écrit à l'octet près et le conflit disparaît de `list-conflicts`.
+36. **`test_action_apply_conflict_requires_parameters`** : erreurs explicites si `--file` ou `--resolved-content-file` manquent, ou si le fichier de contenu est introuvable.
 
 ### Fin de merge (vrai commit de merge, choix d'un côté, annulation, garde-fous)
 
 Ces tests tournent sur de vrais dépôts Git en plein merge, sans aucun mock.
 
-35. **`test_apply_commit_after_resolution_creates_real_merge_commit`** : après résolution, `apply-commit` crée un commit à **2 parents**, `MERGE_HEAD` disparaît et le dépôt est propre. Avant, le commit n'avait qu'un parent et `MERGE_HEAD` restait en place.
-36. **`test_apply_commit_merge_keeping_our_version_unchanged`** : une résolution identique à `HEAD` (on garde sa version) termine quand même le merge. Avant, la commande était refusée avec « Aucune modification indexée ».
-37. **`test_apply_commit_refused_while_conflicts_remain`** : le commit est refusé tant qu'il reste un conflit, avec la liste des fichiers.
-38. **`test_stage_all_refused_during_conflict`** : `stage-all` est refusé pendant un conflit, et aucun marqueur n'est indexé. Avant, `git add -A` indexait les marqueurs, et Git considérait le conflit résolu.
-39. **`test_status_reports_merge_in_progress`** / **`test_status_without_operation`** : `status` renvoie `operation`, `conflict_count` et `merge_message`, et `staged_count` exclut les fichiers en conflit. `list-conflicts` renvoie aussi `merge_message`.
-40. **`test_take_side_keeps_chosen_version_then_merge_commits`** (`ours` et `theirs`) : le fichier prend exactement la version choisie, puis le merge se termine.
-41. **`test_take_side_resolves_binary_conflict`** : un conflit binaire (`resolution_supported=False`) se résout en gardant une version.
-42. **`test_take_side_on_deleted_side_removes_file`** : si le côté choisi a supprimé le fichier, celui-ci est supprimé, puis le merge se termine.
-43. **`test_take_side_validates_parameters`** : erreurs explicites pour un fichier absent, un côté inconnu ou un fichier hors conflit.
-44. **`test_abort_operation_restores_previous_state`** : `HEAD` est inchangé, plus de `MERGE_HEAD`, le dépôt est propre. Une deuxième annulation donne une erreur claire.
-45. **`test_apply_commit_refused_during_rebase`** : pendant un rebase, le commit est refusé avec un renvoi à `git rebase --continue`.
+37. **`test_apply_commit_after_resolution_creates_real_merge_commit`** : après résolution, `apply-commit` crée un commit à **2 parents**, `MERGE_HEAD` disparaît et le dépôt est propre. Avant, le commit n'avait qu'un parent et `MERGE_HEAD` restait en place.
+38. **`test_apply_commit_merge_keeping_our_version_unchanged`** : une résolution identique à `HEAD` (on garde sa version) termine quand même le merge. Avant, la commande était refusée avec « Aucune modification indexée ».
+39. **`test_apply_commit_refused_while_conflicts_remain`** : le commit est refusé tant qu'il reste un conflit, avec la liste des fichiers.
+40. **`test_stage_all_refused_during_conflict`** : `stage-all` est refusé pendant un conflit, et aucun marqueur n'est indexé. Avant, `git add -A` indexait les marqueurs, et Git considérait le conflit résolu.
+41. **`test_status_reports_merge_in_progress`** / **`test_status_without_operation`** : `status` renvoie `operation`, `conflict_count` et `merge_message`, et `staged_count` exclut les fichiers en conflit. `list-conflicts` renvoie aussi `merge_message`.
+42. **`test_take_side_keeps_chosen_version_then_merge_commits`** (`ours` et `theirs`) : le fichier prend exactement la version choisie, puis le merge se termine.
+43. **`test_take_side_resolves_binary_conflict`** : un conflit binaire (`resolution_supported=False`) se résout en gardant une version.
+44. **`test_take_side_on_deleted_side_removes_file`** : si le côté choisi a supprimé le fichier, celui-ci est supprimé, puis le merge se termine.
+45. **`test_take_side_validates_parameters`** : erreurs explicites pour un fichier absent, un côté inconnu ou un fichier hors conflit.
+46. **`test_abort_operation_restores_previous_state`** : `HEAD` est inchangé, plus de `MERGE_HEAD`, le dépôt est propre. Une deuxième annulation donne une erreur claire.
+47. **`test_apply_commit_refused_during_rebase`** : pendant un rebase, le commit est refusé avec un renvoi à `git rebase --continue`.

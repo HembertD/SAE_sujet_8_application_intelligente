@@ -85,6 +85,7 @@ Exemples :
 │  │  └─ views/
 │  │     ├─ commit_view.go
 │  │     ├─ config_view.go
+│  │     ├─ conflict_view.go
 │  │     ├─ menu_view.go
 │  │     └─ release_notes_view.go
 │  └─ git_commit_release_notes_generator/
@@ -150,6 +151,7 @@ Exemples :
 │  │  │  └─ views/
 │  │  │     ├─ commit_view.md
 │  │  │     ├─ config_view.md
+│  │  │     ├─ conflict_view.md
 │  │  │     ├─ menu_view.md
 │  │  │     └─ release_notes_view.md
 │  │  ├─ gui/
@@ -179,6 +181,8 @@ Exemples :
 │     │  ├─ go_mod.md
 │     │  ├─ bridge_test.md
 │     │  ├─ bridge_docker_test.md
+│     │  ├─ conflict_bridge_test.md
+│     │  ├─ conflict_view_test.md
 │     │  ├─ notification_test.md
 │     │  ├─ release_notes_test.md
 │     │  └─ ui_views_test.md
@@ -203,6 +207,8 @@ Exemples :
 │  │  ├─ go.mod
 │  │  ├─ bridge_test.go
 │  │  ├─ bridge_docker_test.go
+│  │  ├─ conflict_bridge_test.go
+│  │  ├─ conflict_view_test.go
 │  │  ├─ fake_python_test.go
 │  │  ├─ notification_test.go
 │  │  ├─ release_notes_test.go

@@ -93,7 +93,7 @@ jobs:
       - name: Run Go tests with coverage (test/cli)
         working-directory: test/cli
         run: |
-          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=sae-git-cli/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
+          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
 
       - name: Publish Go unit coverage summary
         working-directory: src/cli
@@ -249,7 +249,7 @@ jobs:
         run: |
           mkdir -p "$GOCOVERDIR" "${{ runner.temp }}/gocov-unit"
           python -m pytest -m e2e --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
-          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
+          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
           (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
 
       - name: Publish E2E and Go coverage summary

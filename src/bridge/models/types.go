@@ -7,7 +7,59 @@ type RepoStatus struct {
 	Branch        string `json:"branch"`
 	StagedCount   int    `json:"staged_count"`
 	UnstagedCount int    `json:"unstaged_count"`
+	// Operation vaut "none", "merge", "rebase", "cherry-pick" ou "revert".
+	Operation     string `json:"operation,omitempty"`
+	ConflictCount int    `json:"conflict_count"`
+	MergeMessage  string `json:"merge_message,omitempty"`
 	Error         string `json:"error,omitempty"`
+}
+
+// HasOperationInProgress indique si un merge, rebase, cherry-pick ou revert est en cours.
+func (s *RepoStatus) HasOperationInProgress() bool {
+	return s != nil && s.Operation != "" && s.Operation != "none"
+}
+
+// ConflictFile décrit un fichier en conflit renvoyé par l'action list-conflicts.
+type ConflictFile struct {
+	Path                string `json:"path"`
+	ConflictType        string `json:"conflict_type"` // both_modified, both_added, deleted_by_us, deleted_by_them...
+	ResolutionSupported bool   `json:"resolution_supported"`
+	IsBinary            bool   `json:"is_binary"`
+	Reason              string `json:"reason,omitempty"`
+	SectionCount        int    `json:"section_count"`
+}
+
+// ConflictListResponse contient l'opération en cours et ses fichiers en conflit.
+type ConflictListResponse struct {
+	Success      bool           `json:"success"`
+	Error        string         `json:"error,omitempty"`
+	Operation    string         `json:"operation"`
+	InProgress   bool           `json:"in_progress"`
+	MergeMessage string         `json:"merge_message,omitempty"`
+	Conflicts    []ConflictFile `json:"conflicts"`
+}
+
+// ConflictSection est une zone <<<<<<< / >>>>>>> avec la résolution proposée par l'IA.
+type ConflictSection struct {
+	SectionIndex int    `json:"section_index"`
+	StartLine    int    `json:"start_line"`
+	EndLine      int    `json:"end_line"`
+	Base         string `json:"base,omitempty"`
+	Ours         string `json:"ours"`
+	Theirs       string `json:"theirs"`
+	ResolvedCode string `json:"resolved_code"`
+	Explanation  string `json:"explanation"`
+}
+
+// ConflictResolution est la proposition de l'IA pour un fichier. Rien n'est écrit
+// sur disque tant que l'utilisateur ne l'a pas validée (action apply-conflict).
+type ConflictResolution struct {
+	Success             bool               `json:"success"`
+	Error               string             `json:"error,omitempty"`
+	FilePath            string             `json:"file_path"`
+	Sections            []ConflictSection  `json:"sections"`
+	ResolvedFullContent string             `json:"resolved_full_content"`
+	Metrics             *GenerationMetrics `json:"metrics,omitempty"`
 }
 
 // DiffFile représente un fichier modifié analysé et assaini par le backend.
@@ -81,6 +133,8 @@ type ActionResult struct {
 	Message string `json:"message,omitempty"`
 	Sha     string `json:"sha,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Result précise l'issue de take-side : "kept" (version gardée) ou "deleted" (fichier supprimé).
+	Result string `json:"result,omitempty"`
 }
 
 // DockerStatusResponse décrit l'état du conteneur Ollama piloté par Docker Compose.

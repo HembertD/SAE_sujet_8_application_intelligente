@@ -50,6 +50,16 @@ type BackendClient interface {
 	DockerOllamaStatus() (*models.DockerStatusResponse, error)
 	StartDockerOllama() (*models.ActionResult, error)
 	StopDockerOllama() (*models.ActionResult, error)
+
+	// Résolution des conflits (merge, rebase, cherry-pick, revert).
+	// Seules ApplyConflict, TakeSide et AbortOperation modifient le dépôt :
+	// l'interface ne les appelle qu'après confirmation explicite.
+	ListConflicts() (*models.ConflictListResponse, error)
+	ResolveConflict(filePath string) (*models.ConflictResolution, error)
+	ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error)
+	ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error)
+	TakeSide(filePath, side string) (*models.ActionResult, error)
+	AbortOperation() (*models.ActionResult, error)
 }
 
 // BridgeClient coordonne l'accès au backend en déléguant à PythonClient ou MockClient.
@@ -275,4 +285,34 @@ func BuildForcedTypeFeedback(chosenType, comment string) string {
 		return fmt.Sprintf("type: %s", chosenType)
 	}
 	return fmt.Sprintf("type: %s. %s", chosenType, comment)
+}
+
+// ListConflicts délègue la liste des fichiers en conflit au client actif.
+func (b *BridgeClient) ListConflicts() (*models.ConflictListResponse, error) {
+	return b.activeDelegate().ListConflicts()
+}
+
+// ResolveConflict délègue la proposition de résolution IA (sans écriture) au client actif.
+func (b *BridgeClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return b.activeDelegate().ResolveConflict(filePath)
+}
+
+// ResolveConflictWithProgress délègue la proposition de résolution IA avec remontée temps réel (tokens/durée).
+func (b *BridgeClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	return b.activeDelegate().ResolveConflictWithProgress(filePath, onProgress)
+}
+
+// ApplyConflict délègue l'écriture d'une résolution validée au client actif.
+func (b *BridgeClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
+	return b.activeDelegate().ApplyConflict(filePath, resolvedContent)
+}
+
+// TakeSide délègue la résolution « garder une version entière » au client actif.
+func (b *BridgeClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	return b.activeDelegate().TakeSide(filePath, side)
+}
+
+// AbortOperation délègue l'annulation de l'opération en cours au client actif.
+func (b *BridgeClient) AbortOperation() (*models.ActionResult, error) {
+	return b.activeDelegate().AbortOperation()
 }

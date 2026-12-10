@@ -21,7 +21,7 @@ Aucune installation locale d’Ollama n’est nécessaire dans ce cas : l’appl
 
 Pour vérifier la connexion :
 
-1. ouvrez le menu **3 — Configuration** ;
+1. ouvrez le menu **4 — Configuration** ;
 2. appuyez sur `T` ;
 3. l’application affiche la latence et les modèles disponibles.
 
@@ -30,7 +30,7 @@ Pour vérifier la connexion :
 ### Activer le mode Docker depuis l’interface
 
 1. Lancez l’application.
-2. Ouvrez **3 — Configuration**.
+2. Ouvrez **4 — Configuration**.
 3. Appuyez sur **`D`**.
 
 Le mode `LLM via Docker` passe à `Activé` et le conteneur est construit puis démarré automatiquement. Un second appui sur `D` désactive le mode et arrête le conteneur.

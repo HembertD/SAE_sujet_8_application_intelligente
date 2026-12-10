@@ -124,7 +124,7 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 		}
 
 		ui.PrintErrorCard("Erreur de Génération des Release Notes", errMsg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [3] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
 			fmt.Sprintf("Vérifiez la validité de l'intervalle '%s ➔ %s'", fromRef, toRef),
 			"Vous pouvez retourner au menu principal avec [R]",
 		)

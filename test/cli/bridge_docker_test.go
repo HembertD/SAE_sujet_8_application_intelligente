@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 )
 
 func TestBridgeAndMockClientRemainingMethods(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 )
 

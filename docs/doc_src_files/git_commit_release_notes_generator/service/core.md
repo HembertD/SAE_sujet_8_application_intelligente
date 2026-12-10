@@ -4,7 +4,7 @@ Fichier source associé : src/git_commit_release_notes_generator/service/core.py
 
 ## Description
 
-Ce module constitue le point d'entrée exécutable sous forme de sous-processus par le front-end Go (`src/cli/bridge/python_client.go`). Il orchestre l'ensemble des fonctionnalités du back-end Python :
+Ce module constitue le point d'entrée exécutable sous forme de sous-processus par le pont Go (`src/bridge/python_client.go`). Il orchestre l'ensemble des fonctionnalités du back-end Python :
 - interaction et extraction des statuts et diffs Git via `GitWrapper` ;
 - filtrage des fichiers et masquage des secrets ;
 - interrogation du LLM via `generate_commit_message`, enrichie par la description des images modifiées via `describe_image_change` (module de vision) ;
@@ -49,7 +49,7 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 
 ## Détails déplacés du code source
 
-- Exécution en sous-processus : `python -m git_commit_release_notes_generator.service.core --action <NOM> [args]`, appelé par `src/cli/bridge/python_client.go`. Le processus sort toujours en code 0, même pour une action inconnue, car le client Go ignore entièrement `stdout` si le code de sortie est non nul.
+- Exécution en sous-processus : `python -m git_commit_release_notes_generator.service.core --action <NOM> [args]`, appelé par `src/bridge/python_client.go`. Le processus sort toujours en code 0, même pour une action inconnue, car le client Go ignore entièrement `stdout` si le code de sortie est non nul.
 - `action_status` : la branche courante gère le `detached HEAD` et le commit initial (repli sur les 7 premiers caractères du SHA, sinon `"HEAD"`). `staged_count` compte les lignes non vides de `git diff --cached --name-only`, `unstaged_count` additionne `git diff --name-only` et `untracked_files`.
 - `action_diff` : chaque fichier expose `has_secrets_masked` (vrai si le `patch` contient `[REDACTED_SECRET]`).
 - `action_generate_commit` / `action_release_notes` : `validate_model=True` fait échouer `check_ollama_reachable()` *avant* toute tentative de génération si `OLLAMA_MODEL` n'est pas dans la liste des modèles installés sur le serveur — au lieu de découvrir l'absence du modèle après coup via l'erreur HTTP 404 réactive de `call_chat_json()` (qui reste en place comme filet de sécurité si la liste n'a pas pu être récupérée).

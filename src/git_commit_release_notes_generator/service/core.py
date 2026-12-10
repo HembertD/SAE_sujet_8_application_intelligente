@@ -1,6 +1,6 @@
 """Point d'entrée du backend Python appelé par le CLI Go.
 
-Ce fichier est exécuté en sous-processus par src/cli/bridge/python_client.go :
+Ce fichier est exécuté en sous-processus par src/bridge/python_client.go :
 python -m git_commit_release_notes_generator.service.core --action <NOM> [args]
 
 Règles impératives :

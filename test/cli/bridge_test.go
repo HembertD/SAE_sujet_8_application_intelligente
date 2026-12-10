@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 	"sae-git-cli/views"
 )
 
@@ -388,15 +388,24 @@ func TestAppEnvIsolationFromTargetRepo(t *testing.T) {
 }
 
 func TestAppEnvNeverInSrc(t *testing.T) {
-	// Vérifie que FindAppRoot résout bien la racine du projet et JAMAIS src ou cli
+	// Vérifie que FindAppRoot résout bien la racine du projet et JAMAIS src, cli, bridge ou gui
 	root := bridge.FindAppRoot()
-	if filepath.Base(root) == "src" || filepath.Base(root) == "cli" {
-		t.Fatalf("FindAppRoot ne doit jamais renvoyer src ou cli, obtenu: %s", root)
+	base := filepath.Base(root)
+	if base == "src" || base == "cli" || base == "bridge" || base == "gui" {
+		t.Fatalf("FindAppRoot ne doit jamais renvoyer un sous-dossier interne (src/cli/bridge/gui), obtenu: %s", root)
 	}
 
 	envPath := bridge.FindAppEnvPath(root)
 	if filepath.Base(filepath.Dir(envPath)) == "src" {
 		t.Fatalf("FindAppEnvPath a renvoyé un chemin dans src: %s", envPath)
+	}
+
+	// Vérifie également la remontée depuis src/bridge et src/gui
+	for _, sub := range []string{"cli", "bridge", "gui"} {
+		subEnv := bridge.FindAppEnvPath(filepath.Join(root, "src", sub))
+		if subEnv != filepath.Join(root, ".env") {
+			t.Fatalf("FindAppEnvPath(src/%s) = %s, attendu %s", sub, subEnv, filepath.Join(root, ".env"))
+		}
 	}
 
 	// Tenter d'écrire en forçant un chemin contenant /src/.env
@@ -495,6 +504,12 @@ func TestBuildForcedTypeFeedback(t *testing.T) {
 	fb3 := views.BuildForcedTypeFeedback("docs", "ajoute des exemples d'utilisation")
 	if fb3 != "type: docs. ajoute des exemples d'utilisation" {
 		t.Errorf("attendu 'type: docs. ajoute des exemples d'utilisation', obtenu '%s'", fb3)
+	}
+
+	// Vérification directe via le package partagé bridge (utilisé par CLI et GUI)
+	fbBridge := bridge.BuildForcedTypeFeedback("refactor", "découplage du pont")
+	if fbBridge != "type: refactor. découplage du pont" {
+		t.Errorf("bridge.BuildForcedTypeFeedback attendu 'type: refactor. découplage du pont', obtenu '%s'", fbBridge)
 	}
 }
 
@@ -737,6 +752,49 @@ func TestSaveConfigDockerLLMCanBeDisabledAtRuntime(t *testing.T) {
 	}
 	if cfg.DockerLLM {
 		t.Errorf("GetConfig().DockerLLM doit refléter false après sauvegarde")
+	}
+}
+
+func TestSaveConfigMockAICanBeDisabledAtRuntime(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("MOCK_AI=true\nOLLAMA_MODEL=gemma4:26b\n"), 0644); err != nil {
+		t.Fatalf("écriture .env : %v", err)
+	}
+	t.Setenv("MOCK_AI", "")
+
+	// Sans flag --mockIA (forceMockIA=false), MOCK_AI=true dans le .env doit être modifiable à chaud.
+	client := bridge.NewBackendClientWithAppRoot(dir, dir, true, false)
+
+	cfgInit, err := client.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig initial : %v", err)
+	}
+	if !cfgInit.MockAI {
+		t.Fatalf("état initial attendu : MOCK_AI=true depuis le .env")
+	}
+
+	res, err := client.SaveConfigWithDockerLLM("http://10.22.28.190:11434", "gemma4:26b", 300, true, false, false)
+	if err != nil || res == nil || !res.Success {
+		t.Fatalf("SaveConfigWithDockerLLM(mockAI=false) échoué : %v (%+v)", err, res)
+	}
+
+	content, err := os.ReadFile(envPath)
+	if err != nil {
+		t.Fatalf("lecture .env : %v", err)
+	}
+	if !strings.Contains(string(content), "MOCK_AI=false") {
+		t.Errorf("le .env doit contenir MOCK_AI=false, contenu :\n%s", content)
+	}
+	if got := os.Getenv("MOCK_AI"); got != "false" {
+		t.Errorf("MOCK_AI du processus doit être resynchronisé à false, obtenu %q", got)
+	}
+	cfgAfter, err := client.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig après sauvegarde : %v", err)
+	}
+	if cfgAfter.MockAI {
+		t.Errorf("GetConfig().MockAI doit refléter false après sauvegarde")
 	}
 }
 

@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"sae-git-cli/bridge"
+	bridge "sae-git-bridge"
 	_ "sae-git-cli/flags"
 	"sae-git-cli/version"
 )

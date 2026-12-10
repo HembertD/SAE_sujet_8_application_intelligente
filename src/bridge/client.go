@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 )
 
 // DockerOllamaBaseURL est l'adresse locale exposée par le conteneur Ollama
@@ -83,8 +84,7 @@ func NewBackendClientWithAppRoot(repoRoot, appRoot string, forceMockInterface bo
 		}
 	}
 	mockActive := forceMockInterface || ReadMockSettingFromEnv(appRoot)
-	mockIAActive := forceMockIA
-	if mockIAActive {
+	if forceMockIA {
 		_ = os.Setenv("MOCK_AI", "true")
 	}
 	// Ne forcer le mode Docker que si le flag CLI --docker-llm est explicitement
@@ -102,7 +102,7 @@ func NewBackendClientWithAppRoot(repoRoot, appRoot string, forceMockInterface bo
 		repoRoot:           repoRoot,
 		appRoot:            appRoot,
 		forceMockInterface: forceMockInterface,
-		forceMockIA:        mockIAActive,
+		forceMockIA:        forceMockIA,
 		forceDockerLLM:     dockerLLMForced,
 		isMock:             mockActive,
 		isDockerLLM:        dockerLLMActive,
@@ -231,6 +231,9 @@ func (b *BridgeClient) SaveConfigWithDockerLLM(baseURL, model string, timeout fl
 	if !b.forceDockerLLM {
 		_ = os.Setenv("USE_DOCKER_LLM", fmt.Sprintf("%t", dockerLLM))
 	}
+	if !b.forceMockIA && len(mockAI) > 0 {
+		_ = os.Setenv("MOCK_AI", fmt.Sprintf("%t", mockAI[0]))
+	}
 
 	// Si en mode réel, tenter de notifier le backend Python
 	if !b.IsMock() {
@@ -264,4 +267,12 @@ func (b *BridgeClient) StartDockerOllama() (*models.ActionResult, error) {
 // au client actif (no-op en mode mock).
 func (b *BridgeClient) StopDockerOllama() (*models.ActionResult, error) {
 	return b.activeDelegate().StopDockerOllama()
+}
+// BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42).
+func BuildForcedTypeFeedback(chosenType, comment string) string {
+	comment = strings.TrimSpace(comment)
+	if comment == "" {
+		return fmt.Sprintf("type: %s", chosenType)
+	}
+	return fmt.Sprintf("type: %s. %s", chosenType, comment)
 }

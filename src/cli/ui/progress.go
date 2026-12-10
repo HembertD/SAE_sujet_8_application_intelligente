@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 )
 
 const defaultProgressWidth = 72

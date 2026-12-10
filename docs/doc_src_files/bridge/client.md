@@ -1,6 +1,6 @@
 # Interface BackendClient et Coordinateur BridgeClient
 
-Fichier source associé : src/cli/bridge/client.go
+Fichier source associé : src/bridge/client.go
 
 ## Description
 

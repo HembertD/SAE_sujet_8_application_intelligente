@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 )
 
 var forcedTypePattern = regexp.MustCompile(`(?i)(?:c'est|c'était|il faut que ce soit|je veux|je voudrais|mets(?: ça)?(?: en)?|type\s*[:=])\s*(?:un\s+|une\s+|du\s+|de\s+)?(feat|fix|chore|docs|refactor|test|perf|build|ci)\b`)

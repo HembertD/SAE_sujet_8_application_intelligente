@@ -4,7 +4,7 @@ Fichier source associé : src/cli/ui/notification.go
 
 ## Description
 
-Ce module implémente le système de notifications de bureau multi-plateforme (Linux, macOS, Windows) de Gitelligence via la bibliothèque `beeep`. Il avertit l'utilisateur dès que le LLM a terminé la génération d'un message de commit ou la rédaction de release notes.
+Ce fichier expose les primitives de notifications de bureau dans le package `ui` du CLI en déléguant intégralement leur exécution au package partagé `sae-git-bridge/notifications` (`src/bridge/notifications/notification.go`). Il conserve ainsi une compatibilité totale avec les vues TUI et les tests unitaires existants tout en évitant toute duplication entre le CLI et la GUI.
 
 ## Responsabilités
 

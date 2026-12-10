@@ -1,6 +1,6 @@
 # Modèles de Données Typées CLI
 
-Fichier source associé : src/cli/models/types.go
+Fichier source associé : src/bridge/models/types.go
 
 ## Description
 

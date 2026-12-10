@@ -9,8 +9,14 @@ import (
 	"runtime"
 	"strings"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 )
+
+// isInternalSubDir indique si le nom du répertoire correspond à un sous-dossier
+// interne de l'arborescence src/ (à remonter pour atteindre la racine applicative).
+func isInternalSubDir(base string) bool {
+	return base == "src" || base == "cli" || base == "bridge" || base == "gui"
+}
 
 // isAppRoot vérifie si un répertoire correspond à la racine de l'application Gitelligence.
 func isAppRoot(dir string) bool {
@@ -18,8 +24,7 @@ func isAppRoot(dir string) bool {
 		return false
 	}
 	clean := filepath.Clean(dir)
-	base := filepath.Base(clean)
-	if base == "src" || base == "cli" {
+	if isInternalSubDir(filepath.Base(clean)) {
 		return false
 	}
 	if isTestDir(clean) {
@@ -128,7 +133,7 @@ func FindAppEnvPath(appRoot string) string {
 	}
 
 	clean := filepath.Clean(appRoot)
-	for filepath.Base(clean) == "src" || filepath.Base(clean) == "cli" {
+	for isInternalSubDir(filepath.Base(clean)) {
 		clean = filepath.Dir(clean)
 	}
 
@@ -466,7 +471,7 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 func readDockerLLMFromEnvFile(envPath string) bool {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for filepath.Base(dir) == "src" || filepath.Base(dir) == "cli" {
+	for isInternalSubDir(filepath.Base(dir)) {
 		dir = filepath.Dir(dir)
 	}
 
@@ -499,7 +504,7 @@ func WriteEnvFile(envPath string, baseURL, model string, timeout float64, mockIn
 func WriteEnvFileWithDockerLLM(envPath string, baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAIArgs ...bool) error {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for filepath.Base(dir) == "src" || filepath.Base(dir) == "cli" {
+	for isInternalSubDir(filepath.Base(dir)) {
 		dir = filepath.Dir(dir)
 		cleanPath = filepath.Join(dir, ".env")
 	}

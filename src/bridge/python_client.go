@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 )
 
 // PythonClient implémente BackendClient en communiquant avec le sous-processus Python.

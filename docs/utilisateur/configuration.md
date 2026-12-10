@@ -1,6 +1,6 @@
 # Configuration
 
-Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racine de l’application. Ils peuvent aussi être modifiés depuis l’interface, dans le menu **3 — Configuration**.
+Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racine de l’application. Ils peuvent aussi être modifiés depuis l’interface, dans le menu **4 — Configuration**.
 
 > **Important** : le fichier `.env` de l’application est distinct du dépôt que vous analysez. Le drapeau `--repo` ne modifie jamais le `.env` du projet cible.
 

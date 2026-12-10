@@ -58,7 +58,7 @@ Vérifiez :
 
 ## Ollama est injoignable
 
-Dans le menu **3 — Configuration**, appuyez sur `T`. En cas d’échec :
+Dans le menu **4 — Configuration**, appuyez sur `T`. En cas d’échec :
 
 1. vérifiez l’URL `OLLAMA_BASE_URL` dans le `.env` ;
 2. vérifiez que le serveur est démarré et accessible depuis votre machine ;

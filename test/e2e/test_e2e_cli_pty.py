@@ -5,8 +5,8 @@ les frappes clavier d'un utilisateur sur tous les menus et boutons du TUI :
 - garde `--dev` ;
 - menu `[1]` Commit (stage-all auto, diff, feedback `[R]`, type forcé `[T]`, édition `[M]`, validation `[V]`, annulation `[A]`) sur texte/secrets, gros texte, PDF, DOCX, image PNG et archive ZIP ;
 - menu `[2]` Release Notes (navigation clavier dans `SelectCommit` en mode raw `stty`, génération et sauvegarde `[S]` dans `release-notes/*.md`) ;
-- menu `[3]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
-- menu `[C]` Conflits sur un vrai merge en conflit (proposition IA `[I]`, validation `[V]`, fin du merge `[F]`, version entrante `[T]`, annulation `[X]`) ;
+- menu `[4]` Configuration (ping `[T]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- menu `[3]` Conflits sur un vrai merge en conflit (proposition IA `[I]`, validation `[V]`, fin du merge `[F]`, version entrante `[T]`, annulation `[X]`) ;
 - gestion d'erreurs CLI (`MOCK_AI_SCENARIO=unreachable` et `malformed_once`).
 """
 from __future__ import annotations
@@ -193,7 +193,7 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # Quitter proprement avec [4]
+        # Quitter proprement avec [5]
         child.expect("Choisissez une option")
         child.send("5\r")
         child.expect(pexpect.EOF)
@@ -301,7 +301,7 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
 
 
 def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_path: Path) -> None:
-    """Pilote `[3]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
+    """Pilote `[4]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
     repo_dir = create_text_repo(tmp_path / "repo_tui_cfg", staged=True)
     app_dir = _make_isolated_app_dir(tmp_path)
 
@@ -349,7 +349,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # [R] Retour au menu puis [4] Quitter
+        # [R] Retour au menu puis [5] Quitter
         child.expect(r"Votre choix \(T/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
@@ -606,7 +606,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         child.close()
     assert child.exitstatus == 0
 
-    # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [4]
+    # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [5]
     env = build_mock_env()
     env["TERM"] = "xterm-256color"
     mock_child = pexpect.spawn(
@@ -670,7 +670,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         assert proc.returncode == 1
         assert "Environnement Python Invalide" in proc.stdout
 
-    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [4]
+    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [5]
     env = build_mock_env()
     env["TERM"] = "xterm-256color"
     child = _spawn_cli(cli_binary, repo_dir, app_dir, extra_cli_args=["--docker-llm"])

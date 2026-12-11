@@ -34,15 +34,17 @@ type BackendClient interface {
 	GetDiff() (*models.DiffResponse, error)
 	StageAll() (*models.ActionResult, error)
 	GenerateCommit(feedback string) (*models.CommitProposal, error)
+	GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error)
 	ApplyCommit(message string) (*models.ActionResult, error)
 	Push() (*models.ActionResult, error)
 	GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error)
+	GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error)
 	GetRecentCommits(limit int) (*models.CommitsResponse, error)
 	GetConfig() (*models.ConfigResponse, error)
 	SaveConfig(baseURL, model string, timeout float64, mockInterface bool, mockAI ...bool) (*models.ActionResult, error)
 	SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error)
 	PingOllama() (*models.PingResponse, error)
-	SaveMarkdownFile(filename, content string) error
+	SaveMarkdownFile(relPath, content string) error
 	IsMock() bool
 	IsDockerLLM() bool
 	DockerOllamaStatus() (*models.DockerStatusResponse, error)
@@ -50,6 +52,16 @@ type BackendClient interface {
 	StopDockerOllama() (*models.ActionResult, error)
 	RestartDockerOllama() (*models.ActionResult, error)
 	GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error)
+
+	// Résolution des conflits (merge, rebase, cherry-pick, revert).
+	// Seules ApplyConflict, TakeSide et AbortOperation modifient le dépôt :
+	// l'interface ne les appelle qu'après confirmation explicite.
+	ListConflicts() (*models.ConflictListResponse, error)
+	ResolveConflict(filePath string) (*models.ConflictResolution, error)
+	ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error)
+	ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error)
+	TakeSide(filePath, side string) (*models.ActionResult, error)
+	AbortOperation() (*models.ActionResult, error)
 }
 
 // BridgeClient coordonne l'accès au backend en déléguant à PythonClient ou MockClient.
@@ -155,6 +167,11 @@ func (b *BridgeClient) GenerateCommit(feedback string) (*models.CommitProposal, 
 	return b.activeDelegate().GenerateCommit(feedback)
 }
 
+// GenerateCommitWithProgress délègue l'inférence avec remontée temps réel de la progression (tokens/durée).
+func (b *BridgeClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
+	return b.activeDelegate().GenerateCommitWithProgress(feedback, onProgress)
+}
+
 // ApplyCommit délègue l'exécution du commit au client actif
 func (b *BridgeClient) ApplyCommit(message string) (*models.ActionResult, error) {
 	return b.activeDelegate().ApplyCommit(message)
@@ -170,6 +187,11 @@ func (b *BridgeClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNo
 	return b.activeDelegate().GetReleaseNotes(fromTag, toTag)
 }
 
+// GetReleaseNotesWithProgress délègue la génération des release notes avec remontée temps réel.
+func (b *BridgeClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	return b.activeDelegate().GetReleaseNotesWithProgress(fromTag, toTag, onProgress)
+}
+
 // GetRecentCommits délègue la récupération des commits récents au client actif
 func (b *BridgeClient) GetRecentCommits(limit int) (*models.CommitsResponse, error) {
 	return b.activeDelegate().GetRecentCommits(limit)
@@ -181,8 +203,8 @@ func (b *BridgeClient) PingOllama() (*models.PingResponse, error) {
 }
 
 // SaveMarkdownFile délègue la sauvegarde locale au client actif
-func (b *BridgeClient) SaveMarkdownFile(filename, content string) error {
-	return b.activeDelegate().SaveMarkdownFile(filename, content)
+func (b *BridgeClient) SaveMarkdownFile(relPath, content string) error {
+	return b.activeDelegate().SaveMarkdownFile(relPath, content)
 }
 
 // GetConfig lit la configuration depuis le fichier .env de l'application
@@ -276,4 +298,34 @@ func BuildForcedTypeFeedback(chosenType, comment string) string {
 		return fmt.Sprintf("type: %s", chosenType)
 	}
 	return fmt.Sprintf("type: %s. %s", chosenType, comment)
+}
+
+// ListConflicts délègue la liste des fichiers en conflit au client actif.
+func (b *BridgeClient) ListConflicts() (*models.ConflictListResponse, error) {
+	return b.activeDelegate().ListConflicts()
+}
+
+// ResolveConflict délègue la proposition de résolution IA (sans écriture) au client actif.
+func (b *BridgeClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return b.activeDelegate().ResolveConflict(filePath)
+}
+
+// ResolveConflictWithProgress délègue la proposition de résolution IA avec remontée temps réel (tokens/durée).
+func (b *BridgeClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	return b.activeDelegate().ResolveConflictWithProgress(filePath, onProgress)
+}
+
+// ApplyConflict délègue l'écriture d'une résolution validée au client actif.
+func (b *BridgeClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
+	return b.activeDelegate().ApplyConflict(filePath, resolvedContent)
+}
+
+// TakeSide délègue la résolution « garder une version entière » au client actif.
+func (b *BridgeClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	return b.activeDelegate().TakeSide(filePath, side)
+}
+
+// AbortOperation délègue l'annulation de l'opération en cours au client actif.
+func (b *BridgeClient) AbortOperation() (*models.ActionResult, error) {
+	return b.activeDelegate().AbortOperation()
 }

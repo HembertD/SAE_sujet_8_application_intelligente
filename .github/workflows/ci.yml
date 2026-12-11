@@ -26,15 +26,105 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: src/bridge/go.mod
+          cache-dependency-path: |
+            src/bridge/go.sum
+            src/cli/go.sum
+            test/cli/go.sum
 
-      - name: Run Go tests (bridge, CLI et suite de tests)
+      - name: Run Go bridge tests
+        working-directory: src/bridge
+        run: go test ./...
+
+      # src/cli ne contient aucun test (go test y répond "no test files") :
+      # on y vérifie seulement que le CLI compile et passe go vet.
+      - name: Build and vet CLI
+        working-directory: src/cli
         run: |
-          (cd src/bridge && go test ./...)
-          (cd src/cli && go test ./...)
-          (cd test/cli && go test ./...)
+          go build ./...
+          go vet ./...
+
+      # Certains tests de test/cli lancent le vrai backend Python sur ce dépôt.
+      - name: Setup Python (pour les tests d'intégration du bridge Go)
+        id: setup-py
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Python virtualenv (.venv-go-bridge)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv-go-bridge
+          # La liste des paquets installés ci-dessous est incluse dans le hash
+          # via ce fichier de workflow : toute modification l'invalide.
+          key: venv-go-bridge-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', '.github/workflows/ci.yml') }}
+
+      - name: Create .venv-go-bridge and install minimal dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-go-bridge"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run(
+              [str(venv_python), "-m", "pip", "install", "GitPython", "PyYAML>=6.0.3", "python-docx>=1.1.0", "pypdf>=5.0.0"],
+              check=True,
+          )
+          PY
+
+      - name: Activate .venv-go-bridge
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-go-bridge"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
+
+      # test/cli est un module Go séparé (replace sae-git-cli => ../../src/cli) :
+      # un go test lancé dans src/cli ne l'exécute jamais. Pas de .venv en CI,
+      # d'où PYTHON_BIN vers l'interpréteur installé ci-dessus.
+      - name: Run Go tests with coverage (test/cli)
+        working-directory: test/cli
+        run: |
+          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
+
+      - name: Publish Go unit coverage summary
+        working-directory: src/cli
+        run: |
+          {
+            echo "### Go (tests unitaires \`test/cli\`)"
+            echo '```text'
+            go tool cover -func="${{ runner.temp }}/go-unit.out" | grep -E "^total:|sae-git-cli" | tail -n 15
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce Go unit coverage threshold (>= 80%)
+        working-directory: src/cli
+        run: |
+          python - "${{ runner.temp }}/go-unit.out" << 'EOF'
+          import re, subprocess, sys
+          out = subprocess.check_output(["go", "tool", "cover", "-func", sys.argv[1]], text=True)
+          m = re.search(r"^total:\s+\(statements\)\s+([0-9.]+)%", out, re.M)
+          assert m, f"Ligne total introuvable dans go tool cover:\n{out}"
+          pct = float(m.group(1))
+          print(f"Couverture Go unitaire : {pct:.1f}% (seuil minimal : 80.0%)")
+          if pct < 80.0:
+              sys.exit(f"ÉCHEC : couverture Go unitaire {pct:.1f}% < 80.0%")
+          EOF
 
   python-tests:
-    name: Python tests (module C)
+    name: Python unit tests (module C)
     runs-on: ubuntu-latest
 
     steps:
@@ -42,18 +132,159 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Python
+        id: setup-py
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install dependencies
+      - name: Cache Python virtualenv (.venv)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
+
+      - name: Create .venv and install dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          python -m pip install --upgrade pip
-          pip install GitPython "pytest>=7.0.0" "PyYAML>=6.0.3"
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
 
-      - name: Run pytest (hors tests slow, nécessitent le serveur Ollama de l'IUT)
-        run: python -m pytest -q
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt"], check=True)
+          PY
+
+      - name: Activate .venv
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
+
+      - name: Run pytest unit tests with coverage (hors slow et e2e)
+        run: |
+          python -m pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+
+      - name: Publish Python unit coverage summary
+        run: |
+          {
+            echo "### Python (tests unitaires)"
+            python -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce Python unit coverage threshold (>= 85%)
+        run: python -m coverage report --fail-under=85
+
+  e2e-scenarios:
+    name: E2E tests (backend + CLI PTY avec Mock IA)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/cli/go.mod
+          cache-dependency-path: |
+            src/cli/go.sum
+            test/cli/go.sum
+
+      - name: Setup Python
+        id: setup-py
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Python virtualenv (.venv)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
+
+      - name: Create .venv and install dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt"], check=True)
+          PY
+
+      - name: Activate .venv
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
+
+      - name: Run E2E Python + combined CLI Go coverage
+        env:
+          COVERAGE_FILE: ${{ github.workspace }}/.coverage
+          COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
+          GOCOVERDIR: ${{ runner.temp }}/gocov-e2e
+        run: |
+          mkdir -p "$GOCOVERDIR" "${{ runner.temp }}/gocov-unit"
+          python -m pytest -m e2e --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
+          (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
+
+      - name: Publish E2E and Go coverage summary
+        run: |
+          {
+            echo "### Python (E2E + sous-processus \`core.py\`)"
+            python -m coverage report --format=markdown
+            echo ""
+            echo "### Go (unitaires + binaire \`git-generator\` via E2E PTY)"
+            echo '```text'
+            (cd src/cli && go tool covdata percent -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e")
+            (cd src/cli && go tool cover -func="${{ runner.temp }}/gocov-merged.out" | tail -n 1)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce combined Go coverage threshold (>= 88%)
+        run: |
+          (cd src/cli && python - "${{ runner.temp }}/gocov-merged.out" << 'EOF'
+          import re, subprocess, sys
+          out = subprocess.check_output(["go", "tool", "cover", "-func", sys.argv[1]], text=True)
+          m = re.search(r"^total:\s+\(statements\)\s+([0-9.]+)%", out, re.M)
+          assert m, f"Ligne total introuvable dans go tool cover:\n{out}"
+          pct = float(m.group(1))
+          print(f"Couverture Go combinée : {pct:.1f}% (seuil minimal : 88.0%)")
+          if pct < 88.0:
+              sys.exit(f"ÉCHEC : couverture Go combinée {pct:.1f}% < 88.0%")
+          EOF
+          )
+
+  # Le job e2e-gui-playwright sera branché ici dès le merge de feature/gui
+  # sur dev, en choisissant le dossier Scripts sous Windows et bin sous Linux/macOS.
 
   documentation-build:
     needs: [go-tests, python-tests]
@@ -68,15 +299,49 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Python
+        id: setup-py
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install MkDocs
+      - name: Cache MkDocs virtualenv (.venv-docs)
+        id: cache-venv
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.venv-docs
+          key: venv-docs-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-v1
+
+      - name: Create .venv-docs and install MkDocs
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          python -m pip install --upgrade pip
-          pip install "mkdocs>=1.6.1" "mkdocs-material>=9.6.4" "PyYAML>=6.0.3"
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-docs"
+          venv.create(venv_dir, with_pip=True)
+          venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run(
+              [str(venv_python), "-m", "pip", "install", "mkdocs>=1.6.1", "mkdocs-material>=9.6.4", "PyYAML>=6.0.3"],
+              check=True,
+          )
+          PY
+
+      - name: Activate .venv-docs
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-docs"
+          scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+          with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
+              path_file.write(f"{scripts}{os.linesep}")
+          PY
 
       - name: Set documentation metadata
         id: meta
@@ -114,16 +379,30 @@ jobs:
           # docs/monitoring/sprint-*.md est ajouté à la section "Monitoring"
           # de la navigation s'il n'y est pas déjà. Cela permet d'ajouter
           # des sprints sans toucher à mkdocs.yml (nombre final inconnu).
-          for section in data.get('nav', []):
-              if isinstance(section, dict) and 'Monitoring' in section:
-                  monitoring = section['Monitoring']
-                  declared = {list(e.values())[0] for e in monitoring if isinstance(e, dict)}
-                  for page in sorted(Path('docs/monitoring').glob('sprint-*.md')):
-                      rel = f"monitoring/{page.name}"
-                      if rel not in declared:
-                          label = page.stem.replace('sprint-', 'Sprint ').replace('-', ' ')
-                          monitoring.append({label: rel})
-                          print(f"nav auto: + {rel}")
+          def find_monitoring(entry):
+              if isinstance(entry, dict):
+                  for key, value in entry.items():
+                      if key == 'Monitoring' and isinstance(value, list):
+                          return value
+                      found = find_monitoring(value)
+                      if found is not None:
+                          return found
+              elif isinstance(entry, list):
+                  for item in entry:
+                      found = find_monitoring(item)
+                      if found is not None:
+                          return found
+              return None
+
+          monitoring = find_monitoring(data.get('nav', []))
+          if monitoring is not None:
+              declared = {list(e.values())[0] for e in monitoring if isinstance(e, dict)}
+              for page in sorted(Path('docs/monitoring').glob('sprint-*.md')):
+                  rel = f"monitoring/{page.name}"
+                  if rel not in declared:
+                      label = page.stem.replace('sprint-', 'Sprint ').replace('-', ' ')
+                      monitoring.append({label: rel})
+                      print(f"nav auto: + {rel}")
 
           path.write_text(
               yaml.safe_dump(

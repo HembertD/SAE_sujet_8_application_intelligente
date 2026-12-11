@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -47,6 +46,188 @@ type MockClient struct {
 	CustomCommits        *models.CommitsResponse
 	CustomPing           *models.PingResponse
 	CustomError          error
+
+	// État simulé des conflits : un merge de démonstration, initialisé au
+	// premier appel de ListConflicts, que les résolutions vident au fur et à
+	// mesure. CustomConflicts permet aux tests d'imposer un autre état.
+	CustomConflicts   *models.ConflictListResponse
+	conflictsLoaded   bool
+	conflictOperation string
+	conflictFiles     []models.ConflictFile
+}
+
+const mockMergeMessage = "Merge branch 'feature/oauth' into interface-cli"
+
+// mockConflictSections renvoie les sections simulées d'un fichier texte en conflit.
+func mockConflictSections() []models.ConflictSection {
+	return []models.ConflictSection{
+		{
+			SectionIndex: 0,
+			StartLine:    12,
+			EndLine:      18,
+			Ours:         "def login(user):\n    return authenticate(user, timeout=30)\n",
+			Theirs:       "def login(user, token=None):\n    return authenticate(user, token=token)\n",
+			ResolvedCode: "def login(user, token=None):\n    return authenticate(user, token=token, timeout=30)\n",
+			Explanation:  "Garde le paramètre token de la branche entrante et le timeout de la branche courante.",
+		},
+	}
+}
+
+func (m *MockClient) loadConflicts() {
+	if m.conflictsLoaded {
+		return
+	}
+	m.conflictsLoaded = true
+	if m.CustomConflicts != nil {
+		m.conflictOperation = m.CustomConflicts.Operation
+		m.conflictFiles = append([]models.ConflictFile(nil), m.CustomConflicts.Conflicts...)
+		return
+	}
+	m.conflictOperation = "merge"
+	m.conflictFiles = []models.ConflictFile{
+		{Path: "src/auth/login.py", ConflictType: "both_modified", ResolutionSupported: true, SectionCount: 1},
+		{Path: "assets/logo.png", ConflictType: "both_modified", IsBinary: true, Reason: "fichier binaire"},
+		{Path: "docs/old_api.md", ConflictType: "deleted_by_them", Reason: "fichier supprimé d'un côté et modifié de l'autre"},
+	}
+}
+
+func (m *MockClient) removeConflict(filePath string) bool {
+	for i, f := range m.conflictFiles {
+		if f.Path == filePath {
+			m.conflictFiles = append(m.conflictFiles[:i], m.conflictFiles[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// ListConflicts renvoie le merge simulé et les fichiers encore en conflit.
+func (m *MockClient) ListConflicts() (*models.ConflictListResponse, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	m.sleep(200 * time.Millisecond)
+	inProgress := m.conflictOperation != "" && m.conflictOperation != "none"
+	msg := ""
+	if inProgress {
+		msg = mockMergeMessage
+		if m.CustomConflicts != nil {
+			msg = m.CustomConflicts.MergeMessage
+		}
+	}
+	op := m.conflictOperation
+	if op == "" {
+		op = "none"
+	}
+	return &models.ConflictListResponse{
+		Success:      true,
+		Operation:    op,
+		InProgress:   inProgress,
+		MergeMessage: msg,
+		Conflicts:    append([]models.ConflictFile(nil), m.conflictFiles...),
+	}, nil
+}
+
+// ResolveConflict simule une proposition IA, sans rien écrire.
+func (m *MockClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
+	return m.ResolveConflictWithProgress(filePath, nil)
+}
+
+// ResolveConflictWithProgress simule la proposition IA avec progression temps réel.
+func (m *MockClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	for _, f := range m.conflictFiles {
+		if f.Path != filePath {
+			continue
+		}
+		if !f.ResolutionSupported {
+			return nil, fmt.Errorf("résolution assistée impossible pour '%s' : %s", filePath, f.Reason)
+		}
+		metrics := m.simulateGenerationStream("mock-ia", 420, 38, 96, 1200*time.Millisecond, onProgress)
+		sections := mockConflictSections()
+		return &models.ConflictResolution{
+			Success:             true,
+			FilePath:            filePath,
+			Sections:            sections,
+			ResolvedFullContent: "from auth import authenticate\n\n\n" + sections[0].ResolvedCode,
+			Metrics:             metrics,
+		}, nil
+	}
+	return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)
+}
+
+// ApplyConflict simule l'écriture d'une résolution validée.
+func (m *MockClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	if strings.Contains(resolvedContent, "<<<<<<<") || strings.Contains(resolvedContent, ">>>>>>>") {
+		return nil, fmt.Errorf("le contenu proposé pour '%s' contient encore des marqueurs de conflit", filePath)
+	}
+	if !m.removeConflict(filePath) {
+		return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)
+	}
+	return &models.ActionResult{
+		Success: true,
+		Message: fmt.Sprintf("Résolution appliquée : '%s' est marqué comme résolu (simulation).", filePath),
+	}, nil
+}
+
+// TakeSide simule la conservation d'une version entière du fichier.
+func (m *MockClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	if side != "ours" && side != "theirs" {
+		return nil, fmt.Errorf("side doit valoir 'ours' ou 'theirs', reçu '%s'", side)
+	}
+	if m.conflictOperation == "rebase" {
+		return nil, fmt.Errorf("pendant un rebase, ours et theirs sont inversés : résolvez ce fichier manuellement")
+	}
+	var target *models.ConflictFile
+	for i := range m.conflictFiles {
+		if m.conflictFiles[i].Path == filePath {
+			target = &m.conflictFiles[i]
+			break
+		}
+	}
+	if target == nil {
+		return nil, fmt.Errorf("'%s' n'est pas un fichier en conflit dans ce dépôt", filePath)
+	}
+	result := "kept"
+	if (side == "ours" && target.ConflictType == "deleted_by_us") || (side == "theirs" && target.ConflictType == "deleted_by_them") {
+		result = "deleted"
+	}
+	m.removeConflict(filePath)
+	return &models.ActionResult{
+		Success: true,
+		Result:  result,
+		Message: fmt.Sprintf("'%s' résolu (simulation, %s).", filePath, result),
+	}, nil
+}
+
+// AbortOperation simule l'annulation de l'opération en cours.
+func (m *MockClient) AbortOperation() (*models.ActionResult, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	m.loadConflicts()
+	if m.conflictOperation == "" || m.conflictOperation == "none" {
+		return nil, fmt.Errorf("aucune opération en cours à annuler")
+	}
+	op := m.conflictOperation
+	m.conflictOperation = "none"
+	m.conflictFiles = nil
+	return &models.ActionResult{
+		Success: true,
+		Message: fmt.Sprintf("%s annulé : le dépôt est revenu à l'état d'avant l'opération (simulation).", op),
+	}, nil
 }
 
 // NewMockClient instancie un client de test avec les données types du projet.
@@ -86,13 +267,22 @@ func (m *MockClient) GetRepoStatus() (*models.RepoStatus, error) {
 		return m.CustomRepoStatus, nil
 	}
 
-	return &models.RepoStatus{
+	status := &models.RepoStatus{
 		IsGitRepo:     true,
 		RepoPath:      m.repoRoot,
 		Branch:        "interface-cli",
 		StagedCount:   3,
 		UnstagedCount: 1,
-	}, nil
+		Operation:     "none",
+	}
+	// Le merge simulé n'apparaît qu'une fois l'écran des conflits ouvert : le
+	// reste du mode mock (commit, release notes) garde son comportement habituel.
+	if m.conflictsLoaded && m.conflictOperation != "" && m.conflictOperation != "none" {
+		status.Operation = m.conflictOperation
+		status.ConflictCount = len(m.conflictFiles)
+		status.MergeMessage = mockMergeMessage
+	}
+	return status, nil
 }
 
 // GetDiff renvoie les fichiers indexés et les indicateurs de filtrage.
@@ -149,8 +339,104 @@ func (m *MockClient) StageAll() (*models.ActionResult, error) {
 	}, nil
 }
 
+// simulateGenerationStream simule une inférence progressive avec tokens et chronomètre.
+func (m *MockClient) simulateGenerationStream(
+	modelName string,
+	promptTokens int,
+	thinkingTokens int,
+	outputTokens int,
+	totalDelay time.Duration,
+	onProgress func(models.GenerationProgress),
+) *models.GenerationMetrics {
+	start := time.Now()
+	type stepSpec struct {
+		phase     string
+		thinking  int
+		output    int
+		estimated bool
+	}
+	steps := []stepSpec{
+		{phase: "prompt", thinking: 0, output: 0, estimated: true},
+		{phase: "thinking", thinking: thinkingTokens / 3, output: 0, estimated: true},
+		{phase: "thinking", thinking: (thinkingTokens * 2) / 3, output: 0, estimated: true},
+		{phase: "thinking", thinking: thinkingTokens, output: 0, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: outputTokens / 4, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: (outputTokens * 2) / 4, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: (outputTokens * 3) / 4, estimated: true},
+		{phase: "generating", thinking: thinkingTokens, output: outputTokens, estimated: false},
+	}
+
+	if m.SimulateDelay {
+		stepDelay := totalDelay / time.Duration(len(steps))
+		for _, s := range steps {
+			m.sleep(stepDelay)
+			if onProgress != nil {
+				elapsed := time.Since(start)
+				completion := s.thinking + s.output
+				tps := 0.0
+				if completion > 0 && elapsed > 0 {
+					tps = float64(completion) / elapsed.Seconds()
+				}
+				onProgress(models.GenerationProgress{
+					Event:            "progress",
+					Phase:            s.phase,
+					Model:            modelName,
+					Attempt:          1,
+					PromptTokens:     promptTokens,
+					CompletionTokens: completion,
+					TotalTokens:      promptTokens + completion,
+					ThinkingTokens:   s.thinking,
+					OutputTokens:     s.output,
+					ElapsedMs:        elapsed.Milliseconds(),
+					TokensPerSecond:  tps,
+					PromptEstimated:  s.estimated,
+				})
+			}
+		}
+	} else if onProgress != nil {
+		completion := thinkingTokens + outputTokens
+		onProgress(models.GenerationProgress{
+			Event:            "progress",
+			Phase:            "generating",
+			Model:            modelName,
+			Attempt:          1,
+			PromptTokens:     promptTokens,
+			CompletionTokens: completion,
+			TotalTokens:      promptTokens + completion,
+			ThinkingTokens:   thinkingTokens,
+			OutputTokens:     outputTokens,
+			ElapsedMs:        0,
+			TokensPerSecond:  0,
+			PromptEstimated:  false,
+		})
+	}
+
+	elapsedMs := time.Since(start).Milliseconds()
+	completionTotal := thinkingTokens + outputTokens
+	tps := 0.0
+	if elapsedMs > 0 {
+		tps = float64(completionTotal) / (float64(elapsedMs) / 1000.0)
+	}
+	return &models.GenerationMetrics{
+		Model:            modelName,
+		PromptTokens:     promptTokens,
+		CompletionTokens: completionTotal,
+		TotalTokens:      promptTokens + completionTotal,
+		ThinkingTokens:   thinkingTokens,
+		OutputTokens:     outputTokens,
+		DurationMs:       elapsedMs,
+		TokensPerSecond:  tps,
+		Attempts:         1,
+	}
+}
+
 // GenerateCommit renvoie une proposition de commit au format Conventional Commits.
 func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, error) {
+	return m.GenerateCommitWithProgress(feedback, nil)
+}
+
+// GenerateCommitWithProgress simule la génération d'un commit avec remontée temps réel.
+func (m *MockClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -158,7 +444,7 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 		return m.CustomCommitProposal, nil
 	}
 
-	m.sleep(1400 * time.Millisecond)
+	metrics := m.simulateGenerationStream("mock-ia", 312, 42, 64, 1400*time.Millisecond, onProgress)
 
 	commitType := "refactor"
 	if forced := extractForcedType(feedback); forced != "" {
@@ -173,6 +459,7 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 			Subject:      "simplification du flux d'authentification et masquage des secrets",
 			Body:         fmt.Sprintf("Ajusté suite à la consigne : \"%s\".\nRevue des fonctions de token et séparation des couches.", feedback),
 			RawFormatted: fmt.Sprintf("%s(auth): simplification du flux d'authentification et masquage des secrets", commitType),
+			Metrics:      metrics,
 		}, nil
 	}
 
@@ -183,6 +470,7 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 		Subject:      "ajout de l'authentification OAuth2 sécurisée",
 		Body:         "Intègre la gestion des jetons d'accès et filtre automatiquement les variables d'environnement sensibles.",
 		RawFormatted: "feat(auth): ajout de l'authentification OAuth2 sécurisée\n\nIntègre la gestion des jetons d'accès et filtre automatiquement les variables d'environnement sensibles.",
+		Metrics:      metrics,
 	}, nil
 }
 
@@ -190,6 +478,17 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 func (m *MockClient) ApplyCommit(message string) (*models.ActionResult, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
+	}
+	// Comme le vrai backend : un commit est refusé tant qu'il reste des
+	// conflits, et il termine le merge simulé sinon.
+	if m.conflictsLoaded && m.conflictOperation != "none" && m.conflictOperation != "" {
+		if len(m.conflictFiles) > 0 {
+			return &models.ActionResult{
+				Success: false,
+				Error:   fmt.Sprintf("%d fichier(s) encore en conflit : résolvez-les avant de commiter", len(m.conflictFiles)),
+			}, nil
+		}
+		m.conflictOperation = "none"
 	}
 	m.sleep(400 * time.Millisecond)
 	return &models.ActionResult{
@@ -213,6 +512,11 @@ func (m *MockClient) Push() (*models.ActionResult, error) {
 
 // GetReleaseNotes synthétise les notes de version Markdown entre deux tags.
 func (m *MockClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
+	return m.GetReleaseNotesWithProgress(fromTag, toTag, nil)
+}
+
+// GetReleaseNotesWithProgress simule la génération de release notes avec progression temps réel.
+func (m *MockClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -220,7 +524,7 @@ func (m *MockClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNote
 		return m.CustomReleaseNotes, nil
 	}
 
-	m.sleep(1600 * time.Millisecond)
+	metrics := m.simulateGenerationStream("mock-ia", 540, 56, 148, 1600*time.Millisecond, onProgress)
 	md := fmt.Sprintf(`# Release Notes (%s ➔ %s)
 Date : %s
 
@@ -242,6 +546,7 @@ Date : %s
 		ToTag:       toTag,
 		Markdown:    md,
 		CommitCount: 14,
+		Metrics:     metrics,
 	}, nil
 }
 
@@ -320,10 +625,10 @@ func (m *MockClient) PingOllama() (*models.PingResponse, error) {
 	}, nil
 }
 
-// SaveMarkdownFile enregistre localement le fichier Markdown exporté.
-func (m *MockClient) SaveMarkdownFile(filename, content string) error {
-	path := filepath.Join(m.repoRoot, filename)
-	return os.WriteFile(path, []byte(content), 0644)
+// SaveMarkdownFile enregistre le fichier Markdown exporté dans le dépôt, à un
+// chemin relatif à sa racine, en créant les dossiers intermédiaires.
+func (m *MockClient) SaveMarkdownFile(relPath, content string) error {
+	return writeFileInRepo(m.repoRoot, relPath, content)
 }
 
 // IsDockerLLM indique si le mode Docker LLM est actif (toujours false en mock).

@@ -27,7 +27,7 @@ Ce fichier expose les primitives de notifications de bureau dans le package `ui`
   - **Windows** : Notifications Toast natives (Windows 10/11) ou ballons.
 - **Tolérance aux pannes (Fail-safe)** : en l'absence de serveur d'affichage ou en environnement d'intégration continue (CI), les erreurs d'envoi sont absorbées silencieusement sans perturber le flux utilisateur ni bloquer le terminal ;
 - **Non-bloquant** : l'envoi s'exécute dans un thread de fond (`goroutine`), garantissant que la navigation du TUI et les saisies clavier demeurent parfaitement fluides ;
-- **Débrayable** : configurable via la variable d'environnement `ENABLE_NOTIFICATIONS` et ajustable directement dans le menu de configuration `[3] Configuration`.
+- **Débrayable** : configurable via la variable d'environnement `ENABLE_NOTIFICATIONS` et ajustable directement dans le menu de configuration `[4] Configuration`.
 
 ## Commentaires de fonction (dupliqués du code source)
 

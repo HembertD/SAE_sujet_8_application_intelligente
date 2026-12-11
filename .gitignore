@@ -46,6 +46,7 @@ htmlcov/
 *.tmp
 *.temp
 .tmp-doc/
+/.tmp/
 
 # Copie du PDF versionné pour le site MkDocs (générée par la CI avant `mkdocs build`)
 docs/documentation.pdf

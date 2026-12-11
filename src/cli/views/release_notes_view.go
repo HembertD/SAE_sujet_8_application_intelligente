@@ -3,12 +3,41 @@ package views
 import (
 	"bufio"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	bridge "sae-git-bridge"
 	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 )
+
+// ReleaseNotesDir est le dossier, relatif à la racine du dépôt analysé, qui reçoit les release notes.
+const ReleaseNotesDir = "release-notes"
+
+var unsafeFileNameChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// ReleaseNotesFilePath renvoie le chemin relatif du fichier d'une génération :
+// un fichier par intervalle, pour ne jamais écraser les release notes d'une
+// autre version (ex: release-notes/v1.0.0_v1.1.0.md).
+func ReleaseNotesFilePath(from, to models.CommitItem) string {
+	return filepath.Join(ReleaseNotesDir, releaseRefLabel(from)+"_"+releaseRefLabel(to)+".md")
+}
+
+// releaseRefLabel nomme une borne par son tag (plus lisible), sinon par son SHA,
+// en remplaçant les caractères interdits dans un nom de fichier ("/" de
+// "release/1.0", ":" sous Windows...).
+func releaseRefLabel(c models.CommitItem) string {
+	label := c.Tag
+	if label == "" {
+		label = c.Sha
+	}
+	label = strings.Trim(unsafeFileNameChars.ReplaceAllString(label, "-"), "-.")
+	if label == "" {
+		return "inconnu"
+	}
+	return label
+}
 
 // ShowReleaseNotesFlow orchestre l'écran de génération de changelog / release notes avec sélection interactive des commits
 func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
@@ -80,10 +109,10 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	fromRef := startCommit.Sha
 	toRef := arrivalCommit.Sha
 
-	spinner := ui.NewSpinner(fmt.Sprintf("Extraction des commits (%s ➔ %s) et rédaction par le LLM...", fromRef, toRef))
-	spinner.Start()
-	notes, err := client.GetReleaseNotes(fromRef, toRef)
-	spinner.Stop("")
+	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
+	progress.Start()
+	notes, err := client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
+	progress.Stop()
 
 	isError := (err != nil) || (notes != nil && (!notes.Success || notes.Markdown == ""))
 	if isError {
@@ -95,10 +124,14 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 		}
 
 		ui.PrintErrorCard("Erreur de Génération des Release Notes", errMsg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [3] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
 			fmt.Sprintf("Vérifiez la validité de l'intervalle '%s ➔ %s'", fromRef, toRef),
 			"Vous pouvez retourner au menu principal avec [R]",
 		)
+		if notes != nil && notes.Metrics != nil && (notes.Metrics.DurationMs > 0 || notes.Metrics.TotalTokens > 0) {
+			ui.PrintInfo(fmt.Sprintf("Durée avant échec : %s  •  Tokens consommés : %d",
+				ui.FormatDurationMs(notes.Metrics.DurationMs), notes.Metrics.TotalTokens))
+		}
 
 		if notes == nil {
 			notes = &models.ReleaseNotesResponse{
@@ -118,6 +151,9 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 			lines = append(lines, l)
 		}
 		ui.PrintCard(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef), lines, width, ui.Magenta)
+		if notes.Metrics != nil {
+			ui.PrintGenerationMetricsCard(notes.Metrics, width)
+		}
 		fmt.Println()
 	}
 
@@ -125,7 +161,7 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	for {
 		fmt.Println(ui.Bold + "  Options :" + ui.Reset)
 		if !isError {
-			fmt.Printf("    %s[S]%s Sauvegarder dans un fichier RELEASE_NOTES.md\n", ui.Green+ui.Bold, ui.Reset)
+			fmt.Printf("    %s[S]%s Sauvegarder dans %s\n", ui.Green+ui.Bold, ui.Reset, ReleaseNotesFilePath(startCommit, arrivalCommit))
 		}
 		fmt.Printf("    %s[R]%s Retourner au menu principal\n\n", ui.Yellow+ui.Bold, ui.Reset)
 
@@ -146,11 +182,12 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 				)
 				continue
 			}
-			saveErr := client.SaveMarkdownFile("RELEASE_NOTES.md", notes.Markdown)
+			outPath := ReleaseNotesFilePath(startCommit, arrivalCommit)
+			saveErr := client.SaveMarkdownFile(outPath, notes.Markdown)
 			if saveErr != nil {
-				ui.PrintErrorCard("Échec d'Enregistrement", fmt.Sprintf("Erreur lors de l'enregistrement de RELEASE_NOTES.md : %v", saveErr))
+				ui.PrintErrorCard("Échec d'Enregistrement", fmt.Sprintf("Erreur lors de l'enregistrement de %s : %v", outPath, saveErr))
 			} else {
-				ui.PrintSuccess("Le fichier RELEASE_NOTES.md a été enregistré avec succès à la racine du dépôt !")
+				ui.PrintSuccess(fmt.Sprintf("Release notes enregistrées dans %s (à la racine du dépôt analysé).", outPath))
 			}
 			waitForEnter(reader)
 			return

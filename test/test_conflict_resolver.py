@@ -120,8 +120,89 @@ def test_validate_accepts_well_formed_resolution():
     assert error is None
 
 
+def test_validate_rejects_empty_resolved_code_and_empty_explanation():
+    err_code = cr._validate({"resolved_code": "   ", "explanation": "ok"})
+    assert err_code is not None and "resolved_code" in err_code
+
+    err_expl = cr._validate({"resolved_code": "x = 1", "explanation": ""})
+    assert err_expl is not None and "explanation" in err_expl
+
+
+def test_build_conflict_prompt_includes_surrounding_context():
+    conflict = ConflictSection(
+        file_path="calc.py",
+        ours="return int(a) + int(b)",
+        theirs="return round(a + b, 2)",
+        context_before="def total(a, b):",
+        context_after="# fin de total",
+    )
+    prompt = cr._build_conflict_prompt(conflict)
+
+    assert "def total(a, b):" in prompt
+    assert "# fin de total" in prompt
+    assert prompt.index("def total(a, b):") < prompt.index("return int(a)") < prompt.index("# fin de total")
+
+
+def test_build_conflict_prompt_omits_empty_context():
+    prompt = cr._build_conflict_prompt(ConflictSection(file_path="x.py", ours="a", theirs="b"))
+    assert "Contexte" not in prompt
+
+
 def test_mock_ai_delegates_without_network():
     with patch.object(config, "MOCK_AI", True):
         result = cr.suggest_conflict_resolution(SAMPLE_CONFLICT)
         assert result.resolved_code == SAMPLE_CONFLICT.ours
         assert "mockée" in result.explanation
+
+
+# Cas réel de la review de la PR #76 : corps de fonction Python indenté de 4 espaces.
+INDENTED_CONFLICT = ConflictSection(
+    file_path="calcul.py",
+    ours="    # Branche main : typage\n    return int(a) + int(b)",
+    theirs='    # Branche feature : ajout de log\n    print("Calcul...")\n    return a + b',
+)
+
+
+def test_lost_indentation_is_restored_end_to_end(monkeypatch):
+    """Le LLM a renvoyé le bloc sans ses 4 espaces : le code les rétablit."""
+    unindented = {
+        "resolved_code": 'print("Calcul...")\nreturn int(a) + int(b)',
+        "explanation": "Combine le log de feature et le typage de main.",
+    }
+    monkeypatch.setattr(cr.llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse(_ollama_payload(unindented)))
+
+    result = cr.suggest_conflict_resolution(INDENTED_CONFLICT)
+
+    assert result.resolved_code == '    print("Calcul...")\n    return int(a) + int(b)'
+
+
+def test_realign_keeps_relative_indentation_inside_block():
+    resolved = "if a is None:\n    return 0\nreturn a + b"
+    assert cr._realign_indentation(INDENTED_CONFLICT, resolved) == (
+        "    if a is None:\n        return 0\n    return a + b"
+    )
+
+
+def test_realign_leaves_correct_indentation_untouched():
+    resolved = '    print("Calcul...")\n    return int(a) + int(b)'
+    assert cr._realign_indentation(INDENTED_CONFLICT, resolved) == resolved
+
+
+def test_realign_leaves_deeper_indentation_untouched():
+    resolved = "    if a:\n        return int(a) + int(b)"
+    assert cr._realign_indentation(INDENTED_CONFLICT, resolved) == resolved
+
+
+def test_realign_does_nothing_for_top_level_code():
+    top_level = ConflictSection(file_path="x.py", ours="VALUE = 1", theirs="VALUE = 2")
+    assert cr._realign_indentation(top_level, "VALUE = 2") == "VALUE = 2"
+
+
+def test_realign_supports_tabs_and_ignores_blank_lines():
+    tabbed = ConflictSection(file_path="main.go", ours="\tx := 1\n\n\treturn x", theirs="\ty := 2\n\treturn y")
+    assert cr._realign_indentation(tabbed, "x := 1\n\nreturn x") == "\tx := 1\n\n\treturn x"
+
+
+def test_realign_uses_the_non_empty_side_only():
+    deleted_theirs = ConflictSection(file_path="calcul.py", ours="    return a", theirs="")
+    assert cr._realign_indentation(deleted_theirs, "return a") == "    return a"

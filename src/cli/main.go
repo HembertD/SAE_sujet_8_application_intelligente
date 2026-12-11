@@ -11,22 +11,57 @@ import (
 	"syscall"
 
 	bridge "sae-git-bridge"
+	"sae-git-cli/flags"
 	"sae-git-cli/ui"
 	"sae-git-cli/views"
 )
 
 func main() {
-	// Options de la ligne de commande
-	devFlag := flag.Bool("dev", false, "Active le mode développement (débloque les options de mock et leur modification)")
-	mockInterfaceFlag := flag.Bool("mockInterface", false, "Force la simulation complète de l'interface (mode démo sans Git ni Python, requiert --dev)")
-	mockIAFlag := flag.Bool("mockIA", false, "Force la simulation de l'IA hors-ligne sans serveur Ollama (requiert --dev)")
-	dockerLLMFlag := flag.Bool("docker-llm", false, "Force l'usage du serveur Ollama local via Docker")
-	repoFlag := flag.String("repo", ".", "Chemin du dépôt Git à analyser")
-	appFlag := flag.String("app-dir", "", "Chemin vers l'application Gitelligence (dossier contenant le .env applicatif)")
-	pythonBinFlag := flag.String("python-bin", "", "Chemin explicite vers l'interpréteur Python à utiliser (surcharge le .env et .venv)")
+	// 1. Interception prioritaire et immédiate de l'aide et de la version.
+	// --help prime sur --version si les deux sont fournis.
+	// Cela garantit un code de retour 0 sans charger Python, ni TUI, ni Git.
+	if ui.IsHelpRequested(os.Args[1:]) {
+		ui.PrintHelp(os.Stdout)
+		os.Exit(0)
+	}
+	if ui.IsVersionRequested(os.Args[1:]) {
+		ui.PrintVersion(os.Stdout)
+		os.Exit(0)
+	}
+
+	// 2. Options de la ligne de commande standard (l'aide d'erreur va sur stderr)
+	flag.Usage = func() {
+		ui.PrintHelp(os.Stderr)
+	}
+
+	devFlag := flags.Dev
+	mockInterfaceFlag := flags.MockInterface
+	mockIAFlag := flags.MockIA
+	dockerLLMFlag := flags.DockerLLM
+	repoFlag := flags.Repo
+	appFlag := flags.AppDir
+	pythonBinFlag := flags.PythonBin
+	modelFlag := flags.Model
 	flag.Parse()
 
-	// Si un interpréteur Python est explicitement passé en argument CLI, il surcharge l'environnement
+	// Seuls les mocks sont réservés au développement. --python-bin est une
+	// option d'utilisation normale : elle exécute le vrai backend Python.
+	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
+		flagName := "--mockIA"
+		if *mockInterfaceFlag && *mockIAFlag {
+			flagName = "--mockIA et --mockInterface"
+		} else if *mockInterfaceFlag {
+			flagName = "--mockInterface"
+		}
+		ui.PrintErrorCard(
+			"Mode Développeur Requis",
+			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
+			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
+		)
+		os.Exit(1)
+	}
+
+	// Appliquée après les contrôles bloquants : surcharge de l'interpréteur Python.
 	if *pythonBinFlag != "" {
 		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
 	}
@@ -40,21 +75,6 @@ func main() {
 		os.Exit(0)
 	}()
 	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
-
-	// En CLI, les flags de mock nécessitent impérativement le mode --dev
-	if !*devFlag && (*mockIAFlag || *mockInterfaceFlag) {
-		flagName := "--mockIA"
-		if *mockInterfaceFlag && *mockIAFlag {
-			flagName = "--mockIA et --mockInterface"
-		} else if *mockInterfaceFlag {
-			flagName = "--mockInterface"
-		}
-		ui.PrintErrorCard("Mode Développeur Requis",
-			fmt.Sprintf("L'utilisation de %s nécessite obligatoirement le flag --dev.", flagName),
-			fmt.Sprintf("Exemple d'exécution : ./git-generator --dev %s", flagName),
-		)
-		os.Exit(1)
-	}
 
 	forceMockInterface := *mockInterfaceFlag
 	forceMockIA := *mockIAFlag
@@ -93,8 +113,8 @@ func main() {
 					mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
 				}
 			}
-			hints = append(hints, "Pour initialiser l'environnement et installer les dépendances : python scripts/setup_python_env.py")
-			hints = append(hints, "Ou définissez PYTHON_BIN=/chemin/vers/votre/python dans votre .env")
+			hints = append(hints, "Pour initialiser l'environnement et installer les dépendances : "+bridge.SetupEnvCommand())
+			hints = append(hints, "Ou définissez PYTHON_BIN="+bridge.PythonBinExample()+" dans votre .env")
 
 			ui.PrintErrorCard("Environnement Python Invalide", mainMsg, hints...)
 			os.Exit(1)
@@ -107,12 +127,25 @@ func main() {
 	client := bridge.NewBackendClientWithAppRoot(absRepoPath, appRoot, forceMockInterface, forceMockIA, forceDockerLLM)
 	reader := bufio.NewReader(os.Stdin)
 
+	// Choix du modèle IA (#111) : --model prime sur le .env pour la session,
+	// puis vérification unique que le modèle est bien installé sur le serveur.
+	modelSource := views.ModelFromDefault
+	if model := strings.TrimSpace(*modelFlag); model != "" {
+		bridge.SetSessionModel(model)
+		modelSource = views.ModelFromFlag
+	} else if bridge.ReadModelFromEnvFile(appRoot) != "" {
+		modelSource = views.ModelFromEnvFile
+	}
+	if !views.CheckModelAtStartup(reader, client, modelSource) {
+		fmt.Printf("\n  %s👋 Aucun modèle sélectionné : arrêt de Gitelligence.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
+		return
+	}
+
 	// Boucle principale du TUI
 	for {
 		// Récupération de l'état du dépôt auprès du backend Python
 		status, errStatus := client.GetRepoStatus()
 		if errStatus != nil {
-			// En cas d'erreur inattendue, on crée un statut dégradé
 			status = nil
 		}
 
@@ -124,8 +157,10 @@ func main() {
 		case "2":
 			views.ShowReleaseNotesFlow(reader, client, status)
 		case "3":
+			views.ShowConflictFlow(reader, client, status)
+		case "4":
 			views.ShowConfigFlow(reader, client, status, *devFlag)
-		case "4", "q", "Q":
+		case "5", "q", "Q":
 			ui.ClearTerminal()
 			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Gitelligence ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 			return

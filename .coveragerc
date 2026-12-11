@@ -1,0 +1,10 @@
+[run]
+source = src/git_commit_release_notes_generator
+branch = True
+parallel = True
+relative_files = True
+
+[report]
+show_missing = True
+skip_empty = True
+precision = 1

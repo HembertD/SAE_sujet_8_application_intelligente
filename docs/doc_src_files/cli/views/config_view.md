@@ -8,7 +8,8 @@ Ce module permet de visualiser et de modifier les paramètres opérationnels de 
 
 ## Responsabilités
 
-- afficher les paramètres actuellement appliqués issus du fichier d'environnement `.env` situé à la racine du projet (URL, Modèle, Timeout, Notifications IA, statut `LLM via Docker` et `Conteneur Docker`, ainsi que l'interpréteur Python résolu avec indication du mode `.venv` ou `PYTHON_BIN`) ; en mode Docker, l'URL affichée est l'adresse réellement utilisée (`http://localhost:11434`) ; les statuts `Mock Interface` et `Mock IA` ne sont affichés que si l'application a été lancée avec `--dev` ;
+- afficher les paramètres actuellement appliqués issus du fichier d'environnement `.env` situé à la racine du projet dans une carte structurée en sections `Serveur Ollama` et `Environnement` (URL, Modèle, Timeout, Notifications IA, statut `LLM via Docker` et `Conteneur Docker`, ainsi que l'interpréteur Python résolu avec indication du mode `.venv` ou `PYTHON_BIN`) ; en mode Docker, l'URL affichée est l'adresse réellement utilisée (`http://localhost:11434`) ; les statuts `Mock Interface` et `Mock IA` sont regroupés dans une section `Développement (--dev)` et ne sont affichés que si l'application a été lancée avec `--dev` ;
+- présenter les actions dans une seconde carte `Actions Disponibles`, structurée en `Diagnostic`, `Paramètres` et `Navigation`, avec une courte description de chaque action ; les touches et le prompt `Votre choix (T/P/M/D/R)` restent inchangés ;
 - afficher l'état réel du conteneur Ollama (`En cours`, `Arrêté` ou `Indisponible`) en interrogeant `docker compose ps -q ollama`, indépendamment du réglage `USE_DOCKER_LLM` ;
 - signaler explicitement les états incohérents : si `LLM via Docker` est activé mais que le conteneur est arrêté, un avertissement rappelle le modèle configuré (modifiable avec `[M]`) et la commande `docker compose logs -f ollama` ; si le conteneur tourne alors que le mode Docker est désactivé, l'interface invite à utiliser `[D]` ;
 - **Action [T] (Test Ping)** : exécuter un diagnostic réseau vers l'API Ollama réellement utilisée (`http://localhost:11434` en mode Docker, sinon l'URL du `.env`, ou simulation instantanée si Mock IA actif), mesurer la latence en millisecondes et lister l'ensemble des modèles d'IA installés sur le serveur ;
@@ -21,7 +22,7 @@ Ce module permet de visualiser et de modifier les paramètres opérationnels de 
 
 ## Points clés
 
-- **Présentation lisible du menu** : les actions sont séparées par des filets discrets qui distinguent les opérations (`T`, `P`, `M`, `D`) de la sortie (`R`). Les libellés sont raccourcis et alignés, sans changer les touches ni les comportements attendus ;
+- **Présentation structurée du menu** : la configuration est regroupée par domaine et les actions sont présentées dans une carte `PrintCard` commune aux autres vues. Les sections `Diagnostic`, `Paramètres` et `Navigation` facilitent le repérage sans changer les touches ni les comportements attendus ;
 - **Conformité stricte aux exigences d'évaluation** : respect de la règle d'or "tout doit être dans un `.env`, aucune recompilation requise lors d'un changement de modèle ou d'adresse" ;
 - **Diagnostic intégré complet** : permet de valider instantanément si le serveur de l'IUT (`10.22.28.190:11434`) répond et si l'environnement d'exécution Python autonome ou personnalisé est opérationnel ;
 - **Pilotage Docker sans détour** : la ligne `Conteneur Docker` et l'action `[D]` rendent l'état et le cycle de vie du conteneur Ollama visibles et actionnables directement depuis l'écran Configuration, sans passer par l'édition du `.env` avec `[M]` ;
@@ -34,6 +35,7 @@ Interface d'administration et de diagnostic du front-end, garantissant la config
 ## Commentaires de fonction (dupliqués du code source)
 
 - `ShowConfigFlow()` : Affiche et gère le flux interactif de configuration, incluant l'affichage de l'état du conteneur, l'activation/désactivation de `USE_DOCKER_LLM` et le lancement/arrêt du conteneur Ollama Docker avec barre de progression.
+- `printConfigActions()` : Affiche les actions de l'écran Configuration dans une carte structurée par usage, avec les mêmes composants que les autres vues.
 - `toggleDockerLLM()` : Active ou désactive le mode Docker et synchronise le conteneur Ollama via `StartDockerOllama` / `StopDockerOllama`, puis persiste `USE_DOCKER_LLM` dans le `.env`. Après un démarrage, l'état réel est revérifié : si le conteneur s'est déjà arrêté (modèle inexistant, échec du pull), une erreur explicite est affichée et le mode Docker n'est pas activé.
 - `printDockerUnavailable()` : Affiche un diagnostic lorsque l'état du conteneur ne peut pas être interrogé (Docker arrêté, binaire absent, `docker-compose.yml` manquant).
 - `dockerErrorDetail()` : Extrait le message d'erreur le plus pertinent d'une action Docker.

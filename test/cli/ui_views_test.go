@@ -570,6 +570,42 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 	}
 }
 
+func TestConfigMenuPresentation(t *testing.T) {
+	fc := &fakeViewClient{cfgResp: &models.ConfigResponse{
+		OllamaBaseURL:       "http://localhost:11434",
+		OllamaModel:         "gemma4:26b",
+		TimeoutS:            30,
+		EnableNotifications: true,
+		ResolvedPythonBin:   "/project/.venv/bin/python",
+		MockAI:              true,
+	}}
+
+	output := captureStdout(t, func() {
+		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("R\n")), fc, nil, true)
+	})
+
+	for _, expected := range []string{
+		"Configuration Active",
+		"Serveur Ollama",
+		"Environnement",
+		"Développement (--dev)",
+		"Actions Disponibles",
+		"Diagnostic",
+		"Paramètres",
+		"Navigation",
+		"[T]",
+		"[P]",
+		"[M]",
+		"[D]",
+		"[R]",
+		"Votre choix (T/P/M/D/R)",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("présentation Configuration sans %q :\n%s", expected, output)
+		}
+	}
+}
+
 func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 	ui.SetNotificationsEnabled(false)
 	defer ui.SetNotificationsEnabled(true)

@@ -1,31 +1,14 @@
-"""Génère le PDF de la documentation utilisateur à partir de mkdocs.yml.
-
-Contrairement à l'ancien livrable, le PDF ne contient que la section
-"Documentation utilisateur" : la documentation miroir technique reste sur le
-site MkDocs mais n'est plus incluse dans le document PDF.
-"""
-from __future__ import annotations
-
-import re
+from pathlib import Path
 import shutil
 import subprocess
-from datetime import date
-from pathlib import Path
-from typing import Any
 
 import yaml
 
+
 ROOT = Path(__file__).resolve().parents[1]
-USER_SECTION = "Documentation utilisateur"
-IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
-LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
-# Les légendes italiques sous les captures servent sur le site MkDocs ; dans
-# le PDF, Pandoc génère déjà une légende "Figure N: ..." : on les retire.
-CAPTION_RE = re.compile(r"^\*[^\n]+\*\s*$", re.M)
 
 
-def collect_pages(entry: Any, pages: list[tuple[str, str]], seen: set[str]) -> None:
-    """Collecte récursivement les couples (titre, chemin) sans doublon."""
+def collect_pages(entry, pages, seen):
     if isinstance(entry, dict):
         for title, value in entry.items():
             if isinstance(value, str):
@@ -40,126 +23,22 @@ def collect_pages(entry: Any, pages: list[tuple[str, str]], seen: set[str]) -> N
             collect_pages(item, pages, seen)
 
 
-def collect_user_pages(config: dict[str, Any]) -> list[tuple[str, str]]:
-    """Renvoie uniquement les pages de la section Documentation utilisateur."""
-    for entry in config.get("nav", []):
-        if isinstance(entry, dict) and USER_SECTION in entry:
-            pages: list[tuple[str, str]] = []
-            collect_pages(entry[USER_SECTION], pages, set())
-            if not pages:
-                raise ValueError(f"Aucune page trouvée dans la section '{USER_SECTION}'.")
-            return pages
-    raise ValueError(
-        f"Section '{USER_SECTION}' introuvable dans mkdocs.yml : "
-        "le PDF utilisateur ne peut pas être généré."
-    )
-
-
-def git_version() -> str:
-    """Renvoie une version lisible du dépôt pour la page de couverture."""
-    commands = (
-        ["git", "describe", "--tags", "--always"],
-        ["git", "rev-parse", "--short", "HEAD"],
-    )
-    for command in commands:
-        try:
-            result = subprocess.run(
-                command,
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        except OSError:
-            continue
-        value = result.stdout.strip()
-        if result.returncode == 0 and value:
-            return value
-    return "inconnue"
-
-
-def rewrite_image_paths(text: str, file_path: Path) -> str:
-    """Rend les images locales accessibles depuis le Markdown concaténé."""
-
-    def replace(match: re.Match[str]) -> str:
-        alt, src = match.group(1), match.group(2).strip()
-        if src.startswith(("http://", "https://", "data:", "/")):
-            return match.group(0)
-        image_path = (file_path.parent / src).resolve()
-        if not image_path.exists():
-            return match.group(0)
-        # Borner la largeur ET la hauteur : les captures portrait occupaient
-        # toute la hauteur de texte et leur légende débordait sur le pied de page.
-        return f"![{alt}]({image_path}){{width=82%,height=62%,keepaspectratio}}"
-
-    return IMAGE_RE.sub(replace, text)
-
-
-def pandoc_slug(heading: str) -> str:
-    """Reproduit l'identifiant automatique de Pandoc pour un titre H1."""
-    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading)
-    cleaned = re.sub(r"[`*_]", "", cleaned)
-    cleaned = "".join(ch for ch in cleaned if ch.isalnum() or ch in " -_")
-    return re.sub(r"\s+", "-", cleaned.strip()).lower()
-
-
-def first_heading(text: str) -> str | None:
-    """Renvoie le premier titre H1 d'un fichier Markdown."""
-    for line in text.splitlines():
-        if line.startswith("# "):
-            return line[2:].strip()
-    return None
-
-
-def rewrite_markdown_links(text: str, file_path: Path) -> str:
-    """Convertit les liens .md relatifs en ancres internes du PDF."""
-
-    def replace(match: re.Match[str]) -> str:
-        label, target = match.group(1), match.group(2).strip()
-        if target.startswith(("http://", "https://", "mailto:", "data:", "#")):
-            return match.group(0)
-        path_part = target.split("#", 1)[0].split("?", 1)[0]
-        if not path_part.endswith(".md"):
-            return match.group(0)
-        target_path = (file_path.parent / path_part).resolve()
-        if not target_path.exists():
-            return match.group(0)
-        heading = first_heading(target_path.read_text(encoding="utf-8"))
-        if not heading:
-            return match.group(0)
-        return f"[{label}](#{pandoc_slug(heading)})"
-
-    return LINK_RE.sub(replace, text)
-
-
-def build_markdown() -> Path:
+def build_markdown():
     mkdocs_path = ROOT / "mkdocs.yml"
     config = yaml.safe_load(mkdocs_path.read_text(encoding="utf-8"))
-    pages = collect_user_pages(config)
+    pages = []
+    collect_pages(config.get("nav", []), pages, set())
 
     content = [
-        r"\begin{titlepage}",
-        r"\centering",
-        r"\vspace*{2.5cm}",
-        r"{\color{GitBlue}\fontsize{42}{50}\selectfont\bfseries Gitelligence}",
-        r"",
-        r"\vspace{0.4cm}",
-        r"{\color{GitCyan}\fontsize{20}{26}\selectfont Documentation utilisateur}",
-        r"",
-        r"\vspace{1.2cm}",
-        r"{\large Assistant Git intelligent}",
-        r"",
-        r"\vfill",
-        rf"Date de génération : {date.today().isoformat()}",
-        r"",
-        rf"Version du dépôt : {git_version()}",
-        r"",
-        r"\end{titlepage}",
-        r"\newpage",
+        "# Documentation technique - SAE Application intelligente",
+        "",
+        "---",
+        "",
+        "## Table des matières",
         "",
         r"\tableofcontents",
         "",
-        r"\newpage",
+        "---",
         "",
     ]
 
@@ -172,27 +51,18 @@ def build_markdown() -> Path:
                 f"Missing Markdown file referenced in mkdocs.yml: {relative_path}"
             )
 
-        text = file_path.read_text(encoding="utf-8").strip()
-        text = CAPTION_RE.sub("", text)
-        text = rewrite_markdown_links(text, file_path)
-        text = rewrite_image_paths(text, file_path)
-        # La plupart des pages commencent déjà par leur propre titre H1 : ne pas
-        # en ajouter un second basé sur le titre de navigation, sinon le PDF
-        # affiche le grand titre en doublon.
-        if text.startswith("# "):
-            content.extend((text, "", "---", ""))
-        else:
-            clean_title = title.strip() if title else file_path.stem.replace("_", " ").title()
-            content.extend((f"# {clean_title}", "", text, "", "---", ""))
+        text = file_path.read_text(encoding="utf-8")
+        clean_title = title.strip() if title else file_path.stem.replace("_", " ").title()
+        content.extend((f"# {clean_title}", "", text.strip(), "", "---", ""))
 
     output = ROOT / ".tmp-doc" / "documentation.md"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(content).strip() + "\n", encoding="utf-8")
-    print(f"Generated {output} with {len(pages)} user documentation pages.")
+    print(f"Generated {output} with {len(pages)} documentation pages.")
     return output
 
 
-def main() -> None:
+def main():
     required_tools = ("pandoc", "xelatex")
     missing_tools = [tool for tool in required_tools if shutil.which(tool) is None]
     if missing_tools:
@@ -200,8 +70,8 @@ def main() -> None:
         raise SystemExit(
             f"Dependance manquante : {missing}. Installez-la avec :\n"
             "sudo apt-get update && sudo apt-get install -y pandoc "
-            "texlive-xetex texlive-latex-recommended texlive-latex-extra "
-            "texlive-fonts-recommended fonts-lato lmodern"
+            "texlive-xetex texlive-latex-recommended "
+            "texlive-fonts-recommended lmodern"
         )
 
     markdown_path = build_markdown()
@@ -211,22 +81,21 @@ def main() -> None:
             str(markdown_path.relative_to(ROOT)),
             "--from=markdown+raw_tex",
             "--standalone",
+            "--toc",
             "--number-sections",
             "--pdf-engine=xelatex",
             "-V",
-            "geometry:margin=0.6in",
+            "geometry:margin=1in",
             "-V",
             "colorlinks=true",
             "-V",
-            "linkcolor=black",
+            "linkcolor=blue",
             "-V",
-            "urlcolor=GitBlue",
+            "urlcolor=blue",
             "-V",
-            "mainfont=Lato",
+            "mainfont=DejaVu Sans",
             "-V",
             "monofont=DejaVu Sans Mono",
-            "--include-in-header",
-            str(ROOT / "assets" / "pdf" / "style.tex"),
             "-o",
             "documentation.pdf",
         ],

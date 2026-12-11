@@ -13,7 +13,6 @@ Ce module isole l'ensemble de la logique de localisation, de lecture et d'écrit
 - **Lecture typée (`LoadConfigFromEnv`)** : parse les variables `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_S`, `MOCK_INTERFACE`, `MOCK_AI`, `USE_DOCKER_LLM` et `ENABLE_NOTIFICATIONS`, ainsi que `PYTHON_BIN`, et résout l'interpréteur actif (`ResolvedPythonBin`).
 - **Résolution et mise à jour de l'interpréteur Python (`ReadPythonBinFromEnv`, `WritePythonBinSetting`)** : lit et écrit `PYTHON_BIN` dans le fichier `.env` applicatif et synchronise la variable d'environnement du processus (`os.Setenv`/`os.Unsetenv`). Permet de basculer à chaud entre un interpréteur dédié et la détection automatique du `.venv`.
 - **Persistance atomique (`WriteEnvFile` / `WriteEnvFileWithDockerLLM` / `WriteNotificationsSetting`)** : sauvegarde à chaud les réglages dans le `.env` à la racine de l'application (y compris `MOCK_INTERFACE`, `MOCK_AI`, `USE_DOCKER_LLM` et `ENABLE_NOTIFICATIONS`), purge préventivement tout fichier `.env` ou `.env.exemple` résiduel dans `src/`, et **préserve** les paramètres non gérés par cet écran (ex: `OLLAMA_NUM_CTX`, `PYTHON_BIN`) au lieu de les écraser silencieusement. `WriteEnvFile` (ancienne signature sans paramètre Docker) relit la valeur existante de `USE_DOCKER_LLM` et la conserve au lieu de la forcer à `false`.
-- **Modèle de session (`SetSessionModel`, `SessionModel`, `ReadModelFromEnvFile`) — issue #111** : `SetSessionModel` mémorise en mémoire un modèle choisi pour la session (flag `--model` ou choix au démarrage non enregistré). `LoadConfigFromEnv` le fait primer sur `OLLAMA_MODEL` du `.env` sans jamais écrire le fichier, et `PythonClient` le transmet donc au backend via `OLLAMA_MODEL`. Toute sauvegarde par `WriteEnvFileWithDockerLLM` efface le modèle de session : le `.env`, qui contient alors le modèle affiché à l'utilisateur, redevient la seule source de vérité. `ReadModelFromEnvFile` renvoie la valeur brute de `OLLAMA_MODEL` dans le `.env` (chaîne vide si absente ou vide), ce qui permet à `main.go` de savoir si un modèle a réellement été configuré ou si le défaut `gemma4:26b` s'applique.
 - **Parsing booléen robuste (`ParseBoolFromString`)** : interprète les représentations usuelles (`true`, `1`, `yes`, `oui`, `false`, `0`, etc.).
 
 ## Points clés
@@ -48,9 +47,7 @@ Précisions issues des commentaires retirés de `env.go` :
 - `ReadPythonBinFromEnv()` : Lit l'interpréteur Python explicitement configuré, sinon chaîne vide.
 - `WritePythonBinSetting()` : Enregistre ou réinitialise la variable PYTHON_BIN dans le .env applicatif.
 - `WriteEnvFile()` : Écrit la configuration dans le fichier .env applicatif en **conservant** la valeur existante de `USE_DOCKER_LLM` (le mode Docker ou le serveur IUT n'est donc pas changé par une simple sauvegarde de configuration).
-- `WriteEnvFileWithDockerLLM()` : Écrit la configuration avec la valeur explicite de USE_DOCKER_LLM, puis efface le modèle de session.
-- `SetSessionModel()` / `SessionModel()` : Définit ou lit le modèle utilisé pour la session sans modifier le .env.
-- `ReadModelFromEnvFile()` : Renvoie OLLAMA_MODEL tel qu'écrit dans le .env applicatif, ou une chaîne vide.
+- `WriteEnvFileWithDockerLLM()` : Écrit la configuration avec la valeur explicite de USE_DOCKER_LLM.
 - `ReadDockerLLMSettingFromEnv()` : Lit l'activation du serveur Ollama via Docker depuis l'environnement.
 - `ReadEnableNotificationsFromEnv()` : Lit l'activation des notifications de bureau depuis l'environnement.
 - `WriteNotificationsSetting()` : Persiste l'activation des notifications dans le fichier .env applicatif.

@@ -4,7 +4,7 @@ Cette section décrit la documentation technique associée aux tests du projet.
 
 ## Objet
 
-Le dossier `test/` contient les tests unitaires, d’intégration et de bout en bout (E2E). Cette documentation permet de comprendre le rôle de chaque test et la stratégie de validation du projet.
+Le dossier `test/` contient les tests unitaires, d’intégration et de situation. Cette documentation permet de comprendre le rôle de chaque test et la stratégie de validation du projet.
 
 ## Types de tests présents
 
@@ -12,7 +12,7 @@ Le dossier `test/` contient les tests unitaires, d’intégration et de bout en 
 - tests de wrapper Git : validation de l’interaction avec Git
 - tests Ollama LLM : vérification des appels et réponses du modèle
 - golden diffs : tests sur des sorties attendues
-- tests E2E : scénarios complets automatisés via `repo_factory.py` et `MOCK_AI` (backend et CLI PTY)
+- tests de situation : scénarios réalistes du projet
 
 ## Organisation
 

@@ -1,7 +1,6 @@
 package bridge
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -45,11 +44,10 @@ func NewPythonClient(repoRoot string) *PythonClient {
 // programme avant d'en arriver là quand le mode mock-interface n'est pas actif.
 func NewPythonClientWithAppRoot(repoRoot, appRoot string) *PythonClient {
 	if appRoot == "" {
-		if isTestDir(repoRoot) {
-			appRoot = repoRoot
-		} else {
-			appRoot = FindAppRoot(repoRoot)
-		}
+		appRoot = FindAppRoot()
+	}
+	if isTestDir(repoRoot) {
+		appRoot = repoRoot
 	}
 	pyBin, err := resolvePythonBin(appRoot)
 
@@ -154,41 +152,6 @@ func VerifyPythonEnvironment(appRoot string) (*PythonEnvReport, error) {
 	return runPythonProbe(pyBin, appRoot, mode)
 }
 
-// SystemPythonCommandFor renvoie la commande à taper dans un terminal pour lancer
-// l'interpréteur Python du système : "python" sous Windows, "python3" ailleurs
-// (beaucoup de distributions Linux, dont Ubuntu/Debian, n'ont pas de "python").
-// Sert uniquement aux messages d'aide : l'application elle-même n'utilise
-// jamais l'interpréteur système (cf. ResolvePythonBin).
-func SystemPythonCommandFor(goos string) string {
-	if goos == "windows" {
-		return "python"
-	}
-	return "python3"
-}
-
-// SystemPythonCommand applique SystemPythonCommandFor à l'OS courant.
-func SystemPythonCommand() string {
-	return SystemPythonCommandFor(runtime.GOOS)
-}
-
-// SetupEnvCommand renvoie la commande d'initialisation du .venv adaptée à l'OS courant.
-func SetupEnvCommand() string {
-	return SystemPythonCommand() + " scripts/setup_python_env.py"
-}
-
-// PythonBinExampleFor renvoie un exemple de valeur PYTHON_BIN dans le format de chemin de l'OS.
-func PythonBinExampleFor(goos string) string {
-	if goos == "windows" {
-		return `C:\chemin\vers\python.exe`
-	}
-	return "/chemin/vers/python3"
-}
-
-// PythonBinExample applique PythonBinExampleFor à l'OS courant.
-func PythonBinExample() string {
-	return PythonBinExampleFor(runtime.GOOS)
-}
-
 // VerifyPythonCandidate teste un interpréteur candidat avant d'autoriser sa sauvegarde dans la configuration :
 // - Si isAuto est true : teste l'environnement virtuel local (<appRoot>/.venv).
 // - Sinon : teste le binaire personnalisé spécifié (avec tolérance 'activate' -> 'python').
@@ -206,7 +169,7 @@ func VerifyPythonCandidate(appRoot string, candidatePyBin string, isAuto bool) (
 			venvPy = filepath.Join(appRoot, ".venv", "bin", "python")
 		}
 		if fi, err := os.Stat(venvPy); err != nil || fi.IsDir() {
-			return nil, fmt.Errorf("aucun environnement virtuel .venv valide trouvé dans %s (exécutez : %s)", appRoot, SetupEnvCommand())
+			return nil, fmt.Errorf("aucun environnement virtuel .venv valide trouvé dans %s (exécutez scripts/setup_python_env.py)", appRoot)
 		}
 		targetPy = venvPy
 		mode = "Automatique (.venv)"
@@ -242,7 +205,7 @@ func CheckPythonEnvironment(appRoot string) error {
 		} else if report.AppLoadError != "" {
 			details = append(details, fmt.Sprintf("erreur chargement backend : %s", report.AppLoadError))
 		}
-		details = append(details, "Pour installer les dépendances nécessaires, exécutez :\n    "+SetupEnvCommand())
+		details = append(details, "Pour installer les dépendances nécessaires, exécutez :\n    python scripts/setup_python_env.py")
 		return fmt.Errorf("environnement Python invalide : %s", strings.Join(details, "\n"))
 	}
 	return nil
@@ -298,12 +261,11 @@ func ResolvePythonBin(appRoot string) (string, error) {
 	}
 
 	return "", fmt.Errorf(
-		"Aucun environnement Python valide n'a été trouvé.\n"+
-			"Pour initialiser l'environnement de l'application, exécutez :\n"+
-			"    %s\n\n"+
-			"Pour utiliser un interpréteur existant, renseignez PYTHON_BIN dans votre .env :\n"+
-			"    PYTHON_BIN=%s",
-		SetupEnvCommand(), PythonBinExample(),
+		"Aucun environnement Python valide n'a été trouvé.\n" +
+			"Pour initialiser l'environnement de l'application, exécutez :\n" +
+			"    python scripts/setup_python_env.py\n\n" +
+			"Pour utiliser un interpréteur existant, renseignez PYTHON_BIN dans votre .env :\n" +
+			"    PYTHON_BIN=/chemin/vers/votre/python",
 	)
 }
 
@@ -311,8 +273,8 @@ func resolvePythonBin(appRoot string) (string, error) {
 	return ResolvePythonBin(appRoot)
 }
 
-// buildPythonCommand prépare la commande Python avec PYTHONPATH et variables d'environnement applicatives.
-func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
+// runPythonCommand exécute la commande Python et récupère stdout
+func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
 	if p.pythonBinErr != nil {
 		return nil, p.pythonBinErr
 	}
@@ -390,98 +352,17 @@ func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 		fmt.Sprintf("SMART_COMMIT_APP_ROOT=%s", p.appRoot),
 	)
 	cmd.Env = env
-	return cmd, nil
-}
-
-// runPythonCommand exécute la commande Python et récupère stdout
-func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
-	cmd, err := p.buildPythonCommand(args...)
-	if err != nil {
-		return nil, err
-	}
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	if err != nil {
 		return nil, fmt.Errorf("%v (détail stderr : %s)", err, strings.TrimSpace(stderr.String()))
 	}
 
 	return stdout.Bytes(), nil
-}
-
-type pythonStreamEnvelope struct {
-	Event string          `json:"event"`
-	Data  json.RawMessage `json:"data,omitempty"`
-}
-
-// runPythonStreamingCommand exécute le backend Python avec --stream et remonte les événements de progression en temps réel.
-func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.GenerationProgress), args ...string) ([]byte, error) {
-	streamArgs := append(append([]string(nil), args...), "--stream")
-	cmd, err := p.buildPythonCommand(streamArgs...)
-	if err != nil {
-		return nil, err
-	}
-
-	stdoutPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("impossible d'ouvrir le flux stdout Python : %w", err)
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("impossible de démarrer Python : %w", err)
-	}
-
-	scanner := bufio.NewScanner(stdoutPipe)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-
-	var finalPayload []byte
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-
-		var env pythonStreamEnvelope
-		if errUnmarshal := json.Unmarshal(line, &env); errUnmarshal != nil {
-			continue
-		}
-
-		switch env.Event {
-		case "progress":
-			if onProgress != nil {
-				var prog models.GenerationProgress
-				if json.Unmarshal(line, &prog) == nil {
-					onProgress(prog)
-				}
-			}
-		case "result":
-			if len(env.Data) > 0 {
-				finalPayload = append([]byte(nil), env.Data...)
-			}
-		default:
-			if env.Event == "" {
-				finalPayload = append([]byte(nil), line...)
-			}
-		}
-	}
-
-	scanErr := scanner.Err()
-	waitErr := cmd.Wait()
-	if waitErr != nil {
-		return nil, fmt.Errorf("%v (détail stderr : %s)", waitErr, strings.TrimSpace(stderr.String()))
-	}
-	if scanErr != nil {
-		return nil, fmt.Errorf("erreur de lecture du flux Python : %w", scanErr)
-	}
-	if len(finalPayload) == 0 {
-		return nil, fmt.Errorf("réponse finale absente du backend Python (stderr : %s)", strings.TrimSpace(stderr.String()))
-	}
-
-	return finalPayload, nil
 }
 
 // IsMock indique si le client est en mode test.
@@ -536,23 +417,12 @@ func (p *PythonClient) StageAll() (*models.ActionResult, error) {
 
 // GenerateCommit demande au backend Python d'interroger le LLM avec le diff
 func (p *PythonClient) GenerateCommit(feedback string) (*models.CommitProposal, error) {
-	return p.GenerateCommitWithProgress(feedback, nil)
-}
-
-// GenerateCommitWithProgress interroge le backend Python en mode streaming lorsque onProgress est fourni.
-func (p *PythonClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
 	args := []string{"--action", "generate-commit"}
 	if strings.TrimSpace(feedback) != "" {
 		args = append(args, "--feedback", feedback)
 	}
 
-	var out []byte
-	var err error
-	if onProgress != nil {
-		out, err = p.runPythonStreamingCommand(onProgress, args...)
-	} else {
-		out, err = p.runPythonCommand(args...)
-	}
+	out, err := p.runPythonCommand(args...)
 	if err != nil {
 		return nil, err
 	}
@@ -601,19 +471,7 @@ func (p *PythonClient) Push() (*models.ActionResult, error) {
 
 // GetReleaseNotes demande à Python de générer les notes de version entre deux tags
 func (p *PythonClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesResponse, error) {
-	return p.GetReleaseNotesWithProgress(fromTag, toTag, nil)
-}
-
-// GetReleaseNotesWithProgress génère les notes de version en remontant la progression en temps réel.
-func (p *PythonClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
-	args := []string{"--action", "release-notes", "--from", fromTag, "--to", toTag}
-	var out []byte
-	var err error
-	if onProgress != nil {
-		out, err = p.runPythonStreamingCommand(onProgress, args...)
-	} else {
-		out, err = p.runPythonCommand(args...)
-	}
+	out, err := p.runPythonCommand("--action", "release-notes", "--from", fromTag, "--to", toTag)
 	if err != nil {
 		return nil, err
 	}
@@ -688,41 +546,10 @@ func (p *PythonClient) PingOllama() (*models.PingResponse, error) {
 	return &ping, nil
 }
 
-// SaveMarkdownFile écrit le changelog exporté dans le dépôt analysé, à un
-// chemin relatif à sa racine, en créant les dossiers intermédiaires.
-func (p *PythonClient) SaveMarkdownFile(relPath, content string) error {
-	return writeFileInRepo(p.repoRoot, relPath, content)
-}
-
-// writeFileInRepo écrit content dans <racine Git>/relPath et crée les dossiers
-// manquants (ex: release-notes/). La racine est recherchée depuis repoRoot :
-// --repo peut désigner un sous-dossier du dépôt, que le backend Python accepte.
-func writeFileInRepo(repoRoot, relPath, content string) error {
-	path := filepath.Join(FindGitRoot(repoRoot), relPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
+// SaveMarkdownFile écrit localement le changelog exporté
+func (p *PythonClient) SaveMarkdownFile(filename, content string) error {
+	path := filepath.Join(p.repoRoot, filename)
 	return os.WriteFile(path, []byte(content), 0644)
-}
-
-// FindGitRoot remonte depuis dir jusqu'au dossier contenant ".git" (dossier,
-// ou fichier pour un worktree ou un sous-module). Renvoie dir tel quel s'il
-// n'est dans aucun dépôt.
-func FindGitRoot(dir string) string {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return dir
-	}
-	for current := abs; ; {
-		if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
-			return current
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return dir
-		}
-		current = parent
-	}
 }
 
 // IsDockerLLM indique si le mode Docker LLM est activé.
@@ -1019,104 +846,6 @@ func (p *PythonClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse,
 		Logs:      string(out),
 		TailLines: tailLines,
 	}, nil
-}
-
-// runActionResult exécute une action Python qui renvoie un ActionResult. Un refus
-// métier (success=false) devient une erreur portant le message du backend : pour
-// les conflits, l'interface ne doit jamais confondre un refus avec un succès.
-func (p *PythonClient) runActionResult(args ...string) (*models.ActionResult, error) {
-	out, err := p.runPythonCommand(args...)
-	if err != nil {
-		return nil, err
-	}
-	var res models.ActionResult
-	if err := json.Unmarshal(out, &res); err != nil {
-		return nil, fmt.Errorf("réponse inattendue du backend Python : %w", err)
-	}
-	if !res.Success {
-		msg := res.Error
-		if msg == "" {
-			msg = "le backend a refusé l'opération sans préciser la raison"
-		}
-		return &res, fmt.Errorf("%s", msg)
-	}
-	return &res, nil
-}
-
-// ListConflicts demande au backend l'opération en cours et ses fichiers en conflit.
-func (p *PythonClient) ListConflicts() (*models.ConflictListResponse, error) {
-	out, err := p.runPythonCommand("--action", "list-conflicts")
-	if err != nil {
-		return nil, err
-	}
-	var res models.ConflictListResponse
-	if err := json.Unmarshal(out, &res); err != nil {
-		return nil, fmt.Errorf("impossible de décoder la liste des conflits : %w", err)
-	}
-	if !res.Success {
-		return &res, fmt.Errorf("%s", res.Error)
-	}
-	return &res, nil
-}
-
-// ResolveConflict demande une proposition de résolution IA. Le backend
-// n'écrit rien sur disque : c'est ApplyConflict qui le fera après validation.
-func (p *PythonClient) ResolveConflict(filePath string) (*models.ConflictResolution, error) {
-	return p.ResolveConflictWithProgress(filePath, nil)
-}
-
-// ResolveConflictWithProgress interroge l'IA en mode streaming lorsque onProgress
-// est fourni, pour afficher la progression comme la génération de commit.
-func (p *PythonClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
-	args := []string{"--action", "resolve-conflict", "--file", filePath}
-	var out []byte
-	var err error
-	if onProgress != nil {
-		out, err = p.runPythonStreamingCommand(onProgress, args...)
-	} else {
-		out, err = p.runPythonCommand(args...)
-	}
-	if err != nil {
-		return nil, err
-	}
-	var res models.ConflictResolution
-	if err := json.Unmarshal(out, &res); err != nil {
-		return nil, fmt.Errorf("impossible de décoder la proposition de résolution : %w", err)
-	}
-	if !res.Success {
-		return &res, fmt.Errorf("%s", res.Error)
-	}
-	return &res, nil
-}
-
-// ApplyConflict écrit le contenu validé par l'utilisateur et marque le fichier
-// résolu. Le contenu transite par un fichier temporaire : un fichier source
-// entier dépasserait la limite d'une ligne de commande Windows (~32 000 caractères).
-func (p *PythonClient) ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error) {
-	tmp, err := os.CreateTemp("", "gitelligence-resolution-*.txt")
-	if err != nil {
-		return nil, fmt.Errorf("impossible de créer le fichier temporaire de résolution : %w", err)
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if _, err := tmp.WriteString(resolvedContent); err != nil {
-		tmp.Close()
-		return nil, fmt.Errorf("impossible d'écrire la résolution temporaire : %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return nil, fmt.Errorf("impossible de finaliser la résolution temporaire : %w", err)
-	}
-	return p.runActionResult("--action", "apply-conflict", "--file", filePath, "--resolved-content-file", tmpPath)
-}
-
-// TakeSide résout un conflit en gardant entièrement une version ("ours" ou "theirs").
-func (p *PythonClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
-	return p.runActionResult("--action", "take-side", "--file", filePath, "--side", side)
-}
-
-// AbortOperation annule le merge, rebase, cherry-pick ou revert en cours.
-func (p *PythonClient) AbortOperation() (*models.ActionResult, error) {
-	return p.runActionResult("--action", "abort-operation")
 }
 
 // SaveConfigWithDockerLLM persiste la configuration avec l'option USE_DOCKER_LLM explicite.

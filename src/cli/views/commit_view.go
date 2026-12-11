@@ -16,18 +16,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	ui.PrintBanner(status)
 	width := 72
 
-	// Pendant un conflit, proposer « git add -A » indexerait les fichiers avec
-	// leurs marqueurs <<<<<<< : la résolution passe par l'écran dédié.
-	if status != nil && status.ConflictCount > 0 {
-		ui.PrintErrorCard("Conflits Non Résolus",
-			fmt.Sprintf("%s est en cours avec %d fichier(s) en conflit : impossible de créer un commit classique.",
-				capitalize(operationLabel(status.Operation)), status.ConflictCount),
-			"Résolvez-les depuis le menu principal, option [3] Résoudre les conflits.",
-		)
-		waitForEnter(reader)
-		return
-	}
-
 	fmt.Println(ui.Bold + ui.Cyan + "📝 [ÉTAPE 1/4] Analyse des modifications locales" + ui.Reset)
 	fmt.Println()
 
@@ -55,9 +43,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			spinnerStage.Start()
 			res, stageErr := client.StageAll()
 			spinnerStage.Stop("")
-			if stageErr == nil && (res == nil || !res.Success) {
-				stageErr = fmt.Errorf("%s", actionError(res))
-			}
 
 			if stageErr != nil {
 				ui.PrintErrorCard("Indexation Git", fmt.Sprintf("Erreur lors de l'indexation (git add -A) : %v", stageErr))
@@ -87,9 +72,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		if !isError {
 			fmt.Println()
 			ui.PrintCommitCard(proposal.Type, proposal.Scope, proposal.Subject, proposal.Body, width)
-			if proposal.Metrics != nil {
-				ui.PrintGenerationMetricsCard(proposal.Metrics, width)
-			}
 			fmt.Println()
 		}
 
@@ -128,9 +110,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			spinnerCommit.Start()
 			res, errCommit := client.ApplyCommit(finalMessage)
 			spinnerCommit.Stop("")
-			if errCommit == nil && (res == nil || !res.Success) {
-				errCommit = fmt.Errorf("%s", actionError(res))
-			}
 
 			if errCommit != nil {
 				ui.PrintErrorCard("Échec du Commit", fmt.Sprintf("Impossible d'appliquer le commit Git : %v", errCommit))
@@ -150,9 +129,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 				spinnerPush.Start()
 				resPush, errPush := client.Push()
 				spinnerPush.Stop("")
-				if errPush == nil && (resPush == nil || !resPush.Success) {
-					errPush = fmt.Errorf("%s", actionError(resPush))
-				}
 
 				if errPush != nil {
 					ui.PrintErrorCard("Échec du Push", fmt.Sprintf("Impossible de pousser vers le dépôt distant : %v", errPush),
@@ -201,17 +177,17 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	}
 }
 
-// generateCommit encapsule l'appel au LLM avec affichage temps réel (tokens/durée) et gestion standardisée des erreurs
+// generateCommit encapsule l'appel au LLM avec spinner et gestion standardisée des erreurs
 func generateCommit(client bridge.BackendClient, feedback string) (*models.CommitProposal, bool) {
-	actionLabel := "Génération du commit"
+	actionLabel := "Génération du message de commit avec le LLM..."
 	if feedback != "" {
-		actionLabel = "Régénération avec consigne"
+		actionLabel = fmt.Sprintf("Régénération avec consigne : \"%s\"...", feedback)
 	}
 
-	progress := ui.NewLiveProgress(actionLabel)
-	progress.Start()
-	proposal, errGen := client.GenerateCommitWithProgress(feedback, progress.Update)
-	progress.Stop()
+	spinnerLLM := ui.NewSpinner(actionLabel)
+	spinnerLLM.Start()
+	proposal, errGen := client.GenerateCommit(feedback)
+	spinnerLLM.Stop("")
 
 	isError := (errGen != nil) || (proposal != nil && (!proposal.Success || proposal.Subject == "" || strings.ToLower(proposal.Type) == "erreur"))
 	if isError {
@@ -223,15 +199,11 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 		}
 
 		ui.PrintErrorCard("Erreur de Génération du Commit", errMsg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [3] Configuration)",
 			"Réessayez avec une consigne [R] ou imposez un type [T]",
 			"Ou saisissez manuellement votre message [M]",
 			"Vous pouvez aussi annuler l'opération et revenir au menu principal [A]",
 		)
-		if proposal != nil && proposal.Metrics != nil && (proposal.Metrics.DurationMs > 0 || proposal.Metrics.TotalTokens > 0) {
-			ui.PrintInfo(fmt.Sprintf("Durée avant échec : %s  •  Tokens consommés : %d",
-				ui.FormatDurationMs(proposal.Metrics.DurationMs), proposal.Metrics.TotalTokens))
-		}
 
 		if proposal == nil {
 			proposal = &models.CommitProposal{
@@ -449,3 +421,4 @@ func promptForcedType(reader *bufio.Reader, client bridge.BackendClient) (*model
 	proposal, isErr := generateCommit(client, feedback)
 	return proposal, isErr, false
 }
+

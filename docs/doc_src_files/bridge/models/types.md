@@ -14,19 +14,7 @@ Représente l'état contextuel du dépôt Git transmis par Python :
 - `RepoPath` (`string`) : chemin absolu de la racine du dépôt ;
 - `Branch` (`string`) : nom de la branche courante ;
 - `StagedCount` (`int`) : nombre de fichiers indexés (`staged`) prêts pour le commit ;
-- `UnstagedCount` (`int`) : nombre de fichiers modifiés non indexés ;
-- `Operation` (`string`) : opération Git en cours (`none`, `merge`, `rebase`, `cherry-pick`, `revert`) ;
-- `ConflictCount` (`int`) : nombre de fichiers encore en conflit ;
-- `MergeMessage` (`string`) : message préparé par Git pour terminer l'opération (ex : `Merge branch 'feature'`).
-
-La méthode `HasOperationInProgress()` (sûre sur un pointeur `nil`) indique si une opération est en cours. Le bandeau et le menu l'utilisent pour signaler le conflit.
-
-### Conflits : ConflictFile, ConflictListResponse, ConflictSection & ConflictResolution
-Structures des actions `list-conflicts` et `resolve-conflict` du backend (voir `core.md`) :
-- `ConflictFile` : un fichier en conflit (`Path`, `ConflictType` comme `both_modified` ou `deleted_by_them`, `ResolutionSupported`, `IsBinary`, `Reason`, `SectionCount`) ;
-- `ConflictListResponse` : l'opération en cours (`Operation`, `InProgress`), le message de fin préparé par Git (`MergeMessage`) et la liste `Conflicts` ;
-- `ConflictSection` : une zone `<<<<<<<` / `>>>>>>>` avec ses versions (`Base`, `Ours`, `Theirs`), la proposition de l'IA (`ResolvedCode`) et son explication (`Explanation`) ;
-- `ConflictResolution` : la proposition complète pour un fichier (`Sections` et `ResolvedFullContent`, le fichier entier reconstruit), et les métriques de génération (`Metrics`, `*GenerationMetrics`, absent si le backend n'en fournit pas). Rien n'est écrit sur disque tant que l'utilisateur ne l'a pas validée.
+- `UnstagedCount` (`int`) : nombre de fichiers modifiés non indexés.
 
 ### DiffFile
 Détail d'un fichier extrait du diff Git par le backend :
@@ -42,12 +30,7 @@ Proposition de commit générée par le modèle LLM au format Conventional Commi
 - `Scope` (`string`, optionnel) : sous-système concerné ;
 - `Subject` (`string`) : message descriptif concis ;
 - `Body` (`string`, optionnel) : explications détaillées de la modification ;
-- `RawFormatted` (`string`) : message assemblé prêt pour `git commit` ;
-- `Metrics` (`*GenerationMetrics`, optionnel) : consommation de tokens et durées mesurées par le backend.
-
-### GenerationMetrics & GenerationProgress
-- `GenerationMetrics` : bilan final transmis dans `CommitProposal` et `ReleaseNotesResponse` (`Model`, `PromptTokens`, `CompletionTokens`, `TotalTokens`, `ThinkingTokens`, `OutputTokens`, `DurationMs`, `ServerDurationMs`, `TokensPerSecond`, `Attempts`).
-- `GenerationProgress` : événement NDJSON temps réel reçu pendant le streaming (`Phase`, `Detail`, `Model`, `Attempt`, `PromptTokens`, `CompletionTokens`, `TotalTokens`, `ElapsedMs`, `TokensPerSecond`, `PromptEstimated`).
+- `RawFormatted` (`string`) : message assemblé prêt pour `git commit`.
 
 ### ConfigResponse, PingResponse & DockerStatusResponse
 - `ConfigResponse` : paramètres de configuration lus dans le `.env` applicatif (`OllamaBaseURL`, `OllamaModel`, `TimeoutS`, `EnableNotifications`, `MockInterface`, `MockAI`, `DockerLLM`, `PythonBin`, `ResolvedPythonBin`).
@@ -63,7 +46,7 @@ Contrat d'interface formel entre la sortie standard JSON du backend Python et le
 Précisions issues des commentaires retirés de `types.go` et non redondantes avec les sections ci-dessus :
 
 - `DiffResponse` contient la liste des fichiers en attente (`Files`) et les métadonnées associées (`Success`, `Error`, `StagedCount`).
-- `ActionResult` représente le retour d'une action exécutée par Python (`commit`, `stage`, `push`, `save`, et pour les conflits `apply-conflict`, `take-side`, `abort-operation`), avec `Message`, `Sha`, `Error` et `Result` optionnels. `Result` précise l'issue de `take-side` : `kept` (version gardée) ou `deleted` (fichier supprimé).
+- `ActionResult` représente le retour d'une action exécutée par Python (`commit`, `stage`, `push`, `save`), avec `Message`, `Sha` et `Error` optionnels.
 - `DockerStatusResponse` distingue l'échec d'interrogation (`Success=false` + `Error`) de l'absence de conteneur actif (`Success=true`, `Running=false`), afin que l'interface puisse afficher `Indisponible` sans confondre cet état avec un conteneur simplement arrêté.
 - `ReleaseNotesResponse` contient le texte Markdown synthétisé par le LLM (`Markdown`), encadré par `FromTag` / `ToTag` et `CommitCount`.
 - Le champ `Status` de `DiffFile` reprend les codes Git usuels (`M`, `A`, `D`, `R`, etc.).

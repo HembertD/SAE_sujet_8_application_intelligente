@@ -1,5 +1,5 @@
 site_name: Gitelligence - Application intelligente
-site_description: Documentation utilisateur et technique de Gitelligence
+site_description: Documentation technique de Gitelligence
 site_url: https://hembertd.github.io/SAE_sujet_8_application_intelligente/
 
 theme:
@@ -13,17 +13,7 @@ extra_javascript:
   - javascripts/dev_marker.js
 
 nav:
-  - Documentation utilisateur:
-      - Accueil: index.md
-      - Démarrage rapide: utilisateur/demarrage-rapide.md
-      - Installation: utilisateur/installation.md
-      - Configuration: utilisateur/configuration.md
-      - Prise en main: utilisateur/prise-en-main.md
-      - Générer un message de commit: utilisateur/generer-un-commit.md
-      - Générer des release notes: utilisateur/generer-des-release-notes.md
-      - Conflits Git: utilisateur/conflits-git.md
-      - Ollama et Docker: utilisateur/ollama-et-docker.md
-      - Dépannage: utilisateur/depannage.md
+  - Accueil: index.md
 
   - Documentation technique:
       - Code source:
@@ -39,25 +29,18 @@ nav:
               - Notifications: doc_src_files/bridge/notifications/notification.md
           - CLI Go:
               - Point d'entrée: doc_src_files/cli/main.md
-              - Version: doc_src_files/cli/version/version.md
-              - Drapeaux CLI: doc_src_files/cli/flags/flags.md
               - Module Go: doc_src_files/cli/go_mod.md
               - UI:
                   - Boîtes: doc_src_files/cli/ui/box.md
                   - Notifications: doc_src_files/cli/ui/notification.md
-                  - Progression temps réel: doc_src_files/cli/ui/progress.md
+                  - Sélecteur: doc_src_files/cli/ui/selector.md
                   - Spinner: doc_src_files/cli/ui/spinner.md
                   - Styles: doc_src_files/cli/ui/styles.md
-                  - Sélecteur: doc_src_files/cli/ui/selector.md
-                  - Sélecteur de menu: doc_src_files/cli/ui/menu_selector.md
-                  - Aide: doc_src_files/cli/ui/help.md
               - Vues:
                   - Menu: doc_src_files/cli/views/menu_view.md
                   - Commit: doc_src_files/cli/views/commit_view.md
                   - Config: doc_src_files/cli/views/config_view.md
-                  - Choix du modèle: doc_src_files/cli/views/model_view.md
                   - Release notes: doc_src_files/cli/views/release_notes_view.md
-                  - Conflits: doc_src_files/cli/views/conflict_view.md
           - GUI Wails:
               - Point d'entrée: doc_src_files/gui/main.md
               - Orchestrateur App: doc_src_files/gui/app.md
@@ -75,11 +58,9 @@ nav:
                   - mock_llm: doc_src_files/git_commit_release_notes_generator/ollama_client/mock_llm.md
                   - conflict_resolver: doc_src_files/git_commit_release_notes_generator/ollama_client/conflict_resolver.md
                   - release_notes: doc_src_files/git_commit_release_notes_generator/ollama_client/release_notes.md
-                  - vision: doc_src_files/git_commit_release_notes_generator/ollama_client/vision.md
                   - Prompt système: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/commit_message_system.md
                   - Prompt résolution de conflit: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/conflict_resolution_system.md
                   - Prompt release notes: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/release_notes_system.md
-                  - Prompt description d'image: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/image_description_system.md
               - Services:
                   - __init__: doc_src_files/git_commit_release_notes_generator/service/__init__.md
                   - core: doc_src_files/git_commit_release_notes_generator/service/core.md
@@ -93,55 +74,42 @@ nav:
           - Dockerfile: doc_src_files/Dockerfile.md
           - Docker Compose: doc_src_files/docker-compose.md
           - Entrypoint: doc_src_files/entrypoint.md
-      - CLI Go (référence technique): explication_go_cli.md
+      - CLI Go (guide): explication_go_cli.md
+
       - Tests:
           - Présentation: doc_test_files/README.md
           - Core (point d'entrée): doc_test_files/test_core.md
           - Configuration: doc_test_files/test_config.md
           - Git wrapper: doc_test_files/test_git_wrapper.md
-          - Contexte de merge: doc_test_files/test_git_wrapper_merge.md
           - Intégration Git wrapper (slow): doc_test_files/test_integration_git_wrapper_slow.md
           - Ollama LLM: doc_test_files/test_ollama_llm.md
           - Ollama LLM (slow, réseau réel): doc_test_files/test_ollama_llm_slow.md
           - Mock IA: doc_test_files/test_mock_ai.md
           - Résolution de conflits: doc_test_files/test_conflict_resolver.md
           - Release notes: doc_test_files/test_release_notes.md
-          - Vision (images): doc_test_files/test_vision.md
           - Golden diffs: doc_test_files/fixtures/golden_diffs.md
           - Golden diffs (slow, réseau réel): doc_test_files/test_golden_diffs_slow.md
-          - Entrypoint Docker: doc_test_files/test_entrypoint.md
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
-              - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
               - Notifications: doc_test_files/cli/notification_test.md
-              - Vues & UI: doc_test_files/cli/ui_views_test.md
-              - Écran des conflits: doc_test_files/cli/conflict_view_test.md
-              - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
-              - Choix du modèle: doc_test_files/cli/model_view_test.md
-              - Progression temps réel: doc_test_files/cli/progress_test.md
-              - Aide CLI: doc_test_files/cli/help_test.md
-              - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md
           - GUI Wails:
               - Orchestrateur App: doc_test_files/gui/app_test.md
-          - Tests E2E:
-              - Fabrique de dépôts: doc_test_files/e2e/repo_factory.md
-              - Utilitaires E2E: doc_test_files/e2e/helpers.md
-              - Scénarios backend: doc_test_files/e2e/test_e2e_backend_scenarios.md
-              - CLI PTY (binaire Go): doc_test_files/e2e/test_e2e_cli_pty.md
+          - Tests de situation:
+              - Initialisation: doc_test_files/situation_test/init_test.md
+              - Désinitialisation: doc_test_files/situation_test/deinit_test.md
+
       - CI et déploiement:
           - Déploiement de la documentation: deploiement_documentation.md
           - Tests automatiques via GitHub Actions: deploiement_tests_workflows.md
-      - Monitoring:
-          - Sprint 00: monitoring/sprint-00.md
-          - Sprint 01: monitoring/sprint-01.md
-          - Sprint 02: monitoring/sprint-02.md
-          - Sprint 03: monitoring/sprint-03.md
-          - Sprint 04: monitoring/sprint-04.md
-          - Sprint 05: monitoring/sprint-05.md
-          - Sprint 06: monitoring/sprint-06.md
-          - Sprint 07: monitoring/sprint-07.md
-          - Sprint 08: monitoring/sprint-08.md
-          - Sprint 09: monitoring/sprint-09.md
-          - Sprint 10: monitoring/sprint-10.md
-          - Sprint 11: monitoring/sprint-11.md
+
+  - Monitoring:
+      - Sprint 00: monitoring/sprint-00.md
+      - Sprint 01: monitoring/sprint-01.md
+      - Sprint 02: monitoring/sprint-02.md
+      - Sprint 03: monitoring/sprint-03.md
+      - Sprint 04: monitoring/sprint-04.md
+      - Sprint 05: monitoring/sprint-05.md
+      - Sprint 06: monitoring/sprint-06.md
+      - Sprint 07: monitoring/sprint-07.md
+      - Sprint 08: monitoring/sprint-08.md

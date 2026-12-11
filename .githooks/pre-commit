@@ -2,12 +2,12 @@
 set -eu
 
 if ! git diff --cached --name-only --diff-filter=ACMR \
-  | grep -Eq '^(mkdocs\.yml|docs/.*\.md|scripts/generate_documentation_pdf\.py|assets/pdf/.*\.tex)$'; then
+  | grep -Eq '^(mkdocs\.yml|docs/.*\.md|scripts/generate_documentation_pdf\.py)$'; then
     exit 0
 fi
 
-if ! git diff --quiet -- mkdocs.yml docs/ scripts/generate_documentation_pdf.py assets/pdf/ \
-  || [ -n "$(git ls-files --others --exclude-standard -- mkdocs.yml docs/ scripts/generate_documentation_pdf.py assets/pdf/)" ]; then
+if ! git diff --quiet -- mkdocs.yml docs/ scripts/generate_documentation_pdf.py \
+  || [ -n "$(git ls-files --others --exclude-standard -- mkdocs.yml docs/ scripts/generate_documentation_pdf.py)" ]; then
     printf 'Stage all documentation changes before generating documentation.pdf.\n' >&2
     exit 1
 fi
@@ -15,19 +15,5 @@ fi
 repository_root=$(git rev-parse --show-toplevel)
 cd "$repository_root"
 
-# Le .venv du projet en priorité (il contient déjà PyYAML), sinon l'interpréteur
-# système sous le nom propre à l'OS : "python" sous Windows (Git Bash), où
-# "python3" est souvent un raccourci vers le Microsoft Store, "python3" ailleurs.
-if [ -x .venv/Scripts/python.exe ]; then
-    python_bin=.venv/Scripts/python.exe
-elif [ -x .venv/bin/python ]; then
-    python_bin=.venv/bin/python
-else
-    case "$(uname -s)" in
-        MINGW*|MSYS*|CYGWIN*) python_bin=python ;;
-        *) python_bin=python3 ;;
-    esac
-fi
-
-"$python_bin" scripts/generate_documentation_pdf.py
+python3 scripts/generate_documentation_pdf.py
 git add -- documentation.pdf

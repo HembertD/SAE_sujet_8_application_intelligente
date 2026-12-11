@@ -8,7 +8,7 @@ Ce module génère le Markdown des release notes entre deux tags, via Ollama, en
 
 ## Périmètre
 
-Ce module ne lit ni n'écrit aucun fichier, ne résout pas les tags Git (rôle du `GitWrapper`, module B) et n'écrit rien sur `stdout`. Le mode hors-ligne (`MOCK_AI`) est géré de manière transparente au niveau du transport HTTP dans `llm.py`. L'appelant (`service/core.py::action_release_notes`) ne doit **pas** remplacer silencieusement un échec de cette fonction par un contenu généré autrement (cf. `bug_relase_note.md`) : toute exception doit remonter comme un échec explicite.
+Ce module ne lit ni n'écrit aucun fichier, ne résout pas les tags Git (rôle du `GitWrapper`, module B) et n'écrit rien sur `stdout`. Le mode hors-ligne (`MOCK_AI`) est géré en interne. L'appelant (`service/core.py::action_release_notes`) ne doit **pas** remplacer silencieusement un échec de cette fonction par un contenu généré autrement (cf. `bug_relase_note.md`) : toute exception doit remonter comme un échec explicite.
 
 ## Flux de travail
 
@@ -25,7 +25,7 @@ Ce module ne lit ni n'écrit aucun fichier, ne résout pas les tags Git (rôle d
 - validation : le code rejette tout `markdown` manquant ou vide ;
 - robustesse : même mécanisme de retry unique que les autres générateurs du module (validation métier ET contenu non-JSON) ;
 - réutilisation : s'appuie sur `llm.call_chat_json()` (socle HTTP partagé) plutôt que de dupliquer un troisième appel Ollama indépendant ;
-- simulation hors-ligne : si `config.MOCK_AI` est activé, le transport HTTP dans `llm.py` simule la réponse `/api/chat`, permettant à `generate_release_notes()` d'exécuter toute sa chaîne (prompts, `call_chat_json`, validation).
+- simulation hors-ligne : si `config.MOCK_AI` est activé, délègue à `mock_llm.mock_release_notes()` sans requête réseau.
 
 ## Fonctions exposées
 

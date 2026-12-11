@@ -14,30 +14,18 @@ import json
 import logging
 import sys
 import time
-from pathlib import Path
 
-from typing import Any, Callable
-
-from git_commit_release_notes_generator.models import DiffFile
-from git_commit_release_notes_generator.ollama_client.conflict_resolver import (
-    suggest_conflict_resolution,
-)
 from git_commit_release_notes_generator.ollama_client.exceptions import (
     CommitMessageValidationError,
-    ConflictResolutionError,
     OllamaCallError,
 )
 from git_commit_release_notes_generator.ollama_client.llm import (
     check_ollama_reachable,
     generate_commit_message,
     ping_ollama,
-    track_generation,
 )
 from git_commit_release_notes_generator.ollama_client.release_notes import (
     generate_release_notes,
-)
-from git_commit_release_notes_generator.ollama_client.vision import (
-    describe_image_change,
 )
 from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
 
@@ -49,12 +37,7 @@ def action_status(repo_path: str = ".") -> dict:
     """Renvoie l'état du dépôt Git pour le TUI Go.
 
     Format attendu côté Go :
-    {"is_git_repo": bool, "repo_path": str, "branch": str, "staged_count": int, "unstaged_count": int,
-     "operation": str, "conflict_count": int, "merge_message": str}
-
-    `operation` vaut none, merge, rebase, cherry-pick ou revert : l'interface
-    doit orienter vers la résolution des conflits plutôt que vers un commit
-    classique tant que `conflict_count` > 0.
+    {"is_git_repo": bool, "repo_path": str, "branch": str, "staged_count": int, "unstaged_count": int}
     """
     try:
         wrapper = GitWrapper(repo_path)
@@ -70,21 +53,12 @@ def action_status(repo_path: str = ".") -> dict:
         except Exception:
             branch = "HEAD"
 
-        # Nombre de fichiers indexés (staged). Les fichiers en conflit (U) sont
-        # exclus : ils ne sont pas prêts à être commités, et l'interface
-        # affichait sinon "Staged : 1" avec une liste de fichiers vide.
+        # Nombre de fichiers indexés (staged)
         try:
-            staged_count = len(wrapper.get_staged_file_names())
+            staged_lines = [l for l in repo.git.diff("--cached", "--name-only").splitlines() if l.strip()]
+            staged_count = len(staged_lines)
         except Exception:
             staged_count = 0
-
-        try:
-            state = wrapper.get_git_state()
-            operation = state.operation
-            conflict_count = len(wrapper.get_unmerged_paths())
-            merge_message = wrapper.get_merge_message()
-        except Exception:
-            operation, conflict_count, merge_message = "none", 0, ""
 
         # Nombre de fichiers non indexés (unstaged + untracked)
         try:
@@ -99,9 +73,6 @@ def action_status(repo_path: str = ".") -> dict:
             "branch": branch,
             "staged_count": staged_count,
             "unstaged_count": unstaged_count,
-            "operation": operation,
-            "conflict_count": conflict_count,
-            "merge_message": merge_message,
         }
     except Exception as e:
         logger.debug(f"action_status non git repo: {e}")
@@ -161,17 +132,6 @@ def action_stage_all(repo_path: str = ".") -> dict:
     """
     try:
         wrapper = GitWrapper(repo_path)
-        # Pendant un conflit, `git add -A` indexerait les fichiers avec leurs
-        # marqueurs <<<<<<< et Git les considérerait comme résolus.
-        unresolved = wrapper.get_unmerged_paths()
-        if unresolved:
-            return {
-                "success": False,
-                "error": (
-                    f"Conflits non résolus ({', '.join(unresolved)}) : résolvez-les avant d'indexer, "
-                    "sinon les marqueurs de conflit seraient indexés comme une résolution."
-                ),
-            }
         wrapper.repo.git.add("-A")
         return {
             "success": True,
@@ -185,22 +145,15 @@ def action_stage_all(repo_path: str = ".") -> dict:
         }
 
 
-def action_generate_commit(
-    repo_path: str = ".",
-    feedback: str = "",
-    *,
-    stream_callback: Callable[[dict[str, Any]], None] | None = None,
-) -> dict:
+def action_generate_commit(repo_path: str = ".", feedback: str = "") -> dict:
     """Génère une proposition de message de commit via le LLM.
 
     Format attendu côté Go :
-    {"success": bool, "type": str, "scope": str, "subject": str, "body": str, "raw_formatted": str, "metrics": dict}
+    {"success": bool, "type": str, "scope": str, "subject": str, "body": str, "raw_formatted": str}
     """
-    start_wall = time.perf_counter()
     try:
         wrapper = GitWrapper(repo_path)
         diff_files = wrapper.get_staged_diff()
-        image_changes = wrapper.get_staged_image_changes()
     except Exception as e:
         logger.error(f"action_generate_commit git error: {e}")
         return {"success": False, "error": str(e)}
@@ -211,61 +164,22 @@ def action_generate_commit(
             "error": "Aucune modification indexée (staged) exploitable pour le modèle LLM.",
         }
 
-    reachable, ping_error = check_ollama_reachable(validate_model=True)
+    reachable, ping_error = check_ollama_reachable()
     if not reachable:
-        logger.warning(f"Serveur Ollama non joignable ou modèle absent : {ping_error}")
+        logger.warning(f"Serveur Ollama non joignable : {ping_error}")
         return {
             "success": False,
             "error": ping_error or "Serveur Ollama non joignable.",
         }
 
-    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
-        # Les images sont déjà dans diff_files comme binaires sans contenu : on
-        # remplace leur entrée par la description du modèle de vision (appelé ici
-        # seulement, get_staged_diff() restant sans réseau). Si la description
-        # échoue, l'entrée binaire reste : le LLM sait au moins que le fichier a changé.
-        all_diff_files = list(diff_files)
-        index_by_path = {f.path: i for i, f in enumerate(all_diff_files)}
-        for idx, image in enumerate(image_changes, 1):
-            tracker.set_phase("vision", detail=f"{image.path} ({idx}/{len(image_changes)})")
-            try:
-                description = describe_image_change(
-                    image.path, image.status, image.new_bytes, old_image=image.old_bytes
-                )
-            except Exception as e:
-                logger.warning(f"Description visuelle de '{image.path}' échouée, gardé comme binaire : {e}")
-                continue
-            described = DiffFile(
-                path=image.path,
-                status=image.status,
-                added=0,
-                removed=0,
-                is_binary=False,
-                patch=f"[Analyse visuelle] {description}",
-            )
-            if image.path in index_by_path:
-                all_diff_files[index_by_path[image.path]] = described
-            else:
-                all_diff_files.append(described)
-
-        tracker.set_phase("prompt", detail="Analyse du diff Git...")
-        try:
-            msg = generate_commit_message(all_diff_files, feedback=feedback)
-        except (OllamaCallError, CommitMessageValidationError, ValueError) as e:
-            logger.warning(f"Génération commit échouée : {e}")
-            metrics = tracker.to_metrics()
-            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
-            return {"success": False, "error": str(e), "metrics": metrics.to_dict()}
-        except Exception as e:
-            logger.error(f"Erreur inattendue génération commit : {e}")
-            metrics = tracker.to_metrics()
-            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
-            return {"success": False, "error": f"Erreur inattendue : {e}", "metrics": metrics.to_dict()}
-
-    metrics = tracker.to_metrics()
-    if msg.metrics is not None and metrics.total_tokens == 0:
-        metrics = msg.metrics
-    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+    try:
+        msg = generate_commit_message(diff_files, feedback=feedback)
+    except (OllamaCallError, CommitMessageValidationError, ValueError) as e:
+        logger.warning(f"Génération commit échouée : {e}")
+        return {"success": False, "error": str(e)}
+    except Exception as e:
+        logger.error(f"Erreur inattendue génération commit : {e}")
+        return {"success": False, "error": f"Erreur inattendue : {e}"}
 
     raw_formatted = f"{msg.type}" + (f"({msg.scope})" if msg.scope else "") + f": {msg.subject}"
     if msg.body:
@@ -278,7 +192,6 @@ def action_generate_commit(
         "subject": msg.subject,
         "body": msg.body or "",
         "raw_formatted": raw_formatted,
-        "metrics": metrics.to_dict(),
     }
 
 
@@ -337,19 +250,12 @@ def action_push(repo_path: str = ".") -> dict:
         }
 
 
-def action_release_notes(
-    repo_path: str = ".",
-    from_tag: str = "",
-    to_tag: str = "",
-    *,
-    stream_callback: Callable[[dict[str, Any]], None] | None = None,
-) -> dict:
+def action_release_notes(repo_path: str = ".", from_tag: str = "", to_tag: str = "") -> dict:
     """Génère les notes de version entre deux tags.
 
     Format attendu côté Go :
-    {"success": bool, "from_tag": str, "to_tag": str, "markdown": str, "commit_count": int, "metrics": dict}
+    {"success": bool, "from_tag": str, "to_tag": str, "markdown": str, "commit_count": int}
     """
-    start_wall = time.perf_counter()
     if not from_tag:
         from_tag = "v0.1.0"
     if not to_tag:
@@ -378,14 +284,11 @@ def action_release_notes(
             "commit_count": 0,
         }
 
-    # Vérification stricte de joignabilité d'Ollama avant génération (simulée
-    # au niveau du transport HTTP en mode MOCK_AI dans ollama_client.llm).
-    # validate_model=True : échoue explicitement si OLLAMA_MODEL n'est pas
-    # installé sur le serveur, plutôt que de le découvrir après une tentative
-    # de génération (erreur HTTP 404 réactive).
-    reachable, ping_error = check_ollama_reachable(timeout=3.0, validate_model=True)
+    # Vérification stricte de joignabilité d'Ollama avant génération (no-op
+    # côté réseau en mode MOCK_AI, géré en interne par check_ollama_reachable).
+    reachable, ping_error = check_ollama_reachable(timeout=3.0)
     if not reachable:
-        logger.warning(f"Serveur Ollama non joignable ou modèle absent pour release-notes : {ping_error}")
+        logger.warning(f"Serveur Ollama non joignable pour release-notes : {ping_error}")
         return {
             "success": False,
             "error": ping_error or "Serveur Ollama non joignable.",
@@ -400,33 +303,25 @@ def action_release_notes(
     # (timeout, réponse invalide après retry) doit se voir, pas se faire
     # discrètement remplacer par un tri Regex statique présenté comme une
     # sortie du LLM (success=True sur un contenu qui n'en vient pas).
-    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
-        tracker.set_phase("prompt", detail=f"Synthèse de {len(commits)} commits...")
-        try:
-            md_content = generate_release_notes(commits, from_tag, to_tag)
-        except Exception as e:
-            logger.warning(f"Échec de génération des release notes par Ollama : {e}")
-            metrics = tracker.to_metrics()
-            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
-            return {
-                "success": False,
-                "error": f"Le serveur LLM n'a pas répondu ou a retourné une réponse invalide : {e}",
-                "from_tag": from_tag,
-                "to_tag": to_tag,
-                "markdown": "",
-                "commit_count": len(commits),
-                "metrics": metrics.to_dict(),
-            }
+    try:
+        md_content = generate_release_notes(commits, from_tag, to_tag)
+    except Exception as e:
+        logger.warning(f"Échec de génération des release notes par Ollama : {e}")
+        return {
+            "success": False,
+            "error": f"Le serveur LLM n'a pas répondu ou a retourné une réponse invalide : {e}",
+            "from_tag": from_tag,
+            "to_tag": to_tag,
+            "markdown": "",
+            "commit_count": len(commits),
+        }
 
-    metrics = tracker.to_metrics()
-    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
     return {
         "success": True,
         "from_tag": from_tag,
         "to_tag": to_tag,
         "markdown": md_content,
         "commit_count": len(commits),
-        "metrics": metrics.to_dict(),
     }
 
 
@@ -450,220 +345,6 @@ def action_commits(repo_path: str = ".", limit: int = 0) -> dict:
             "error": str(e),
             "commits": [],
         }
-
-
-# Le résolveur doit voir les sections en entier : une section tronquée produirait
-# une résolution qui ampute le fichier. 200 000 caractères restent loin de la
-# fenêtre de contexte du modèle (262K tokens).
-_RESOLVE_MAX_CHARS = 200_000
-
-
-def action_list_conflicts(repo_path: str = ".") -> dict:
-    """Liste les fichiers en conflit de merge (ou rebase, cherry-pick...).
-
-    Format attendu côté Go :
-    {"success": bool, "operation": str, "in_progress": bool, "merge_message": str,
-     "conflicts": [{"path", "conflict_type", "resolution_supported", "is_binary",
-                    "reason", "section_count"}]}
-
-    `merge_message` est le message préparé par Git (ex: "Merge branch 'feature'"),
-    à proposer pour le commit qui termine le merge.
-    """
-    try:
-        wrapper = GitWrapper(repo_path)
-        state = wrapper.get_git_state()
-        conflict_files = wrapper.get_conflict_files()
-        merge_message = wrapper.get_merge_message()
-    except Exception as e:
-        logger.error(f"action_list_conflicts error: {e}")
-        return {"success": False, "error": str(e), "conflicts": []}
-
-    return {
-        "success": True,
-        "operation": state.operation,
-        "in_progress": state.in_progress,
-        "merge_message": merge_message,
-        "conflicts": [
-            {
-                "path": cf.path,
-                "conflict_type": cf.conflict_type,
-                "resolution_supported": cf.resolution_supported,
-                "is_binary": cf.is_binary,
-                "reason": cf.reason,
-                "section_count": len(cf.sections),
-            }
-            for cf in conflict_files
-        ],
-    }
-
-
-def action_resolve_conflict(
-    repo_path: str = ".",
-    file_path: str = "",
-    *,
-    stream_callback: Callable[[dict[str, Any]], None] | None = None,
-) -> dict:
-    """Propose une résolution LLM pour chaque section de conflit d'un fichier.
-
-    N'écrit jamais sur disque : la proposition doit être relue et validée
-    dans l'interface avant tout appel à `apply-conflict`.
-
-    Format attendu côté Go :
-    {"success": bool, "file_path": str,
-     "sections": [{"section_index", "start_line", "end_line", "base", "ours", "theirs",
-                   "resolved_code", "explanation"}],
-     "resolved_full_content": str, "metrics": dict}
-
-    Avec `stream_callback`, la progression (tokens, durée, section en cours)
-    est émise en temps réel, comme pour la génération de commit.
-    """
-    start_wall = time.perf_counter()
-    if not file_path.strip():
-        return {"success": False, "error": "Le paramètre --file (fichier en conflit) est requis."}
-
-    try:
-        wrapper = GitWrapper(repo_path)
-        conflict_files = wrapper.get_conflict_files(max_chars=_RESOLVE_MAX_CHARS)
-    except Exception as e:
-        logger.error(f"action_resolve_conflict git error: {e}")
-        return {"success": False, "error": str(e)}
-
-    conflict = next((cf for cf in conflict_files if cf.path == file_path), None)
-    if conflict is None:
-        return {"success": False, "error": f"'{file_path}' n'est pas un fichier en conflit dans ce dépôt."}
-    if not conflict.resolution_supported:
-        return {"success": False, "error": f"Résolution assistée impossible pour '{file_path}' : {conflict.reason}."}
-    if conflict.truncated:
-        return {"success": False, "error": f"Conflit trop volumineux dans '{file_path}' pour être résolu par l'IA."}
-
-    reachable, ping_error = check_ollama_reachable(validate_model=True)
-    if not reachable:
-        logger.warning(f"Serveur Ollama non joignable ou modèle absent : {ping_error}")
-        return {"success": False, "error": ping_error or "Serveur Ollama non joignable."}
-
-    sections_out: list[dict] = []
-    resolved_codes: list[str] = []
-    total_sections = len(conflict.sections)
-    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
-        try:
-            for idx, section in enumerate(conflict.sections, 1):
-                tracker.set_phase("prompt", detail=f"Section {idx}/{total_sections} de {file_path}")
-                resolution = suggest_conflict_resolution(section)
-                resolved_codes.append(resolution.resolved_code)
-                sections_out.append({
-                    "section_index": section.section_index,
-                    "start_line": section.start_line,
-                    "end_line": section.end_line,
-                    "base": section.base or "",
-                    "ours": section.ours,
-                    "theirs": section.theirs,
-                    "resolved_code": resolution.resolved_code,
-                    "explanation": resolution.explanation,
-                })
-            resolved_full_content = wrapper.build_resolved_file_content(file_path, conflict.sections, resolved_codes)
-        except (OllamaCallError, ConflictResolutionError, ValueError) as e:
-            logger.warning(f"Résolution de conflit échouée pour '{file_path}' : {e}")
-            return {"success": False, "error": str(e), "metrics": _wall_metrics(tracker, start_wall)}
-        except Exception as e:
-            logger.error(f"Erreur inattendue résolution de conflit : {e}")
-            return {"success": False, "error": f"Erreur inattendue : {e}", "metrics": _wall_metrics(tracker, start_wall)}
-
-    return {
-        "success": True,
-        "file_path": file_path,
-        "sections": sections_out,
-        "resolved_full_content": resolved_full_content,
-        "metrics": _wall_metrics(tracker, start_wall),
-    }
-
-
-def _wall_metrics(tracker: Any, start_wall: float) -> dict:
-    """Métriques du tracker, avec une durée au moins égale au temps réel écoulé."""
-    metrics = tracker.to_metrics()
-    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
-    return metrics.to_dict()
-
-
-def action_apply_conflict(repo_path: str = ".", file_path: str = "", content_file: str = "") -> dict:
-    """Écrit la résolution validée par l'utilisateur et marque le conflit résolu.
-
-    Le contenu est lu depuis un fichier (`--resolved-content-file`) et non
-    passé en argument : un fichier source entier dépasserait vite la limite
-    de longueur d'une ligne de commande (~32 000 caractères sous Windows).
-
-    Format attendu côté Go :
-    {"success": bool, "message": str}
-    """
-    if not file_path.strip():
-        return {"success": False, "error": "Le paramètre --file (fichier en conflit) est requis."}
-    if not content_file.strip():
-        return {"success": False, "error": "Le paramètre --resolved-content-file est requis."}
-
-    try:
-        resolved_content = Path(content_file).read_bytes().decode("utf-8")
-    except Exception as e:
-        return {"success": False, "error": f"Impossible de lire le contenu résolu ('{content_file}') : {e}"}
-
-    try:
-        wrapper = GitWrapper(repo_path)
-        wrapper.apply_conflict_resolution(file_path, resolved_content)
-    except Exception as e:
-        logger.error(f"action_apply_conflict error: {e}")
-        return {"success": False, "error": str(e)}
-
-    return {
-        "success": True,
-        "message": f"Résolution appliquée : '{file_path}' est marqué comme résolu (git add).",
-    }
-
-
-def action_take_side(repo_path: str = ".", file_path: str = "", side: str = "") -> dict:
-    """Résout un conflit en gardant entièrement une version du fichier.
-
-    `side` : "ours" (version de la branche courante) ou "theirs" (version
-    entrante). Seule résolution possible pour un conflit binaire ou de
-    suppression. À n'appeler qu'après confirmation de l'utilisateur.
-
-    Format attendu côté Go :
-    {"success": bool, "message": str, "result": "kept" | "deleted"}
-    """
-    if not file_path.strip():
-        return {"success": False, "error": "Le paramètre --file (fichier en conflit) est requis."}
-    try:
-        wrapper = GitWrapper(repo_path)
-        result = wrapper.resolve_with_side(file_path, side)
-    except Exception as e:
-        logger.error(f"action_take_side error: {e}")
-        return {"success": False, "error": str(e)}
-
-    version = "votre version" if side == "ours" else "la version entrante"
-    detail = "fichier supprimé" if result == "deleted" else f"{version} conservée"
-    return {
-        "success": True,
-        "result": result,
-        "message": f"'{file_path}' résolu ({detail}) et marqué comme résolu (git add).",
-    }
-
-
-def action_abort_operation(repo_path: str = ".") -> dict:
-    """Annule le merge / rebase / cherry-pick / revert en cours (`git <op> --abort`).
-
-    Revient à l'état d'avant l'opération. À n'appeler qu'après confirmation.
-
-    Format attendu côté Go :
-    {"success": bool, "message": str, "operation": str}
-    """
-    try:
-        wrapper = GitWrapper(repo_path)
-        operation = wrapper.abort_operation()
-    except Exception as e:
-        logger.error(f"action_abort_operation error: {e}")
-        return {"success": False, "error": str(e)}
-    return {
-        "success": True,
-        "operation": operation,
-        "message": f"{operation} annulé : le dépôt est revenu à l'état d'avant l'opération.",
-    }
 
 
 def action_save_config(base_url: str = "", model: str = "", timeout: str = "", language: str = "") -> dict:
@@ -705,10 +386,6 @@ def action_check_env() -> dict:
 
 
 def main() -> None:
-    # Sous Windows, stdout redirigé vers un pipe est encodé en cp1252 : le client
-    # Go, qui lit de l'UTF-8, afficherait alors "�" à la place des accents.
-    sys.stdout.reconfigure(encoding="utf-8")
-
     parser = argparse.ArgumentParser(description="Service Core CLI pour Gitelligence")
     parser.add_argument("--action", required=True, help="Action à exécuter")
     parser.add_argument("--repo", default=".", help="Chemin vers le dépôt Git cible")
@@ -721,42 +398,18 @@ def main() -> None:
     parser.add_argument("--timeout", default="", help="Timeout en secondes")
     parser.add_argument("--language", default="", help="Langue de l'application")
     parser.add_argument("--limit", type=int, default=0, help="Nombre maximal de commits à extraire (0 pour tous)")
-    parser.add_argument(
-        "--stream",
-        action="store_true",
-        help="Émet les événements de progression NDJSON (tokens/durée) sur stdout avant l'objet résultat",
-    )
-    parser.add_argument("--file", default="", help="Chemin (relatif au dépôt) du fichier en conflit")
-    parser.add_argument("--resolved-content-file", default="", help="Fichier contenant la résolution validée à écrire")
-    parser.add_argument("--side", default="", help="Version à garder pour un conflit : ours ou theirs")
 
     args = parser.parse_args()
-
-    def _emit_stream_event(event: dict[str, Any]) -> None:
-        print(json.dumps(event, ensure_ascii=False), flush=True)
-
-    stream_cb = _emit_stream_event if args.stream else None
-    if args.stream and hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(line_buffering=True)
 
     handlers = {
         "status": lambda: action_status(args.repo),
         "diff": lambda: action_diff(args.repo),
         "stage-all": lambda: action_stage_all(args.repo),
-        "generate-commit": lambda: action_generate_commit(args.repo, feedback=args.feedback, stream_callback=stream_cb),
+        "generate-commit": lambda: action_generate_commit(args.repo, feedback=args.feedback),
         "apply-commit": lambda: action_apply_commit(args.repo, message=args.message),
         "push": lambda: action_push(args.repo),
         "commits": lambda: action_commits(args.repo, limit=args.limit),
-        "release-notes": lambda: action_release_notes(
-            args.repo, from_tag=args.from_tag, to_tag=args.to_tag, stream_callback=stream_cb
-        ),
-        "list-conflicts": lambda: action_list_conflicts(args.repo),
-        "resolve-conflict": lambda: action_resolve_conflict(args.repo, file_path=args.file, stream_callback=stream_cb),
-        "apply-conflict": lambda: action_apply_conflict(
-            args.repo, file_path=args.file, content_file=args.resolved_content_file
-        ),
-        "take-side": lambda: action_take_side(args.repo, file_path=args.file, side=args.side),
-        "abort-operation": lambda: action_abort_operation(args.repo),
+        "release-notes": lambda: action_release_notes(args.repo, from_tag=args.from_tag, to_tag=args.to_tag),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,
         "check-env": action_check_env,
@@ -768,8 +421,7 @@ def main() -> None:
         # entierement stdout si le process sort en code != 0, donc ce
         # message d'erreur n'atteindrait jamais l'utilisateur.
         result = {"success": False, "error": f"action inconnue: {args.action}"}
-        payload = {"event": "result", "data": result} if args.stream else result
-        print(json.dumps(payload, ensure_ascii=False), flush=True)
+        print(json.dumps(result, ensure_ascii=False))
         return
 
     try:
@@ -778,8 +430,7 @@ def main() -> None:
         logger.exception(f"Erreur non rattrapée dans le handler {args.action}: {e}")
         result = {"success": False, "error": str(e)}
 
-    payload = {"event": "result", "data": result} if args.stream else result
-    print(json.dumps(payload, ensure_ascii=False), flush=True)
+    print(json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

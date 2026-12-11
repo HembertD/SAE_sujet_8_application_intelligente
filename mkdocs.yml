@@ -55,6 +55,7 @@ nav:
                   - Menu: doc_src_files/cli/views/menu_view.md
                   - Commit: doc_src_files/cli/views/commit_view.md
                   - Config: doc_src_files/cli/views/config_view.md
+                  - Choix du modèle: doc_src_files/cli/views/model_view.md
                   - Release notes: doc_src_files/cli/views/release_notes_view.md
                   - Conflits: doc_src_files/cli/views/conflict_view.md
           - git_commit_release_notes_generator:
@@ -112,6 +113,7 @@ nav:
               - Vues & UI: doc_test_files/cli/ui_views_test.md
               - Écran des conflits: doc_test_files/cli/conflict_view_test.md
               - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
+              - Choix du modèle: doc_test_files/cli/model_view_test.md
               - Progression temps réel: doc_test_files/cli/progress_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
@@ -135,3 +137,5 @@ nav:
           - Sprint 07: monitoring/sprint-07.md
           - Sprint 08: monitoring/sprint-08.md
           - Sprint 09: monitoring/sprint-09.md
+          - Sprint 10: monitoring/sprint-10.md
+          - Sprint 11: monitoring/sprint-11.md

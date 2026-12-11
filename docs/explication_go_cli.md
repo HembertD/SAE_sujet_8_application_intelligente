@@ -26,11 +26,12 @@ Le binaire propose les options suivantes pour s'adapter à tous les contextes d'
 | `--mockInterface` | `false` | **Mock de l'interface** : données fictives pour les tests et démonstrations (requiert obligatoirement `--dev`). |
 | `--mockIA` | `false` | **Mock de l'IA** : réponses fictives, sans analyse réelle du diff (requiert obligatoirement `--dev`). |
 | `--python-bin <chemin>` | Auto-détecté | **Interpréteur Python** : chemin explicite vers l'exécutable Python (surcharge le `.env` et le `.venv`). Option d'utilisation normale : exécute le vrai backend, sans simulation. |
+| `--model <valeur>` | `OLLAMA_MODEL` du `.env` | **Modèle IA de session** : remplace `OLLAMA_MODEL` jusqu'à la fermeture, sans modifier le `.env`. Le modèle est vérifié au démarrage contre la liste du serveur Ollama ; s'il est absent, la liste des modèles installés est proposée. |
 
 > [!CAUTION]
 > **Périmètre du mode développeur**  
 > Seuls `--mockInterface` et `--mockIA` sans `--dev` lèvent une erreur bloquante.  
-> `--repo`, `--app-dir`, `--docker-llm` et `--python-bin` sont des options d'utilisation normale et restent accessibles sans `--dev`.
+> `--repo`, `--app-dir`, `--docker-llm`, `--python-bin` et `--model` sont des options d'utilisation normale et restent accessibles sans `--dev`.
 
 > [!NOTE]
 > **Pourquoi séparer `--repo` et `--app-dir` ? (Isolation stricte)**  

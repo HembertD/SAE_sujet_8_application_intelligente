@@ -27,6 +27,7 @@ Depuis le menu principal, choisissez **4 — Configuration**. L’écran affiche
 | Touche | Action |
 |---|---|
 | `T` | Tester la connexion Ollama (ping et modèles disponibles). |
+| `L` | Choisir le modèle IA parmi ceux installés sur le serveur et l’enregistrer dans le `.env`. |
 | `P` | Vérifier l’environnement Python et les dépendances. |
 | `M` | Modifier les paramètres et les sauvegarder dans le `.env`. |
 | `D` | Activer ou désactiver le serveur Ollama local via Docker. |
@@ -63,7 +64,22 @@ Si le rapport est invalide, relancez `python3 scripts/setup_python_env.py` ou co
 
 Le modèle par défaut est `gemma4:26b`, le modèle de référence du serveur IUT. Sur une machine limitée en mémoire, un modèle plus léger peut être utilisé avec Docker, par exemple `gemma4:12b`.
 
-Le nom du modèle doit correspondre exactement à un modèle installé sur le serveur Ollama. Utilisez le test `T` pour voir la liste disponible.
+Le modèle doit être installé sur le serveur Ollama. Trois façons de le choisir :
+
+- **Dans l’interface** : menu **4 — Configuration**, puis `L`. La liste des modèles du serveur s’affiche ; tapez un numéro ou un nom (`llama3.2` suffit pour `llama3.2:latest`). Le choix est enregistré dans le `.env`.
+- **Pour une seule session** : lancez l’application avec `--model <nom>`, par exemple `./git-generator --model gemma4:12b`. Ce modèle remplace `OLLAMA_MODEL` jusqu’à la fermeture, sans modifier le `.env`. L’écran Configuration affiche alors « session uniquement, .env inchangé ».
+- **Dans le fichier** : modifiez `OLLAMA_MODEL` dans le `.env`, ou utilisez `M`.
+
+### Vérification au démarrage
+
+À chaque lancement, Gitelligence vérifie une fois que le modèle configuré est bien installé sur le serveur :
+
+- s’il est installé, une ligne le confirme et le menu s’ouvre normalement ;
+- s’il est absent, ou si aucun modèle n’est configuré (ni `--model`, ni `OLLAMA_MODEL`), la liste des modèles du serveur s’affiche. Choisissez-en un par numéro ou par nom, ou tapez `0` pour quitter. L’application propose ensuite de l’enregistrer dans le `.env` (`Entrée` ou `o`) ou de l’utiliser seulement pour cette session (`n`). Un modèle passé avec `--model` n’est jamais enregistré ;
+- si le serveur ne répond pas, un avertissement s’affiche et l’application s’ouvre quand même ;
+- si le serveur ne contient aucun modèle, l’application indique les commandes à lancer, par exemple `ollama pull gemma4:26b`.
+
+Cette vérification est désactivée avec les bouchons de développement `MOCK_AI` et `MOCK_INTERFACE`.
 
 ## Notifications
 

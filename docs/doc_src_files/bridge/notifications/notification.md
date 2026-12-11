@@ -4,7 +4,7 @@ Fichier source associé : `src/bridge/notifications/notification.go`
 
 ## Description
 
-Ce module centralise le système de notifications de bureau multi-plateforme (Linux, macOS, Windows) de Gitelligence via la bibliothèque `beeep`. Placé dans le module partagé `sae-git-bridge`, il est utilisé de manière identique par l'interface graphique Wails (`src/gui/app.go`) et par le frontend terminal (`src/cli/ui/notification.go`).
+Ce module centralise le système de notifications de bureau multi-plateforme (Linux, macOS, Windows) de Gitelligence via la bibliothèque `beeep`. Placé dans le module partagé `gitelligence-bridge`, il est utilisé de manière identique par l'interface graphique Wails (`src/gui/app.go`) et par le frontend terminal (`src/cli/ui/notification.go`).
 
 ## Responsabilités
 

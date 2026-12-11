@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	bridge "sae-git-bridge"
-	"sae-git-cli/flags"
-	"sae-git-cli/ui"
-	"sae-git-cli/version"
+	bridge "gitelligence-bridge"
+	"gitelligence-cli/flags"
+	"gitelligence-cli/ui"
+	"gitelligence-cli/version"
 )
 
 // TestVersionPackage vérifie les constantes et le formatage du package dédié version

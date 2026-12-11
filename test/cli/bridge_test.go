@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/views"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/views"
 )
 
 // Vérifications de conformité d'interface à la compilation

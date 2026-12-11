@@ -3,7 +3,7 @@
 ## Présentation
 
 ```
-L'objectif de cette SAÉ est de développer Gitelligence, un outil en ligne de commande (CLI) ou une interface graphique locale capable d'automatiser la rédaction des messages de commit et la génération de notes de version (release notes).
+L'objectif de ce projet est de développer Gitelligence, un outil en ligne de commande (CLI) ou une interface graphique locale capable d'automatiser la rédaction des messages de commit et la génération de notes de version (release notes).
 Les développeurs négligent souvent la qualité des messages de commit, ce qui rend l'historique du projet difficile à lire et la génération de changelogs fastidieuse. Gitelligence analyse les différences de code (git diff) pour déléguer cette tâche sémantique à un LLM.
 ```
 

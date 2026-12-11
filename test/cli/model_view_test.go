@@ -14,10 +14,10 @@ import (
 	"sync"
 	"testing"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
-	"sae-git-cli/views"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
+	"gitelligence-cli/views"
 )
 
 // Tests du choix du modèle IA (issue #111) : vérification au démarrage,

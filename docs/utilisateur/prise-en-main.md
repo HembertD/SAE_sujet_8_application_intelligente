@@ -77,7 +77,7 @@ Si aucun dépôt Git n’est détecté, un avertissement s’affiche. Vérifiez 
 | `4` | Configuration et diagnostics. |
 | `5` ou `q` | Quitter l’application. |
 
-Tapez le chiffre correspondant et validez avec `Entrée`. Une entrée vide relance simplement la ligne de saisie.
+Tapez le chiffre correspondant et validez avec `Entrée`. Vous pouvez aussi utiliser les **flèches Haut/Bas** pour déplacer la sélection `❯`, puis `Entrée` pour valider. Les raccourcis affichés restent utilisables dans tous les menus. Une touche inconnue suivie d’Entrée ne déclenche aucune action.
 
 ## Modes spéciaux
 
@@ -101,7 +101,7 @@ Pour utiliser Gitelligence en local sans le serveur de l’IUT, configurez plut�
 
 ## Sortir proprement
 
-Utilisez l’option `4` ou appuyez sur `Ctrl+C`. L’application restaure le curseur et le terminal avant de quitter.
+Utilisez l’option `5` (ou `q`) ou appuyez sur `Ctrl+C`. L’application restaure le curseur et le terminal avant de quitter.
 
 ## Captures d’écran
 

@@ -693,6 +693,42 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
     assert mock_child.exitstatus == 0
 
 
+def test_cli_pty_action_menu_arrows_shortcuts_and_invalid_key(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote le menu principal avec les flèches, puis Configuration avec raccourcis."""
+    repo_dir = create_text_repo(tmp_path / "repo_tui_arrows", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        # Trois flèches Bas depuis [1] sélectionnent [4] Configuration.
+        child.expect("Choisissez une option")
+        child.send("\x1b[B\x1b[B\x1b[B")
+        child.send("\r")
+        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+
+        # Fin sélectionne [R], Entrée revient au menu principal.
+        child.send("\x1b[F")
+        child.send("\r")
+        child.expect("Choisissez une option")
+
+        # Le raccourci historique reste fonctionnel.
+        child.send("4\r")
+        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+
+        # Une touche inconnue suivie d'Entrée ne valide pas l'action courante.
+        child.send("9\r")
+        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.send("R\r")
+
+        child.expect("Choisissez une option")
+        child.send("5\r")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+
+
 def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, tmp_path: Path) -> None:
     """Couvre les branches restantes de main.go (--mockIA, --docker-llm, SIGTERM, choix invalide) et l'annulation à l'étape 2 du sélecteur."""
     repo_dir = create_release_notes_repo(tmp_path / "repo_sig", commit_count=4, with_tags=True)

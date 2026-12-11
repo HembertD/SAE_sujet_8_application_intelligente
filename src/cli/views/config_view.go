@@ -21,6 +21,9 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		devMode = isDev[0]
 	}
 
+	connectionStatus := "Non testé — utilisez [T] pour le diagnostic"
+	connectionColor := ui.Dim
+
 	for {
 		ui.ClearTerminal()
 		ui.PrintBanner(status)
@@ -38,6 +41,7 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		lines = append(lines, ui.Bold+"  Serveur Ollama"+ui.Reset)
 		displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
 		lines = append(lines, fmt.Sprintf("  • %sURL Serveur Ollama%s : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, displayBaseURL, ui.Reset))
+		lines = append(lines, fmt.Sprintf("%s    État connexion : %s%s", connectionColor, connectionStatus, ui.Reset))
 		modelNote := ""
 		if bridge.SessionModel() != "" {
 			modelNote = fmt.Sprintf(" %s(session uniquement, .env inchangé)%s", ui.Dim, ui.Reset)
@@ -130,10 +134,8 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		ui.PrintCard("Configuration Active", lines, width, ui.Yellow)
 		fmt.Println()
 
-		printConfigActions(width)
-
 		prompt := fmt.Sprintf("  %s👉 Votre choix (T/L/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
+		choice, err := ui.SelectMenuItem(reader, "Actions Disponibles", configMenuItems(), 0, "R", prompt)
 		if err != nil {
 			return
 		}
@@ -146,6 +148,8 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			spinner.Stop("")
 
 			if pingErr != nil || ping == nil || !ping.Reachable {
+				connectionColor = ui.Red
+				connectionStatus = "✗ Injoignable — voyez le diagnostic avec [T]"
 				errMsg := "délai d'attente dépassé (timeout) ou serveur injoignable"
 				if pingErr != nil {
 					errMsg = pingErr.Error()
@@ -158,6 +162,8 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 					"Assurez-vous qu'Ollama est bien démarré sur la machine hôte",
 				)
 			} else {
+				connectionColor = ui.Green
+				connectionStatus = fmt.Sprintf("✓ Connecté — latence : %d ms", ping.LatencyMs)
 				ui.PrintSuccess(fmt.Sprintf("Connexion réussie ! Latence : %d ms", ping.LatencyMs))
 				if len(ping.InstalledModels) > 0 {
 					fmt.Printf("    %sModèles détectés sur le serveur :%s\n", ui.Bold, ui.Reset)
@@ -344,6 +350,8 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 				ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Échec de la sauvegarde dans le fichier .env : %s", detail))
 			} else {
 				ui.PrintSuccess(res.Message)
+				connectionColor = ui.Dim
+				connectionStatus = "Non testé après modification — utilisez [T] pour le diagnostic"
 
 				// Gestion du conteneur Ollama Docker selon l'option USE_DOCKER_LLM
 				if cfg.DockerLLM {
@@ -395,6 +403,8 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		case "D":
 			toggleDockerLLM(reader, client, cfg)
+			connectionColor = ui.Dim
+			connectionStatus = "Non testé après changement Docker — utilisez [T] pour le diagnostic"
 			waitForEnter(reader)
 
 		case "R":
@@ -407,29 +417,17 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	}
 }
 
-// printConfigActions affiche les actions de l'écran Configuration dans une
-// carte structurée par usage, avec les mêmes composants que les autres vues.
-func printConfigActions(width int) {
-	lines := []string{
-		ui.Bold + "  Diagnostic" + ui.Reset,
-		fmt.Sprintf("  %s[T]%s 📡 Tester la connexion Ollama", ui.Cyan+ui.Bold, ui.Reset),
-		ui.Dim + "      Ping, latence et modèles installés" + ui.Reset,
-		fmt.Sprintf("  %s[P]%s 🐍 Vérifier l'environnement Python", ui.Yellow+ui.Bold, ui.Reset),
-		ui.Dim + "      Interpréteur, dépendances et backend" + ui.Reset,
-		"",
-		ui.Bold + "  Paramètres" + ui.Reset,
-		fmt.Sprintf("  %s[L]%s 🤖 Choisir le modèle IA du serveur", ui.Cyan+ui.Bold, ui.Reset),
-		ui.Dim + "      Liste les modèles installés et sauvegarde le choix" + ui.Reset,
-		fmt.Sprintf("  %s[M]%s ✏️  Modifier les paramètres et sauvegarder", ui.Green+ui.Bold, ui.Reset),
-		ui.Dim + "      URL, modèle, timeout, notifications et Python" + ui.Reset,
-		fmt.Sprintf("  %s[D]%s 🐳 Activer/Désactiver LLM Docker", ui.Magenta+ui.Bold, ui.Reset),
-		ui.Dim + "      Démarre ou arrête le conteneur Ollama" + ui.Reset,
-		"",
-		ui.Bold + "  Navigation" + ui.Reset,
-		fmt.Sprintf("  %s[R]%s 🚪 Retour au menu principal", ui.Red+ui.Bold, ui.Reset),
+// configMenuItems décrit les actions de l'écran Configuration pour le
+// sélecteur de menu partagé par toutes les vues.
+func configMenuItems() []ui.MenuItem {
+	return []ui.MenuItem{
+		{Key: "T", Label: "📡 Tester la connexion Ollama", Detail: "Ping, latence et modèles installés", Color: ui.Cyan, Group: "Diagnostic"},
+		{Key: "P", Label: "🐍 Vérifier l'environnement Python", Detail: "Interpréteur, dépendances et backend", Color: ui.Yellow, Group: "Diagnostic"},
+		{Key: "L", Label: "🤖 Choisir le modèle IA du serveur", Detail: "Liste les modèles installés et sauvegarde le choix", Color: ui.Cyan, Group: "Paramètres"},
+		{Key: "M", Label: "✏️  Modifier les paramètres et sauvegarder", Detail: "URL, modèle, timeout, notifications et Python", Color: ui.Green, Group: "Paramètres"},
+		{Key: "D", Label: "🐳 Activer/Désactiver LLM Docker", Detail: "Démarre ou arrête le conteneur Ollama", Color: ui.Magenta, Group: "Paramètres"},
+		{Key: "R", Label: "🚪 Retour au menu principal", Detail: "Revient au menu principal sans modifier la configuration", Color: ui.Red, Group: "Navigation"},
 	}
-	ui.PrintCard("Actions Disponibles", lines, width, ui.Cyan)
-	fmt.Println()
 }
 
 // toggleDockerLLM active ou désactive le mode Docker et synchronise l'état du

@@ -613,6 +613,21 @@ func TestConfigMenuPresentation(t *testing.T) {
 	}
 }
 
+func TestConfigConnectionStatusAfterPing(t *testing.T) {
+	fc := &fakeViewClient{
+		cfgResp:  &models.ConfigResponse{OllamaBaseURL: "http://localhost:11434", OllamaModel: "gemma4:26b"},
+		pingResp: &models.PingResponse{Reachable: true, LatencyMs: 42},
+	}
+	output := captureStdout(t, func() {
+		views.ShowConfigFlow(bufio.NewReader(strings.NewReader("T\n\nR\n")), fc, nil, false)
+	})
+	for _, expected := range []string{"Non testé", "✓ Connecté — latence : 42 ms"} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("état de connexion absent %q :\n%s", expected, output)
+		}
+	}
+}
+
 func TestViewsSecondaryScenariosFullPaths(t *testing.T) {
 	ui.SetNotificationsEnabled(false)
 	defer ui.SetNotificationsEnabled(true)

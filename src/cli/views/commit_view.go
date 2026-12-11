@@ -93,22 +93,23 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			fmt.Println()
 		}
 
-		// Affichage des actions disponibles
-		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
+		var items []ui.MenuItem
 		if !isError {
-			fmt.Printf("    %s[V]%s Valider et appliquer le commit\n", ui.Green+ui.Bold, ui.Reset)
+			items = append(items, ui.MenuItem{Key: "V", Label: "Valider et appliquer le commit", Detail: "Crée le commit avec le message affiché, puis propose le push", Color: ui.Green, Group: "Validation"})
 		}
-		fmt.Printf("    %s[R]%s Refuser et commenter pour régénérer avec l'IA\n", ui.Yellow+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[T]%s Imposer un type Conventional Commit et régénérer\n", ui.Magenta+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[M]%s Modifier manuellement le message avant de commiter\n", ui.Cyan+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[A]%s Annuler et revenir au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
+		items = append(items,
+			ui.MenuItem{Key: "R", Label: "Refuser et commenter pour régénérer avec l'IA", Detail: "Ajoute une consigne avant une nouvelle génération", Color: ui.Yellow, Group: "Régénération IA"},
+			ui.MenuItem{Key: "T", Label: "Imposer un type Conventional Commit et régénérer", Detail: "Choix du type par numéro ou par nom", Color: ui.Magenta, Group: "Régénération IA"},
+			ui.MenuItem{Key: "M", Label: "Modifier manuellement le message avant de commiter", Detail: "Édite le type, le scope, le sujet et le corps", Color: ui.Cyan, Group: "Édition"},
+			ui.MenuItem{Key: "A", Label: "Annuler et revenir au menu principal", Detail: "Aucun commit ne sera créé", Color: ui.Red, Group: "Navigation"},
+		)
 
 		promptChoices := "V/R/T/M/A"
 		if isError {
 			promptChoices = "R/T/M/A"
 		}
 		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, promptChoices, ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
+		choice, err := ui.SelectMenuItem(reader, "Actions du Commit", items, 0, "A", prompt)
 		if err != nil {
 			return
 		}

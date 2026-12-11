@@ -159,18 +159,18 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 
 	// 5. Options utilisateur (Sauvegarde / Retour)
 	for {
-		fmt.Println(ui.Bold + "  Options :" + ui.Reset)
+		var items []ui.MenuItem
 		if !isError {
-			fmt.Printf("    %s[S]%s Sauvegarder dans %s\n", ui.Green+ui.Bold, ui.Reset, ReleaseNotesFilePath(startCommit, arrivalCommit))
+			items = append(items, ui.MenuItem{Key: "S", Label: "Sauvegarder les release notes", Detail: "Enregistre " + ReleaseNotesFilePath(startCommit, arrivalCommit), Color: ui.Green, Group: "Résultat"})
 		}
-		fmt.Printf("    %s[R]%s Retourner au menu principal\n\n", ui.Yellow+ui.Bold, ui.Reset)
+		items = append(items, ui.MenuItem{Key: "R", Label: "Retourner au menu principal", Detail: "Revient au menu sans nouvel enregistrement", Color: ui.Yellow, Group: "Navigation"})
 
 		promptChoices := "S/R"
 		if isError {
 			promptChoices = "R"
 		}
 		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, promptChoices, ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
+		choice, err := ui.SelectMenuItem(reader, "Actions des Release Notes", items, 0, "R", prompt)
 		if err != nil {
 			return
 		}

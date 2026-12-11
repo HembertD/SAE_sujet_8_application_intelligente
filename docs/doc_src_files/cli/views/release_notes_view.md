@@ -21,7 +21,7 @@ Ce module gère l'écran interactif dédié à la synthèse de version et à la 
 - **Historique complet et fenêtré** : chargement de l'ensemble des commits avec tags éventuels et défilement fluide ;
 - **Prise en compte inclusive** : le commit sélectionné comme départ est inclus dans le périmètre du changelog ;
 - **Catégorisation sémantique** : exploitation de la classification produite par le LLM (Nouveautés, Corrections de bogues, Documentation & Maintenance) ;
-- **Export en 1 touche** : écriture immédiate du fichier Markdown sans quitter l'interface.
+- **Export en 1 touche** : écriture immédiate du fichier Markdown sans quitter l'interface. Le choix final `S/R` utilise `SelectMenuItem` : les flèches naviguent, Entrée valide, et le chemin exact est affiché dans la description de l'option `[S]`.
 - **Un fichier par version** : `ReleaseNotesFilePath(from, to)` construit `release-notes/<départ>_<arrivée>.md` (constante `ReleaseNotesDir`). Chaque borne est nommée par son tag s'il existe (ex : `release-notes/v1.0.0_v1.1.0.md`), sinon par son SHA court. Les caractères interdits dans un nom de fichier (`/` de `release/2.0`, `:` sous Windows...) sont remplacés par `-`. Les release notes d'une autre version ne sont donc jamais écrasées, contrairement à l'ancien `RELEASE_NOTES.md` unique à la racine. Le chemin exact est affiché dans l'option `[S]` et dans le message de confirmation.
 
 ## Rôle dans l’architecture

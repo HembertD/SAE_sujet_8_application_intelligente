@@ -12,10 +12,13 @@ import (
 // choisit (« 1 », « V »...), Label son libellé et Detail une ligne d'aide
 // affichée en bas du cadre quand l'entrée est sélectionnée.
 type MenuItem struct {
-	Key    string
-	Label  string
-	Detail string
-	Color  string
+	Key      string
+	Label    string
+	Detail   string
+	Color    string
+	Group    string
+	Disabled bool
+	Reason   string
 }
 
 // menuInteractive indique si le menu peut passer le terminal en mode touche
@@ -32,19 +35,29 @@ var menuInteractive = isInteractiveStdin
 //
 // Hors terminal (tests, redirection, Windows sans stty), le menu est affiché
 // en liste et la touche est lue sur reader : le comportement reste scriptable.
-func SelectMenuItem(reader *bufio.Reader, title string, items []MenuItem, defaultIndex int, cancelKey string) (string, error) {
+func SelectMenuItem(reader *bufio.Reader, title string, items []MenuItem, defaultIndex int, cancelKey string, customPrompt ...string) (string, error) {
 	if len(items) == 0 {
 		return "", fmt.Errorf("menu vide")
 	}
 	if defaultIndex < 0 || defaultIndex >= len(items) {
 		defaultIndex = 0
 	}
+	prompt := ""
+	if len(customPrompt) > 0 {
+		prompt = customPrompt[0]
+	} else {
+		keys := make([]string, 0, len(items))
+		for _, item := range items {
+			keys = append(keys, item.Key)
+		}
+		prompt = fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", Bold+Yellow, compactKeys(keys), Reset)
+	}
 	if menuInteractive() {
-		if key, ok, err := selectMenuItemRaw(title, items, defaultIndex, cancelKey); ok {
+		if key, ok, err := selectMenuItemRaw(title, items, defaultIndex, cancelKey, prompt); ok {
 			return key, err
 		}
 	}
-	return selectMenuItemText(reader, title, items)
+	return selectMenuItemText(reader, title, items, prompt, cancelKey, len(customPrompt) > 0)
 }
 
 func isInteractiveStdin() bool {
@@ -53,19 +66,25 @@ func isInteractiveStdin() bool {
 }
 
 // selectMenuItemText est le repli sans terminal : liste numérotée et saisie d'une touche.
-func selectMenuItemText(reader *bufio.Reader, title string, items []MenuItem) (string, error) {
+func selectMenuItemText(reader *bufio.Reader, title string, items []MenuItem, prompt string, cancelKey string, returnUnknown bool) (string, error) {
 	fmt.Println(Bold + "  " + title + " :" + Reset)
-	keys := make([]string, 0, len(items))
+	lastGroup := ""
 	for _, it := range items {
+		if it.Group != "" && it.Group != lastGroup {
+			fmt.Println(Dim + "  " + it.Group + Reset)
+			lastGroup = it.Group
+		}
 		color := it.Color
 		if color == "" {
 			color = Cyan
 		}
-		fmt.Printf("    %s[%s]%s %s\n", color+Bold, it.Key, Reset, it.Label)
-		keys = append(keys, it.Key)
+		label := it.Label
+		if it.Disabled {
+			label += " (indisponible)"
+		}
+		fmt.Printf("    %s[%s]%s %s\n", color+Bold, it.Key, Reset, label)
 	}
 	fmt.Println()
-	prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", Bold+Yellow, compactKeys(keys), Reset)
 	for {
 		fmt.Print(prompt)
 		line, err := reader.ReadString('\n')
@@ -76,10 +95,31 @@ func selectMenuItemText(reader *bufio.Reader, title string, items []MenuItem) (s
 			}
 			continue
 		}
+		if cancelKey != "" && strings.EqualFold(choice, cancelKey) {
+			return cancelKey, nil
+		}
+		matched := false
 		for _, it := range items {
 			if strings.ToUpper(it.Key) == choice {
+				matched = true
+				if it.Disabled {
+					if returnUnknown {
+						return "", nil
+					}
+					PrintWarning(disabledMenuReason(it))
+					break
+				}
 				return it.Key, nil
 			}
+		}
+		if matched {
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
+		if returnUnknown {
+			return "", nil
 		}
 		PrintWarning("Choix non reconnu.")
 		if err != nil {
@@ -110,7 +150,7 @@ func compactKeys(keys []string) string {
 
 // selectMenuItemRaw gère la navigation au clavier. ok=false si le terminal
 // n'a pas pu passer en mode touche par touche (repli texte).
-func selectMenuItemRaw(title string, items []MenuItem, selected int, cancelKey string) (string, bool, error) {
+func selectMenuItemRaw(title string, items []MenuItem, selected int, cancelKey string, prompt string) (string, bool, error) {
 	rawCmd := exec.Command("stty", "-echo", "-icanon", "min", "1")
 	rawCmd.Stdin = os.Stdin
 	if err := rawCmd.Run(); err != nil {
@@ -127,6 +167,7 @@ func selectMenuItemRaw(title string, items []MenuItem, selected int, cancelKey s
 	rendered := 0
 	for {
 		lines := RenderMenuLines(title, items, selected)
+		lines = append(lines, prompt)
 		if rendered > 0 {
 			fmt.Printf("\r\033[%dA", rendered)
 		}
@@ -157,6 +198,7 @@ func selectMenuItemRaw(title string, items []MenuItem, selected int, cancelKey s
 // l'ordre. Renvoie la nouvelle sélection et, si une entrée est validée
 // (Entrée) ou annulée (Échap seul, q, Ctrl+C), sa touche.
 func ApplyMenuKeys(input []byte, items []MenuItem, selected int, cancelKey string) (int, string, bool) {
+	unknown := false
 	clamp := func(i int) int {
 		if i < 0 {
 			return 0
@@ -176,6 +218,7 @@ func ApplyMenuKeys(input []byte, items []MenuItem, selected int, cancelKey strin
 			}
 			// Séquence CSI « ESC [ x » : flèches, Début, Fin.
 			if input[i+1] == '[' && i+2 < len(input) {
+				unknown = false
 				switch input[i+2] {
 				case 'A':
 					selected = clamp(selected - 1)
@@ -192,6 +235,9 @@ func ApplyMenuKeys(input []byte, items []MenuItem, selected int, cancelKey strin
 		}
 		switch {
 		case b == '\r' || b == '\n':
+			if unknown || items[selected].Disabled {
+				return selected, "", false
+			}
 			return selected, items[selected].Key, true
 		case b == 3: // Ctrl+C
 			return selected, cancelKey, cancelKey != ""
@@ -200,12 +246,17 @@ func ApplyMenuKeys(input []byte, items []MenuItem, selected int, cancelKey strin
 				return selected, cancelKey, true
 			}
 		case (b == 'k' || b == 'K') && indexOfKey(items, "K") < 0:
+			unknown = false
 			selected = clamp(selected - 1)
 		case (b == 'j' || b == 'J') && indexOfKey(items, "J") < 0:
+			unknown = false
 			selected = clamp(selected + 1)
 		default:
 			if idx := indexOfKey(items, strings.ToUpper(string(rune(b)))); idx >= 0 {
+				unknown = false
 				selected = idx
+			} else if b >= 32 && b <= 126 {
+				unknown = true
 			}
 		}
 	}
@@ -221,6 +272,13 @@ func indexOfKey(items []MenuItem, key string) int {
 	return -1
 }
 
+func disabledMenuReason(item MenuItem) string {
+	if item.Reason != "" {
+		return item.Reason
+	}
+	return "Cette action est indisponible dans le contexte actuel."
+}
+
 // RenderMenuLines dessine le cadre du menu, dans le style de SelectCommit.
 func RenderMenuLines(title string, items []MenuItem, selected int) []string {
 	width := 72
@@ -233,7 +291,15 @@ func RenderMenuLines(title string, items []MenuItem, selected int) []string {
 	lines = append(lines, fmt.Sprintf("%s│%s  %s%s│%s", Cyan, Dim, PadRight(instruction, width-4), Reset+Cyan, Reset))
 	lines = append(lines, Cyan+"├"+strings.Repeat("─", width-2)+"┤"+Reset)
 
+	lastGroup := ""
 	for i, it := range items {
+		if it.Group != "" && it.Group != lastGroup {
+			if lastGroup != "" {
+				lines = append(lines, fmt.Sprintf("%s│%s %s %s│%s", Cyan, Reset, PadRight("", width-4), Cyan, Reset))
+			}
+			lines = append(lines, fmt.Sprintf("%s│%s %s %s│%s", Cyan, Reset, PadRight(Bold+"  "+it.Group+Reset, width-4), Cyan, Reset))
+			lastGroup = it.Group
+		}
 		color := it.Color
 		if color == "" {
 			color = Cyan
@@ -244,12 +310,18 @@ func RenderMenuLines(title string, items []MenuItem, selected int) []string {
 			cursor = Bold + Yellow + "❯ " + Reset
 			label = Bold + White + it.Label + Reset
 		}
+		if it.Disabled {
+			label = Dim + it.Label + " (indisponible)" + Reset
+		}
 		raw := fmt.Sprintf("%s%s[%s]%s %s", cursor, color+Bold, it.Key, Reset, label)
 		lines = append(lines, fmt.Sprintf("%s│%s %s %s│%s", Cyan, Reset, PadRight(raw, width-4), Cyan, Reset))
 	}
 
 	lines = append(lines, Cyan+"├"+strings.Repeat("─", width-2)+"┤"+Reset)
 	detail := items[selected].Detail
+	if items[selected].Disabled {
+		detail = disabledMenuReason(items[selected])
+	}
 	if detail == "" {
 		detail = items[selected].Label
 	}

@@ -37,7 +37,7 @@ L'éditeur externe est remplacé par une fonction (`views.OpenEditor`), sauf dan
 25. **`TestConflictMenusUseSelectorLayout`** : les trois menus (liste, fichier, proposition) utilisent le cadre du sélecteur (titres « Fichiers et actions », « Résoudre … », « Proposition pour … »).
 26. **`TestRenderMenuLinesHighlightsSelectionAndDetail`** : le cadre surligne l'entrée sélectionnée (`❯`) et affiche sa ligne d'aide.
 27. **`TestSelectMenuItemTextModeEdgeCases`** : menu texte (touches compactées `1-3`, saisie en minuscules, choix inconnu, fin d'entrée).
-28. **`TestApplyMenuKeysKeyboardNavigation`** : flèches, `Début`/`Fin`, `j`/`k`, touche d'action + `Entrée`, `Échap` seul, `q`, `Ctrl+C`, séquences collées (`\x1b[F\x1b[A\r` → `V`) et séquence tronquée.
+28. **`TestApplyMenuKeysKeyboardNavigation`** : flèches, `Début`/`Fin`, `j`/`k`, touche d'action + `Entrée`, `Échap` seul, `q`, `Ctrl+C`, séquences collées (`\x1b[F\x1b[A\r` → `V`), séquence tronquée, et vérification qu'une touche inconnue suivie d'Entrée ne valide pas l'action courante.
 
 ## Vérification par mutation
 

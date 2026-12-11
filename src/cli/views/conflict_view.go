@@ -66,16 +66,17 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 				Label:  "📄 " + f.Path,
 				Detail: conflictSummary(f),
 				Color:  ui.Yellow,
+				Group:  "Fichiers en conflit",
 			})
 		}
 		if canFinish {
 			items = append(items, ui.MenuItem{Key: "F", Label: fmt.Sprintf("✅ Terminer %s (créer le commit)", operationLabel(list.Operation)),
-				Detail: "Crée le commit qui clôt l'opération, après confirmation.", Color: ui.Green})
+				Detail: "Crée le commit qui clôt l'opération, après confirmation.", Color: ui.Green, Group: "Finalisation"})
 		}
 		items = append(items,
 			ui.MenuItem{Key: "X", Label: fmt.Sprintf("🛑 Annuler %s (revenir à l'état d'avant)", operationLabel(list.Operation)),
-				Detail: "Les résolutions déjà faites seront perdues, après confirmation.", Color: ui.Red},
-			ui.MenuItem{Key: "R", Label: "🚪 Retour au menu principal", Detail: "Rien n'est modifié.", Color: ui.Cyan},
+				Detail: "Les résolutions déjà faites seront perdues, après confirmation.", Color: ui.Red, Group: "Finalisation"},
+			ui.MenuItem{Key: "R", Label: "🚪 Retour au menu principal", Detail: "Rien n'est modifié.", Color: ui.Cyan, Group: "Navigation"},
 		)
 
 		choice, err := ui.SelectMenuItem(reader, "Fichiers et actions", items, 0, "R")
@@ -206,12 +207,12 @@ func showConflictFile(reader *bufio.Reader, client bridge.BackendClient, file mo
 		var items []ui.MenuItem
 		if file.ResolutionSupported {
 			items = append(items, ui.MenuItem{Key: "I", Label: "🤖 Demander une proposition de résolution à l'IA",
-				Detail: "La proposition est affichée pour relecture : rien n'est écrit sans votre validation.", Color: ui.Green})
+				Detail: "La proposition est affichée pour relecture : rien n'est écrit sans votre validation.", Color: ui.Green, Group: "Assistance IA"})
 		}
 		if canTakeSide {
 			items = append(items, takeSideItems(file)...)
 		}
-		items = append(items, ui.MenuItem{Key: "R", Label: "↩️  Retour à la liste", Detail: "Rien n'est modifié.", Color: ui.Cyan})
+		items = append(items, ui.MenuItem{Key: "R", Label: "↩️  Retour à la liste", Detail: "Rien n'est modifié.", Color: ui.Cyan, Group: "Navigation"})
 
 		choice, err := ui.SelectMenuItem(reader, "Résoudre "+file.Path, items, 0, "R")
 		if err != nil {
@@ -244,8 +245,8 @@ func takeSideItems(file models.ConflictFile) []ui.MenuItem {
 		theirs = "➡️  Garder la version entrante (supprimer le fichier)"
 	}
 	return []ui.MenuItem{
-		{Key: "O", Label: ours, Detail: "Remplace tout le fichier par votre version, après confirmation.", Color: ui.Yellow},
-		{Key: "T", Label: theirs, Detail: "Remplace tout le fichier par la version entrante, après confirmation.", Color: ui.Magenta},
+		{Key: "O", Label: ours, Detail: "Remplace tout le fichier par votre version, après confirmation.", Color: ui.Yellow, Group: "Choix de version"},
+		{Key: "T", Label: theirs, Detail: "Remplace tout le fichier par la version entrante, après confirmation.", Color: ui.Magenta, Group: "Choix de version"},
 	}
 }
 
@@ -296,14 +297,14 @@ func reviewProposal(reader *bufio.Reader, client bridge.BackendClient, file mode
 			label = "✅ Appliquer votre version modifiée"
 		}
 		items := []ui.MenuItem{
-			{Key: "V", Label: label, Detail: "Écrit le fichier et le marque comme résolu, après confirmation.", Color: ui.Green},
+			{Key: "V", Label: label, Detail: "Écrit le fichier et le marque comme résolu, après confirmation.", Color: ui.Green, Group: "Application"},
 			{Key: "E", Label: "✏️  Modifier le fichier complet dans un éditeur",
-				Detail: "Éditeur : " + strings.Join(EditorCommand(), " ") + " (GIT_EDITOR, VISUAL ou EDITOR).", Color: ui.Cyan},
+				Detail: "Éditeur : " + strings.Join(EditorCommand(), " ") + " (GIT_EDITOR, VISUAL ou EDITOR).", Color: ui.Cyan, Group: "Édition"},
 		}
 		if canTakeSide {
 			items = append(items, takeSideItems(file)...)
 		}
-		items = append(items, ui.MenuItem{Key: "R", Label: "❌ Refuser et revenir", Detail: "Rien n'est modifié : le fichier reste en conflit.", Color: ui.Red})
+		items = append(items, ui.MenuItem{Key: "R", Label: "❌ Refuser et revenir", Detail: "Rien n'est modifié : le fichier reste en conflit.", Color: ui.Red, Group: "Navigation"})
 
 		choice, err := ui.SelectMenuItem(reader, "Proposition pour "+file.Path, items, 0, "R")
 		if err != nil {

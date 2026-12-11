@@ -33,6 +33,8 @@ Depuis le menu principal, choisissez **4 — Configuration**. L’écran affiche
 | `D` | Activer ou désactiver le serveur Ollama local via Docker. |
 | `R` | Revenir au menu principal. |
 
+Les actions sont regroupées en `Diagnostic`, `Paramètres` et `Navigation`. Utilisez les flèches Haut/Bas puis `Entrée`, ou directement la touche de l’action suivie d’Entrée. La description de l’action sélectionnée s’affiche sous la liste. L’état du serveur est indiqué comme **Non testé** au démarrage : seule l’action `T` déclenche un diagnostic réseau.
+
 Lors d’une modification avec `M`, laissez une valeur vide pour conserver la valeur actuelle.
 
 > **Mode développeur** : les réglages `Mock Interface` et `Mock IA` ne sont visibles et modifiables dans l’interface que si l’application est lancée avec `--dev`. Les drapeaux `--mockInterface` et `--mockIA` exigent eux aussi `--dev`.

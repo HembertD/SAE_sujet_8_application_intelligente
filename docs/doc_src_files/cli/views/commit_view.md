@@ -24,7 +24,7 @@ Ce module orchestre le workflow interactif de génération, de validation et d'a
 - **Respect absolu du rôle front-end** : aucune commande Git directe n'est exécutée depuis ce fichier ; toutes les requêtes (`stage`, `commit`, `push`, `llm`) sont transmises au `BackendClient` ;
 - **Contrôle utilisateur total** : l'utilisateur reste maître absolu de la validation finale du commit ;
 - **Refus du backend traités comme des erreurs** : `StageAll`, `ApplyCommit` et `Push` peuvent renvoyer `Success=false` sans erreur Go (contrat de `PythonClient`). Le flux affiche alors la carte d'erreur avec le message du backend (`actionError`), au lieu d'annoncer « Commit créé avec succès » avec un SHA vide comme auparavant ;
-- **Fonction `ReadChoice`** : utilitaire de saisie partagé absorbant les appuis sur Entrée à vide in-situ via des séquences ANSI (`\033[1A\r` + `\033[K`) avec préservation de l'espace après l'emoji, sans générer de sauts de ligne intempestifs ;
+- **Sélecteur d'actions partagé** : la boucle de décision utilise `SelectMenuItem` avec les groupes `Validation`, `Régénération IA`, `Édition` et `Navigation`. Les flèches déplacent la sélection, Entrée valide, et les prompts `V/R/T/M/A` ou `R/T/M/A` restent inchangés ; les gardes-fous sur les options masquées sont conservés ;
 - **Architecture Event Loop (Clean Code)** : découplage strict entre la génération initiale et la boucle d'interaction utilisateur, avec appel direct du LLM dans les choix `[R]` et `[T]`, et édition manuelle dédiée (`promptManualEdit`) ;
 - **Raccordement du type imposé (carte #58 / #42)** : interfaçage avec `_extract_forced_type()` du backend via `BuildForcedTypeFeedback()` et `ResolveForcedType()`, garantissant l'alignement strict du type retenu.
 

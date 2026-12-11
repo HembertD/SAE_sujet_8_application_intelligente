@@ -17,13 +17,14 @@ Ce module gère l'affichage de la page d'accueil et la capture du premier niveau
   - `[5]` Quitter ;
 - quand un merge, rebase, cherry-pick ou revert est en cours (`RepoStatus.HasOperationInProgress()`), afficher sous le menu un avertissement rouge avec le nombre de fichiers en conflit et l'option `[3]` à utiliser ;
 - signaler distinctement si le mode simulation de l'interface (`Mock Interface actif`) et/ou la simulation de l'IA (`Mock IA actif`) sont actifs (les deux s'affichent si les deux options sont activées) ;
-- capturer la saisie utilisateur de manière robuste via `ReadChoice`.
+- capturer la saisie via le sélecteur partagé `SelectMenuItem` : les flèches naviguent, Entrée valide, et les raccourcis historiques restent acceptés ;
+- séparer les informations contextuelles dans une carte `Contexte`, affichée seulement en présence d'une opération Git ou d'un mode mock, tandis que `mainMenuItems()` décrit les actions et leurs groupes.
 
 ## Points clés
 
 - **Simplicité d'utilisation** : navigation rapide par touche directe (`1` à `5`, ou `q`/`Q` pour quitter) ;
 - **Contexte temps réel** : actualisation de la branche et du nombre de fichiers modifiés à chaque retour sur le menu ;
-- **Saisie stable** : utilisation de `ReadChoice` avec prompt mono-ligne empêchant tout défilement en cascade lors d'appuis répétés sur Entrée à vide.
+- **Saisie stable** : une touche inconnue suivie d'Entrée ne déclenche pas l'action sélectionnée ; le prompt `Choisissez une option (1-5 ou q)` est conservé en mode texte comme interactif.
 
 ## Rôle dans l’architecture
 
@@ -31,4 +32,5 @@ Ce module gère l'affichage de la page d'accueil et la capture du premier niveau
 
 ## Commentaires de fonction (dupliqués du code source)
 
-- `ShowMainMenu()` : Affiche le menu principal et retourne le choix utilisateur.
+- `ShowMainMenu()` : Affiche le tableau de bord et le sélecteur d'actions principal.
+- `mainMenuItems()` : Décrit les actions du menu principal, leurs groupes, leurs descriptions et leurs couleurs pour `SelectMenuItem`.

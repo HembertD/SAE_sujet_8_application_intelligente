@@ -571,6 +571,7 @@ func TestApplyMenuKeysKeyboardNavigation(t *testing.T) {
 		{"Ctrl+C annule", "\x03", 1, "R", 1, "R", true},
 		{"Échap sans entrée d'annulation : ignoré", "\x1b", 1, "", 1, "", false},
 		{"touche inconnue ignorée", "z", 1, "R", 1, "", false},
+		{"touche inconnue puis Entrée ne valide pas", "9\r", 0, "R", 0, "", false},
 		{"flèches puis Entrée dans la même lecture", "\x1b[F\x1b[A\r", 0, "R", 2, "V", true},
 		{"séquence tronquée ignorée", "\x1b[", 1, "R", 1, "", false},
 	}

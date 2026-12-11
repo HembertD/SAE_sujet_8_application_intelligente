@@ -121,11 +121,13 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		fmt.Println()
 
 		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
-		fmt.Printf("    %s[T]%s 📡 Tester la connexion Ollama (Ping & modèles disponibles)\n", ui.Cyan+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[P]%s 🐍 Vérification de l'environnement Python (dépendances & intégrité)\n", ui.Yellow+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[M]%s ✏️  Modifier les paramètres et sauvegarder dans le .env\n", ui.Green+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[D]%s 🐳 Activer/Désactiver LLM Docker (démarre/arrête le conteneur)\n", ui.Magenta+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[R]%s 🚪 Retour au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
+		fmt.Println(ui.Dim + "  " + strings.Repeat("─", 68) + ui.Reset)
+		fmt.Printf("    %s[T]%s 📡  Tester la connexion Ollama (ping & modèles)\n", ui.Cyan+ui.Bold, ui.Reset)
+		fmt.Printf("    %s[P]%s 🐍  Vérifier l'environnement Python (dépendances)\n", ui.Yellow+ui.Bold, ui.Reset)
+		fmt.Printf("    %s[M]%s ✏️  Modifier les paramètres & sauvegarder (.env)\n", ui.Green+ui.Bold, ui.Reset)
+		fmt.Printf("    %s[D]%s 🐳  Activer/Désactiver LLM Docker (conteneur)\n", ui.Magenta+ui.Bold, ui.Reset)
+		fmt.Println(ui.Dim + "  " + strings.Repeat("─", 68) + ui.Reset)
+		fmt.Printf("    %s[R]%s 🚪  Retour au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
 
 		prompt := fmt.Sprintf("  %s👉 Votre choix (T/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
 		choice, err := ReadChoice(reader, prompt)

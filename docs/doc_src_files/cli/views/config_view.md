@@ -21,6 +21,7 @@ Ce module permet de visualiser et de modifier les paramètres opérationnels de 
 
 ## Points clés
 
+- **Présentation lisible du menu** : les actions sont séparées par des filets discrets qui distinguent les opérations (`T`, `P`, `M`, `D`) de la sortie (`R`). Les libellés sont raccourcis et alignés, sans changer les touches ni les comportements attendus ;
 - **Conformité stricte aux exigences d'évaluation** : respect de la règle d'or "tout doit être dans un `.env`, aucune recompilation requise lors d'un changement de modèle ou d'adresse" ;
 - **Diagnostic intégré complet** : permet de valider instantanément si le serveur de l'IUT (`10.22.28.190:11434`) répond et si l'environnement d'exécution Python autonome ou personnalisé est opérationnel ;
 - **Pilotage Docker sans détour** : la ligne `Conteneur Docker` et l'action `[D]` rendent l'état et le cycle de vie du conteneur Ollama visibles et actionnables directement depuis l'écran Configuration, sans passer par l'édition du `.env` avec `[M]` ;

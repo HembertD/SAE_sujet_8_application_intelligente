@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
-	"sae-git-cli/views"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
+	"gitelligence-cli/views"
 )
 
 // Tests de l'écran de résolution des conflits (option [3]) avec un faux client :

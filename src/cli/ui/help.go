@@ -6,9 +6,9 @@ import (
 	"io"
 	"strings"
 
-	bridge "sae-git-bridge"
-	_ "sae-git-cli/flags"
-	"sae-git-cli/version"
+	bridge "gitelligence-bridge"
+	_ "gitelligence-cli/flags"
+	"gitelligence-cli/version"
 )
 
 // boolFlag est l'interface interne de la bibliothèque standard flag pour les options booléennes

@@ -1,8 +1,8 @@
-module sae-git-cli
+module gitelligence-cli
 
 go 1.22
 
-require sae-git-bridge v0.0.0
+require gitelligence-bridge v0.0.0
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast v1.1.2 // indirect
@@ -18,4 +18,4 @@ require (
 	golang.org/x/sys v0.30.0 // indirect
 )
 
-replace sae-git-bridge => ../bridge
+replace gitelligence-bridge => ../bridge

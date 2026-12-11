@@ -4,7 +4,7 @@ Fichier source associé : src/cli/ui/notification.go
 
 ## Description
 
-Ce fichier expose les primitives de notifications de bureau dans le package `ui` du CLI en déléguant intégralement leur exécution au package partagé `sae-git-bridge/notifications` (`src/bridge/notifications/notification.go`). Il conserve ainsi une compatibilité totale avec les vues TUI et les tests unitaires existants tout en évitant toute duplication entre le CLI et la GUI.
+Ce fichier expose les primitives de notifications de bureau dans le package `ui` du CLI en déléguant intégralement leur exécution au package partagé `gitelligence-bridge/notifications` (`src/bridge/notifications/notification.go`). Il conserve ainsi une compatibilité totale avec les vues TUI et les tests unitaires existants tout en évitant toute duplication entre le CLI et la GUI.
 
 ## Responsabilités
 

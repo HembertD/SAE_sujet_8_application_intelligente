@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/views"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/views"
 )
 
 func TestReleaseNotesFilePathUsesTagsThenSha(t *testing.T) {

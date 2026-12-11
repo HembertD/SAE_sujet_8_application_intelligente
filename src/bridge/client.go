@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"sae-git-bridge/models"
+	"gitelligence-bridge/models"
 )
 
 // DockerOllamaBaseURL est l'adresse locale exposée par le conteneur Ollama
@@ -278,6 +278,7 @@ func (b *BridgeClient) StartDockerOllama() (*models.ActionResult, error) {
 func (b *BridgeClient) StopDockerOllama() (*models.ActionResult, error) {
 	return b.activeDelegate().StopDockerOllama()
 }
+
 // BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42).
 func BuildForcedTypeFeedback(chosenType, comment string) string {
 	comment = strings.TrimSpace(comment)

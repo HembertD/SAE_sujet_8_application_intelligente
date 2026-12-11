@@ -13,6 +13,8 @@ Le prompt sert à guider le modèle vers une sortie stable avec :
 - un code final qui préserve l'intention des deux côtés quand ils sont compatibles (combiner plutôt qu'écraser) ;
 - un signalement explicite quand les deux côtés semblent réellement incompatibles ;
 - aucun marqueur de conflit (`<<<<<<<`, `=======`, `>>>>>>>`) dans le code proposé ;
+- l'usage des lignes de contexte avant/après le conflit pour comprendre le code, sans jamais les recopier dans `resolved_code` (qui remplace uniquement la section en conflit : le contexte serait sinon dupliqué) ;
+- la conservation exacte de l'indentation (espaces ou tabulations) des versions `ours` et `theirs`, puisque le code est réinséré tel quel dans le fichier. Le code la rétablit de toute façon si elle est perdue (`_realign_indentation` dans `conflict_resolver.py`) ;
 - une explication en français destinée à l'utilisateur, qui reste seul décisionnaire : la proposition n'est jamais appliquée automatiquement.
 
 ## Rôle dans le flux

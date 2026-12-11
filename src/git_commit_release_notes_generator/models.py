@@ -60,11 +60,47 @@ class DiffFile:
 
 
 @dataclass
+class GenerationMetrics:
+    """Métriques d'exécution et de consommation de tokens d'une génération LLM."""
+    model: str = ""
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    thinking_tokens: int = 0
+    output_tokens: int = 0
+    duration_ms: int = 0
+    server_duration_ms: int = 0
+    load_duration_ms: int = 0
+    prompt_eval_duration_ms: int = 0
+    eval_duration_ms: int = 0
+    tokens_per_second: float = 0.0
+    attempts: int = 0
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "model": self.model,
+            "prompt_tokens": self.prompt_tokens,
+            "completion_tokens": self.completion_tokens,
+            "total_tokens": self.total_tokens,
+            "thinking_tokens": self.thinking_tokens,
+            "output_tokens": self.output_tokens,
+            "duration_ms": self.duration_ms,
+            "server_duration_ms": self.server_duration_ms,
+            "load_duration_ms": self.load_duration_ms,
+            "prompt_eval_duration_ms": self.prompt_eval_duration_ms,
+            "eval_duration_ms": self.eval_duration_ms,
+            "tokens_per_second": self.tokens_per_second,
+            "attempts": self.attempts,
+        }
+
+
+@dataclass
 class CommitMessage:
     type: str  # feat, fix, chore, docs, refactor, test, perf, build, ci
     scope: str | None
     subject: str
     body: str | None
+    metrics: GenerationMetrics | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass

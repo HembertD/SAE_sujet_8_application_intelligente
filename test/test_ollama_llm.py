@@ -236,6 +236,80 @@ def test_check_ollama_reachable_with_models(monkeypatch):
     assert d["installed_models"] == ["llama3:latest", "mistral:7b"]
 
 
+def test_check_ollama_reachable_validate_model_fails_when_model_missing(monkeypatch):
+    responses = [
+        _FakeResponse({"version": "0.1.30"}),
+        _FakeResponse({"models": [{"name": "llama3:latest"}, {"name": "mistral:7b"}]}),
+    ]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(validate_model=True)
+
+    assert res.reachable is False
+    assert llm.OLLAMA_MODEL in res.error
+    assert "llama3:latest" in res.error
+    assert res.installed_models == ["llama3:latest", "mistral:7b"]
+
+
+def test_check_ollama_reachable_validate_model_succeeds_when_model_present(monkeypatch):
+    responses = [
+        _FakeResponse({"version": "0.1.30"}),
+        _FakeResponse({"models": [{"name": llm.OLLAMA_MODEL}, {"name": "mistral:7b"}]}),
+    ]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(validate_model=True)
+
+    assert res.reachable is True
+    assert res.error is None
+
+
+def test_check_ollama_reachable_validate_model_fails_when_server_has_no_model(monkeypatch):
+    """Serveur joignable mais /api/tags renvoie une liste vide : la génération ne
+    doit pas démarrer pour échouer plus tard sur /api/chat (revue PR #114)."""
+    responses = [_FakeResponse({"version": "0.1.30"}), _FakeResponse({"models": []})]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(validate_model=True)
+
+    assert res.reachable is False
+    assert "Aucun modèle n'est installé" in res.error
+    assert f"ollama pull {llm.OLLAMA_MODEL}" in res.error
+    assert res.installed_models == []
+    reachable, error = res
+    assert reachable is False and error == res.error
+
+
+def test_check_ollama_reachable_empty_server_stays_reachable_without_validation(monkeypatch):
+    """Sans validate_model (ping de l'écran Configuration), un serveur vide reste
+    joignable : c'est l'écran qui explique qu'aucun modèle n'est installé."""
+    responses = [_FakeResponse({"version": "0.1.30"}), _FakeResponse({"models": []})]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(fetch_models=True)
+
+    assert res.reachable is True
+    assert res.installed_models == []
+
+
+def test_check_ollama_reachable_validate_model_does_not_false_positive_on_empty_tags_fetch(monkeypatch):
+    """Si /api/tags echoue (liste vide), on ne doit pas conclure a tort que le
+    modele configure est absent : on ne peut pas affirmer ce qu'on n'a pas pu lire."""
+    responses = [_FakeResponse({"version": "0.1.30"})]
+
+    def _urlopen(request, timeout=None):
+        if not responses:
+            raise urllib.error.URLError("tags endpoint unreachable")
+        return responses.pop(0)
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _urlopen)
+
+    res = llm.check_ollama_reachable(validate_model=True)
+
+    assert res.reachable is True
+    assert res.installed_models == []
+
+
 def test_ping_ollama_alias():
     assert llm.ping_ollama is llm.check_ollama_reachable
 
@@ -305,3 +379,313 @@ def test_diff_file_accepts_legacy_binary_keyword():
     assert diff.binary is True
     assert diff.to_dict()["is_binary"] is True
     assert "binary" not in diff.to_dict()
+
+
+def test_diff_summary_marks_binary_files_explicitly():
+    summary = llm._build_diff_summary([
+        DiffFile(path="archive.zip", status="A", added=0, removed=0, is_binary=True, patch=""),
+        DiffFile(path="app.py", status="M", added=1, removed=0, is_binary=False, patch="+x = 1"),
+    ])
+
+    assert "archive.zip (statut=A, binaire" in summary
+    assert "app.py (statut=M, +1/-0)\n+x = 1" in summary
+
+
+def test_diff_file_rejects_conflicting_is_binary_and_binary():
+    with pytest.raises(TypeError):
+        DiffFile(path="a.bin", status="M", added=0, removed=0, is_binary=True, binary=False)
+
+
+def test_ping_result_indexing_equality_and_non_dict_tags(monkeypatch):
+    res = llm.PingResult(reachable=True, error=None, latency_ms=12, installed_models=["m1"])
+    assert res[0] is True
+    assert res[1] is None
+    assert (res == res) is True
+    assert (res == "autre") is False
+
+    responses = [
+        _FakeResponse({"version": "0.1.30"}),
+        _FakeResponse({"models": ["pas-un-dict", {"id": 1}, {"name": "m1"}]}),
+    ]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+    ping = llm.check_ollama_reachable(fetch_models=True)
+    assert ping.installed_models == ["m1"]
+
+
+def test_call_chat_json_handles_http_error_unreadable_plain_text_invalid_json_and_bad_content(monkeypatch):
+    import io
+
+    err_unreadable = urllib.error.HTTPError("http://x", 502, "Bad Gateway", None, None)
+    err_unreadable.read = lambda: (_ for _ in ()).throw(OSError("stream closed"))  # type: ignore[assignment]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(err_unreadable))
+    with pytest.raises(llm.OllamaCallError, match="502"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+    err_plain = urllib.error.HTTPError("http://x", 503, "Unavailable", None, io.BytesIO(b"serveur surcharge"))
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(err_plain))
+    with pytest.raises(llm.OllamaCallError, match="serveur surcharge"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+    class _RawResp:
+        def __init__(self, raw: bytes):
+            self._raw = raw
+        def read(self):
+            return self._raw
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _RawResp(b"{not json"))
+    with pytest.raises(llm.OllamaCallError, match="Réponse non-JSON"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+    monkeypatch.setattr(
+        llm.urllib.request,
+        "urlopen",
+        lambda *a, **k: _FakeResponse({"done": True, "done_reason": "stop", "message": {"content": None}}),
+    )
+    with pytest.raises(llm.OllamaCallError, match="sans contenu exploitable"):
+        llm.call_chat_json([], llm._JSON_SCHEMA)
+
+
+def test_validate_rejects_empty_and_too_long_subject():
+    assert "manquant ou vide" in (llm._validate({"type": "feat", "subject": "   "}) or "")
+    assert "trop long" in (llm._validate({"type": "feat", "subject": "a" * 73}) or "")
+
+
+def test_call_chat_json_extracts_token_and_duration_metrics(monkeypatch):
+    valid = {"type": "feat", "scope": "cli", "subject": "ajout métriques tokens", "body": None}
+    payload = {
+        "model": "gemma4:26b",
+        "message": {"role": "assistant", "content": json.dumps(valid)},
+        "done": True,
+        "done_reason": "stop",
+        "prompt_eval_count": 320,
+        "eval_count": 48,
+        "total_duration": 2_400_000_000,
+        "load_duration": 200_000_000,
+        "prompt_eval_duration": 600_000_000,
+        "eval_duration": 1_600_000_000,
+    }
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse(payload))
+
+    result = llm.generate_commit_message(SAMPLE_DIFF)
+
+    assert result.metrics is not None
+    assert result.metrics.model == "gemma4:26b"
+    assert result.metrics.prompt_tokens == 320
+    assert result.metrics.completion_tokens == 48
+    assert result.metrics.total_tokens == 368
+    assert result.metrics.server_duration_ms == 2400
+    assert result.metrics.tokens_per_second == 30.0
+    assert result.metrics.attempts == 1
+
+
+def test_track_generation_streams_live_ndjson_progress(monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    valid_json = json.dumps({"type": "feat", "scope": "ui", "subject": "affiche tokens en direct", "body": None})
+    mid = len(valid_json) // 2
+    chunks = [
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": "", "thinking": "Analyse "}, "done": False},
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": "", "thinking": "diff"}, "done": False},
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": valid_json[:mid]}, "done": False},
+        {"model": "gemma4:12b", "message": {"role": "assistant", "content": valid_json[mid:]}, "done": False},
+        {
+            "model": "gemma4:12b",
+            "message": {"role": "assistant", "content": ""},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 210,
+            "eval_count": 4,
+            "total_duration": 900_000_000,
+            "eval_duration": 400_000_000,
+        },
+    ]
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            for ch in chunks:
+                self.wfile.write((json.dumps(ch) + "\n").encode("utf-8"))
+                self.wfile.flush()
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        monkeypatch.setattr(llm, "OLLAMA_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
+        monkeypatch.setattr(llm, "_PROGRESS_EMIT_INTERVAL_S", 0.0)
+        events = []
+        with llm.track_generation(on_progress=events.append, stream=True) as tracker:
+            msg = llm.generate_commit_message(SAMPLE_DIFF)
+            metrics = tracker.to_metrics()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert msg.type == "feat"
+    assert metrics.prompt_tokens == 210
+    assert metrics.completion_tokens == 4
+    assert metrics.total_tokens == 214
+    assert metrics.thinking_tokens == 2
+    assert metrics.output_tokens == 2
+    phases = [e["phase"] for e in events]
+    assert "prompt" in phases
+    assert "thinking" in phases
+    assert "generating" in phases
+    assert events[-1]["prompt_estimated"] is False
+    assert events[-1]["total_tokens"] == 214
+
+
+def test_track_generation_accumulates_tokens_across_retry(monkeypatch):
+    invalid = {"type": "banana", "scope": None, "subject": "test.", "body": None}
+    valid = {"type": "fix", "scope": None, "subject": "corrige calcul tokens", "body": None}
+    responses = [
+        {
+            "model": "gemma4:12b",
+            "message": {"role": "assistant", "content": json.dumps(invalid)},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 100,
+            "eval_count": 12,
+        },
+        {
+            "model": "gemma4:12b",
+            "message": {"role": "assistant", "content": json.dumps(valid)},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 130,
+            "eval_count": 18,
+        },
+    ]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse(responses.pop(0)))
+
+    with llm.track_generation(stream=False) as tracker:
+        msg = llm.generate_commit_message(SAMPLE_DIFF)
+        metrics = tracker.to_metrics()
+
+    assert msg.type == "fix"
+    assert metrics.attempts == 2
+    assert metrics.prompt_tokens == 230
+    assert metrics.completion_tokens == 30
+    assert metrics.total_tokens == 260
+
+
+def test_call_chat_json_stream_interrupted_without_done_raises(monkeypatch):
+    class _StreamLinesResponse:
+        def __init__(self, lines):
+            self._lines = list(lines)
+
+        def readline(self):
+            return self._lines.pop(0) if self._lines else b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    partial_chunk = json.dumps({
+        "model": "gemma4:12b",
+        "message": {"role": "assistant", "content": "{\"type\":"},
+        "done": False,
+    }).encode("utf-8") + b"\n"
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _StreamLinesResponse([partial_chunk]))
+
+    with llm.track_generation(stream=True) as tracker:
+        with pytest.raises(OllamaCallError, match="interrompu"):
+            llm.call_chat_json([{"role": "user", "content": "x"}], {"type": "object"})
+        metrics = tracker.to_metrics()
+
+    assert metrics.completion_tokens == 1
+
+
+# --- list_ollama_models (issue #111) ----------------------------------------
+
+
+class _RawResponse(_FakeResponse):
+    """Réponse dont le corps brut est fourni tel quel (JSON invalide, etc.)."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+
+def test_list_ollama_models_returns_names_in_server_order_without_duplicates(monkeypatch):
+    calls = []
+
+    def _fake_urlopen(request, timeout):
+        calls.append((request.full_url, timeout))
+        return _FakeResponse({"models": [
+            {"name": "gemma4:26b"},
+            {"name": "llama3.2"},
+            {"name": "gemma4:26b"},
+            {"model": "sans-nom"},
+            "pas-un-dict",
+            {"name": 42},
+            {"name": None},
+            {"name": "   "},
+            {"name": " llama3.2 "},
+        ]})
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_urlopen)
+
+    assert llm.list_ollama_models(timeout=1.5) == ["gemma4:26b", "llama3.2"]
+    assert calls == [(f"{llm.OLLAMA_BASE_URL.rstrip('/')}/api/tags", 1.5)]
+
+
+def test_list_ollama_models_empty_server_returns_empty_list(monkeypatch):
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _FakeResponse({"models": []}))
+
+    assert llm.list_ollama_models() == []
+
+
+@pytest.mark.parametrize(
+    "error",
+    [urllib.error.URLError("connection refused"), TimeoutError("timed out")],
+)
+def test_list_ollama_models_raises_when_server_unreachable(monkeypatch, error):
+    def _raise(*a, **k):
+        raise error
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _raise)
+
+    with pytest.raises(OllamaCallError, match="non joignable"):
+        llm.list_ollama_models()
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        (b"pas du json", "illisible"),
+        (json.dumps({"autre": 1}).encode("utf-8"), "'models' absent"),
+        (json.dumps(["liste"]).encode("utf-8"), "'models' absent"),
+    ],
+)
+def test_list_ollama_models_raises_on_unexpected_payload(monkeypatch, body, message):
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: _RawResponse(body))
+
+    with pytest.raises(OllamaCallError, match=message):
+        llm.list_ollama_models()
+
+
+def test_check_ollama_reachable_keeps_working_when_tags_fail(monkeypatch):
+    """Si /api/version répond mais /api/tags échoue, le serveur reste joignable."""
+    responses = [_FakeResponse({"version": "0.1.30"}), _RawResponse(b"<html>")]
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *a, **k: responses.pop(0))
+
+    res = llm.check_ollama_reachable(fetch_models=True)
+
+    assert res.reachable is True
+    assert res.installed_models == []

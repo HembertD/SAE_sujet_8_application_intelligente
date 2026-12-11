@@ -1,0 +1,4 @@
+# Les scripts shell doivent garder des fins de ligne LF, même extraits sous
+# Windows (core.autocrlf=true) : le Dockerfile copie entrypoint.sh depuis le
+# disque, et un script en CRLF fait échouer le conteneur ("bad interpreter").
+*.sh text eol=lf

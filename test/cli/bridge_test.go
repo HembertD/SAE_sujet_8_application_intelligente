@@ -2,15 +2,15 @@ package cli_test
 
 import (
 	"errors"
-	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 	"sae-git-cli/views"
 )
 
@@ -388,10 +388,11 @@ func TestAppEnvIsolationFromTargetRepo(t *testing.T) {
 }
 
 func TestAppEnvNeverInSrc(t *testing.T) {
-	// Vérifie que FindAppRoot résout bien la racine du projet et JAMAIS src ou cli
+	// Vérifie que FindAppRoot résout bien la racine du projet et JAMAIS src, cli, bridge ou gui
 	root := bridge.FindAppRoot()
-	if filepath.Base(root) == "src" || filepath.Base(root) == "cli" {
-		t.Fatalf("FindAppRoot ne doit jamais renvoyer src ou cli, obtenu: %s", root)
+	base := filepath.Base(root)
+	if base == "src" || base == "cli" || base == "bridge" || base == "gui" {
+		t.Fatalf("FindAppRoot ne doit jamais renvoyer un sous-dossier interne (src/cli/bridge/gui), obtenu: %s", root)
 	}
 
 	envPath := bridge.FindAppEnvPath(root)
@@ -399,20 +400,25 @@ func TestAppEnvNeverInSrc(t *testing.T) {
 		t.Fatalf("FindAppEnvPath a renvoyé un chemin dans src: %s", envPath)
 	}
 
-	// Tenter d'écrire en forçant un chemin contenant /src/.env
-	// Sauvegarde/restauration du .env réel : ce test écrit volontairement à la
-	// racine de l'application, il ne doit pas écraser la configuration locale.
-	realRootEnv := filepath.Join(root, ".env")
-	originalEnv, errOriginal := os.ReadFile(realRootEnv)
-	t.Cleanup(func() {
-		if errOriginal == nil {
-			_ = os.WriteFile(realRootEnv, originalEnv, 0644)
-		} else {
-			_ = os.Remove(realRootEnv)
+	// Vérifie également la remontée depuis src/bridge et src/gui
+	for _, sub := range []string{"cli", "bridge", "gui"} {
+		subEnv := bridge.FindAppEnvPath(filepath.Join(root, "src", sub))
+		if subEnv != filepath.Join(root, ".env") {
+			t.Fatalf("FindAppEnvPath(src/%s) = %s, attendu %s", sub, subEnv, filepath.Join(root, ".env"))
 		}
-	})
+	}
 
-	forcedSrcPath := filepath.Join(root, "src", ".env")
+	// Tenter d'écrire en forçant un chemin contenant /src/.env. L'écriture se
+	// fait dans une racine temporaire et jamais dans le .env réel du dépôt :
+	// un run interrompu (Ctrl+C, timeout) ne peut ainsi plus laisser la
+	// configuration locale du développeur remplacée par celle du test.
+	tmpRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmpRoot, "src"), 0755); err != nil {
+		t.Fatalf("création de src/ impossible: %v", err)
+	}
+	rootEnv := filepath.Join(tmpRoot, ".env")
+
+	forcedSrcPath := filepath.Join(tmpRoot, "src", ".env")
 	err := bridge.WriteEnvFile(forcedSrcPath, "http://localhost:11434", "gemma4:26b", 30.0, true)
 	if err != nil {
 		t.Fatalf("WriteEnvFile a échoué: %v", err)
@@ -424,8 +430,12 @@ func TestAppEnvNeverInSrc(t *testing.T) {
 	}
 
 	// S'assurer que le fichier a bien été écrit à la racine
-	if _, errStat := os.Stat(realRootEnv); errStat != nil {
-		t.Fatalf("Le fichier .env devrait exister à la racine (%s)", realRootEnv)
+	data, errRead := os.ReadFile(rootEnv)
+	if errRead != nil {
+		t.Fatalf("Le fichier .env devrait exister à la racine (%s)", rootEnv)
+	}
+	if !strings.Contains(string(data), "OLLAMA_MODEL=gemma4:26b") {
+		t.Errorf("contenu inattendu dans %s :\n%s", rootEnv, data)
 	}
 }
 
@@ -495,6 +505,12 @@ func TestBuildForcedTypeFeedback(t *testing.T) {
 	fb3 := views.BuildForcedTypeFeedback("docs", "ajoute des exemples d'utilisation")
 	if fb3 != "type: docs. ajoute des exemples d'utilisation" {
 		t.Errorf("attendu 'type: docs. ajoute des exemples d'utilisation', obtenu '%s'", fb3)
+	}
+
+	// Vérification directe via le package partagé bridge (utilisé par CLI et GUI)
+	fbBridge := bridge.BuildForcedTypeFeedback("refactor", "découplage du pont")
+	if fbBridge != "type: refactor. découplage du pont" {
+		t.Errorf("bridge.BuildForcedTypeFeedback attendu 'type: refactor. découplage du pont', obtenu '%s'", fbBridge)
 	}
 }
 
@@ -740,6 +756,49 @@ func TestSaveConfigDockerLLMCanBeDisabledAtRuntime(t *testing.T) {
 	}
 }
 
+func TestSaveConfigMockAICanBeDisabledAtRuntime(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("MOCK_AI=true\nOLLAMA_MODEL=gemma4:26b\n"), 0644); err != nil {
+		t.Fatalf("écriture .env : %v", err)
+	}
+	t.Setenv("MOCK_AI", "")
+
+	// Sans flag --mockIA (forceMockIA=false), MOCK_AI=true dans le .env doit être modifiable à chaud.
+	client := bridge.NewBackendClientWithAppRoot(dir, dir, true, false)
+
+	cfgInit, err := client.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig initial : %v", err)
+	}
+	if !cfgInit.MockAI {
+		t.Fatalf("état initial attendu : MOCK_AI=true depuis le .env")
+	}
+
+	res, err := client.SaveConfigWithDockerLLM("http://10.22.28.190:11434", "gemma4:26b", 300, true, false, false)
+	if err != nil || res == nil || !res.Success {
+		t.Fatalf("SaveConfigWithDockerLLM(mockAI=false) échoué : %v (%+v)", err, res)
+	}
+
+	content, err := os.ReadFile(envPath)
+	if err != nil {
+		t.Fatalf("lecture .env : %v", err)
+	}
+	if !strings.Contains(string(content), "MOCK_AI=false") {
+		t.Errorf("le .env doit contenir MOCK_AI=false, contenu :\n%s", content)
+	}
+	if got := os.Getenv("MOCK_AI"); got != "false" {
+		t.Errorf("MOCK_AI du processus doit être resynchronisé à false, obtenu %q", got)
+	}
+	cfgAfter, err := client.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig après sauvegarde : %v", err)
+	}
+	if cfgAfter.MockAI {
+		t.Errorf("GetConfig().MockAI doit refléter false après sauvegarde")
+	}
+}
+
 func TestReadWritePythonBinSetting(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -902,7 +961,7 @@ func TestVerifyPythonEnvironmentInvalid(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		fakePy = filepath.Join(venvDir, "python.exe")
 	}
-	_ = os.WriteFile(fakePy, []byte("#!/bin/sh\necho 'crash'\nexit 1\n"), 0755)
+	writeFakePython(t, fakePy, "crash", 1)
 
 	_, errInvalid := bridge.VerifyPythonEnvironment(tempDir)
 	if errInvalid == nil {
@@ -935,7 +994,7 @@ func TestVerifyPythonEnvironmentMissingDep(t *testing.T) {
 		fakePy = filepath.Join(venvDir, "python.exe")
 	}
 	mockOutput := `{"executable": "/bin/mock", "version": "3.12.0", "missing_deps": ["git"], "app_load_error": "", "success": false}`
-	_ = os.WriteFile(fakePy, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", mockOutput)), 0755)
+	writeFakePython(t, fakePy, mockOutput, 0)
 
 	report, err := bridge.VerifyPythonEnvironment(tempDir)
 	if err != nil {
@@ -976,7 +1035,7 @@ func TestVerifyPythonCandidate(t *testing.T) {
 		fakeValidPy = filepath.Join(tempDir, "fake_valid_python.exe")
 	}
 	validOutput := `{"executable": "/bin/python3", "version": "3.12.0", "missing_deps": [], "app_load_error": "", "success": true}`
-	_ = os.WriteFile(fakeValidPy, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", validOutput)), 0755)
+	writeFakePython(t, fakeValidPy, validOutput, 0)
 
 	reportValid, errValid := bridge.VerifyPythonCandidate(tempDir, fakeValidPy, false)
 	if errValid != nil {
@@ -992,7 +1051,7 @@ func TestVerifyPythonCandidate(t *testing.T) {
 		fakeInvalidPy = filepath.Join(tempDir, "fake_invalid_python.exe")
 	}
 	invalidOutput := `{"executable": "/bin/python3", "version": "3.12.0", "missing_deps": ["yaml", "git"], "app_load_error": "", "success": false}`
-	_ = os.WriteFile(fakeInvalidPy, []byte(fmt.Sprintf("#!/bin/sh\necho '%s'\n", invalidOutput)), 0755)
+	writeFakePython(t, fakeInvalidPy, invalidOutput, 0)
 
 	reportInvalid, errInvalid := bridge.VerifyPythonCandidate(tempDir, fakeInvalidPy, false)
 	if errInvalid != nil {
@@ -1003,5 +1062,109 @@ func TestVerifyPythonCandidate(t *testing.T) {
 	}
 	if len(reportInvalid.MissingDeps) != 2 {
 		t.Errorf("attendu 2 dépendances manquantes, obtenu %v", reportInvalid.MissingDeps)
+	}
+}
+
+func TestMockClientWithProgressAndMetrics(t *testing.T) {
+	mock := bridge.NewMockClient("/tmp/fake-repo")
+	mock.SimulateDelay = false
+
+	var commitEvents []models.GenerationProgress
+	proposal, err := mock.GenerateCommitWithProgress("", func(p models.GenerationProgress) {
+		commitEvents = append(commitEvents, p)
+	})
+	if err != nil {
+		t.Fatalf("GenerateCommitWithProgress échoué : %v", err)
+	}
+	if len(commitEvents) == 0 {
+		t.Errorf("attendu au moins un événement de progression sur GenerateCommitWithProgress")
+	}
+	if proposal.Metrics == nil || proposal.Metrics.TotalTokens <= 0 {
+		t.Errorf("attendu des métriques tokens sur CommitProposal, obtenu : %+v", proposal.Metrics)
+	}
+
+	var rnEvents []models.GenerationProgress
+	notes, err := mock.GetReleaseNotesWithProgress("v0.1.0", "v1.0.0", func(p models.GenerationProgress) {
+		rnEvents = append(rnEvents, p)
+	})
+	if err != nil {
+		t.Fatalf("GetReleaseNotesWithProgress échoué : %v", err)
+	}
+	if len(rnEvents) == 0 {
+		t.Errorf("attendu au moins un événement de progression sur GetReleaseNotesWithProgress")
+	}
+	if notes.Metrics == nil || notes.Metrics.TotalTokens <= 0 {
+		t.Errorf("attendu des métriques tokens sur ReleaseNotesResponse, obtenu : %+v", notes.Metrics)
+	}
+}
+
+func TestPythonClientStreamingCommitIntegration(t *testing.T) {
+	appRoot := bridge.FindAppRoot()
+	repoDir := t.TempDir()
+
+	// Prépare un dépôt Git minimal avec un fichier staged pour tester le flux --stream Go <-> Python
+	runGit := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repoDir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v échoué : %v (%s)", args, err, string(out))
+		}
+	}
+	runGit("init")
+	runGit("config", "user.name", "Test")
+	runGit("config", "user.email", "test@example.com")
+	if err := os.WriteFile(filepath.Join(repoDir, "hello.py"), []byte("print('hi')\n"), 0644); err != nil {
+		t.Fatalf("écriture hello.py : %v", err)
+	}
+	runGit("add", "hello.py")
+
+	// Force MOCK_AI=true sur l'environnement du sous-processus pour un test déterministe sans réseau
+	t.Setenv("MOCK_AI", "true")
+
+	client := bridge.NewPythonClientWithAppRoot(repoDir, appRoot)
+	var events []models.GenerationProgress
+	proposal, err := client.GenerateCommitWithProgress("", func(p models.GenerationProgress) {
+		events = append(events, p)
+	})
+	if err != nil {
+		t.Fatalf("GenerateCommitWithProgress PythonClient échoué : %v", err)
+	}
+	if !proposal.Success || proposal.Subject == "" {
+		t.Fatalf("proposition invalide : %+v", proposal)
+	}
+	if len(events) < 2 {
+		t.Errorf("attendu plusieurs événements streamés par Python, obtenu %d", len(events))
+	}
+	if proposal.Metrics == nil || proposal.Metrics.TotalTokens <= 0 {
+		t.Errorf("attendu métriques tokens peuplées par Python, obtenu : %+v", proposal.Metrics)
+	}
+}
+
+func TestSystemPythonCommandDependsOnOS(t *testing.T) {
+	cases := map[string]string{"windows": "python", "linux": "python3", "darwin": "python3"}
+	for goos, want := range cases {
+		if got := bridge.SystemPythonCommandFor(goos); got != want {
+			t.Errorf("SystemPythonCommandFor(%q) = %q, attendu %q", goos, got, want)
+		}
+	}
+	if got := bridge.PythonBinExampleFor("windows"); !strings.HasSuffix(got, `\python.exe`) {
+		t.Errorf("exemple PYTHON_BIN Windows inattendu : %q", got)
+	}
+	if got := bridge.PythonBinExampleFor("linux"); !strings.HasPrefix(got, "/") || !strings.HasSuffix(got, "python3") {
+		t.Errorf("exemple PYTHON_BIN Linux inattendu : %q", got)
+	}
+}
+
+func TestMissingVenvErrorShowsOSSpecificCommand(t *testing.T) {
+	appRoot := t.TempDir()
+	t.Setenv("PYTHON_BIN", "")
+
+	_, err := bridge.ResolvePythonBin(appRoot)
+	if err == nil {
+		t.Fatal("une erreur était attendue sans .venv ni PYTHON_BIN")
+	}
+	want := bridge.SystemPythonCommandFor(runtime.GOOS) + " scripts/setup_python_env.py"
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("le message devrait contenir %q, obtenu : %s", want, err.Error())
 	}
 }

@@ -18,10 +18,10 @@ Le dossier `src/` contient le cœur applicatif du projet, notamment :
 
 ## Structure principale
 
-- `git_commit_release_notes_generator/` : logique métier du projet
-- `ollama_client/` : intégration avec les modèles LLM
-- `service/` : services de traitement, Git et utilitaires
-- `cli/` : interface en ligne de commande et vues utilisateur
+- `git_commit_release_notes_generator/` : logique métier du projet (Git et LLM Ollama)
+- `bridge/` : pontage Go ↔ Python partagé (`sae-git-bridge`), contrats JSON (`models/`) et notifications bureau (`notifications/`)
+- `cli/` : interface terminal TUI et vues utilisateur (`sae-git-cli`)
+- `gui/` : interface graphique de bureau Wails v2 (`sae-git-gui`)
 
 ## Rôle de cette documentation
 

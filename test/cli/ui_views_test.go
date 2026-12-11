@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 	"sae-git-cli/views"
 )
@@ -61,6 +61,8 @@ type fakeViewClient struct {
 	stopDockerCalls      int
 	lastMarkdownPath     string
 	lastMarkdownContent  string
+	pingCalls            int
+	lastSavedModel       string
 	lastCommitMessage    string
 
 	// Résolution des conflits (conflict_view_test.go)
@@ -165,9 +167,13 @@ func (f *fakeViewClient) SaveConfig(baseURL, model string, timeout float64, mock
 }
 func (f *fakeViewClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	f.saveConfigCalls++
+	f.lastSavedModel = model
 	return f.saveCfgRes, f.saveCfgErr
 }
-func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) { return f.pingResp, f.pingErr }
+func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) {
+	f.pingCalls++
+	return f.pingResp, f.pingErr
+}
 func (f *fakeViewClient) SaveMarkdownFile(relPath, content string) error {
 	f.saveMarkdownCalls++
 	f.lastMarkdownPath = relPath
@@ -594,11 +600,12 @@ func TestConfigMenuPresentation(t *testing.T) {
 		"Paramètres",
 		"Navigation",
 		"[T]",
+		"[L]",
 		"[P]",
 		"[M]",
 		"[D]",
 		"[R]",
-		"Votre choix (T/P/M/D/R)",
+		"Votre choix (T/L/P/M/D/R)",
 	} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("présentation Configuration sans %q :\n%s", expected, output)

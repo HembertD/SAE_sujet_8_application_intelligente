@@ -2,7 +2,10 @@ module sae-git-cli-test
 
 go 1.22
 
-require sae-git-cli v0.0.0
+require (
+	sae-git-bridge v0.0.0
+	sae-git-cli v0.0.0
+)
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast v1.1.2 // indirect
@@ -18,4 +21,7 @@ require (
 	golang.org/x/sys v0.30.0 // indirect
 )
 
-replace sae-git-cli => ../../src/cli
+replace (
+	sae-git-bridge => ../../src/bridge
+	sae-git-cli => ../../src/cli
+)

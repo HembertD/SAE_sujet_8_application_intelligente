@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"sae-git-cli/bridge"
+	bridge "sae-git-bridge"
 	"sae-git-cli/ui"
 )
 
@@ -54,75 +54,91 @@ func TestNotificationMessagesFormatting(t *testing.T) {
 	ui.SetNotificationsEnabled(true)
 	defer ui.ResetNotifySender()
 
-	var lastTitle, lastMessage string
+	type notifPayload struct {
+		title   string
+		message string
+	}
+	sent := make(chan notifPayload, 16)
 	ui.SetNotifySender(func(title, message string, appIcon any) error {
-		lastTitle = title
-		lastMessage = message
+		sent <- notifPayload{title: title, message: message}
 		return nil
 	})
 
+	awaitNotif := func() notifPayload {
+		t.Helper()
+		select {
+		case p := <-sent:
+			return p
+		case <-time.After(500 * time.Millisecond):
+			t.Fatal("délai dépassé en attente de la notification")
+			return notifPayload{}
+		}
+	}
+
 	// 1. Commit réussi
 	ui.NotifyCommitGenerated(true)
-	time.Sleep(20 * time.Millisecond) // Goroutine asynchrone
-	if !strings.Contains(lastTitle, "Gitelligence") || !strings.Contains(lastMessage, "succès") {
-		t.Errorf("format commit succès invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n := awaitNotif()
+	if !strings.Contains(n.title, "Gitelligence") || !strings.Contains(n.message, "succès") {
+		t.Errorf("format commit succès invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	// 2. Commit échoué
 	ui.NotifyCommitGenerated(false, "modèle Ollama injoignable")
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "⚠️") || !strings.Contains(lastMessage, "modèle Ollama injoignable") {
-		t.Errorf("format commit erreur invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "⚠️") || !strings.Contains(n.message, "modèle Ollama injoignable") {
+		t.Errorf("format commit erreur invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	// 3. Release notes réussies
 	ui.NotifyReleaseNotesGenerated(true)
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "Gitelligence") || !strings.Contains(lastMessage, "Release notes") {
-		t.Errorf("format release notes succès invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "Gitelligence") || !strings.Contains(n.message, "Release notes") {
+		t.Errorf("format release notes succès invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	// 4. Release notes échouées
 	ui.NotifyReleaseNotesGenerated(false, "timeout dépassé")
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "⚠️") || !strings.Contains(lastMessage, "timeout dépassé") {
-		t.Errorf("format release notes erreur invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "⚠️") || !strings.Contains(n.message, "timeout dépassé") {
+		t.Errorf("format release notes erreur invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	// 5. Primitives standards NotifySuccess / NotifyError / NotifyWarning / NotifyInfo
 	ui.NotifySuccess("Action terminée avec succès")
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "⚡") || lastMessage != "Action terminée avec succès" {
-		t.Errorf("NotifySuccess invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "⚡") || n.message != "Action terminée avec succès" {
+		t.Errorf("NotifySuccess invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	ui.NotifyError("Une erreur est survenue")
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "⚠️") || lastMessage != "Une erreur est survenue" {
-		t.Errorf("NotifyError invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "⚠️") || n.message != "Une erreur est survenue" {
+		t.Errorf("NotifyError invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	ui.NotifyWarning("Attention au diff volumineux")
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "⚠️") || lastMessage != "Attention au diff volumineux" {
-		t.Errorf("NotifyWarning invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "⚠️") || n.message != "Attention au diff volumineux" {
+		t.Errorf("NotifyWarning invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	ui.NotifyInfo("Mode hors-ligne activé")
-	time.Sleep(20 * time.Millisecond)
-	if !strings.Contains(lastTitle, "ℹ") || lastMessage != "Mode hors-ligne activé" {
-		t.Errorf("NotifyInfo invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if !strings.Contains(n.title, "ℹ") || n.message != "Mode hors-ligne activé" {
+		t.Errorf("NotifyInfo invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	// 6. Primitives synchrones NotifySuccessSync / NotifyErrorSync
 	_ = ui.NotifySuccessSync("Succès Synchrone", "Titre Personnalisé")
-	if lastTitle != "Titre Personnalisé" || lastMessage != "Succès Synchrone" {
-		t.Errorf("NotifySuccessSync invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if n.title != "Titre Personnalisé" || n.message != "Succès Synchrone" {
+		t.Errorf("NotifySuccessSync invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 
 	_ = ui.NotifyErrorSync("Erreur Synchrone", "Titre Erreur")
-	if lastTitle != "Titre Erreur" || lastMessage != "Erreur Synchrone" {
-		t.Errorf("NotifyErrorSync invalide : title='%s', msg='%s'", lastTitle, lastMessage)
+	n = awaitNotif()
+	if n.title != "Titre Erreur" || n.message != "Erreur Synchrone" {
+		t.Errorf("NotifyErrorSync invalide : title='%s', msg='%s'", n.title, n.message)
 	}
 }
 

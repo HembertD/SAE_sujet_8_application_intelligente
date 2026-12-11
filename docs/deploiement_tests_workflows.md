@@ -90,8 +90,9 @@ Avant de lancer ces tests, `test/conftest.py` vérifie une seule fois, en 3 seco
 Pour lancer les tests Go :
 
 ```bash
-cd test/cli
-go test ./...
+(cd src/bridge && go test ./...)
+(cd src/cli && go test ./...)
+(cd test/cli && go test ./...)
 ```
 
 Les tests trouvent l'interpréteur Python via le `.venv` de l'application (`scripts/setup_python_env.py`), ou via `PYTHON_BIN` s'il est défini.

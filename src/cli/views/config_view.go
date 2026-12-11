@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 )
 
@@ -38,7 +38,11 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		lines = append(lines, ui.Bold+"  Serveur Ollama"+ui.Reset)
 		displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
 		lines = append(lines, fmt.Sprintf("  • %sURL Serveur Ollama%s : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, displayBaseURL, ui.Reset))
-		lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s", ui.Bold, ui.Reset, ui.Yellow, cfg.OllamaModel, ui.Reset))
+		modelNote := ""
+		if bridge.SessionModel() != "" {
+			modelNote = fmt.Sprintf(" %s(session uniquement, .env inchangé)%s", ui.Dim, ui.Reset)
+		}
+		lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, cfg.OllamaModel, ui.Reset, modelNote))
 		lines = append(lines, fmt.Sprintf("  • %sTimeout requête%s   : %.0fs", ui.Bold, ui.Reset, cfg.TimeoutS))
 
 		dockerLLMColor := ui.Green
@@ -128,7 +132,7 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		printConfigActions(width)
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (T/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
+		prompt := fmt.Sprintf("  %s👉 Votre choix (T/L/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
 		choice, err := ReadChoice(reader, prompt)
 		if err != nil {
 			return
@@ -164,6 +168,9 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 				}
 			}
 			waitForEnter(reader)
+
+		case "L":
+			chooseModelFromServer(reader, client, cfg)
 
 		case "P":
 			spinner := ui.NewSpinner("Vérification approfondie de l'environnement Python et des dépendances...")
@@ -411,6 +418,8 @@ func printConfigActions(width int) {
 		ui.Dim + "      Interpréteur, dépendances et backend" + ui.Reset,
 		"",
 		ui.Bold + "  Paramètres" + ui.Reset,
+		fmt.Sprintf("  %s[L]%s 🤖 Choisir le modèle IA du serveur", ui.Cyan+ui.Bold, ui.Reset),
+		ui.Dim + "      Liste les modèles installés et sauvegarde le choix" + ui.Reset,
 		fmt.Sprintf("  %s[M]%s ✏️  Modifier les paramètres et sauvegarder", ui.Green+ui.Bold, ui.Reset),
 		ui.Dim + "      URL, modèle, timeout, notifications et Python" + ui.Reset,
 		fmt.Sprintf("  %s[D]%s 🐳 Activer/Désactiver LLM Docker", ui.Magenta+ui.Bold, ui.Reset),

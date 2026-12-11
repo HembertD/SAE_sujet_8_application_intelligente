@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"sae-git-cli/bridge"
+	bridge "sae-git-bridge"
 	_ "sae-git-cli/flags"
 	"sae-git-cli/version"
 )
@@ -42,6 +42,8 @@ func formatFlagSignature(f *flag.Flag) (string, string) {
 	defStr := ""
 	if (f.Name == "app-dir" || f.Name == "python-bin") && f.DefValue == "" {
 		defStr = fmt.Sprintf(" %s(défaut : auto-détecté)%s", Dim, Reset)
+	} else if f.Name == "model" && f.DefValue == "" {
+		defStr = fmt.Sprintf(" %s(défaut : OLLAMA_MODEL du .env)%s", Dim, Reset)
 	} else if isBoolFlag(f) {
 		defStr = fmt.Sprintf(" %s(défaut : false)%s", Dim, Reset)
 	} else if f.DefValue != "" {

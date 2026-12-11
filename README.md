@@ -97,6 +97,7 @@ La documentation technique reste disponible séparément dans la seconde partie 
    - `--mockIA` : force la simulation de l'IA hors-ligne sans serveur Ollama (requiert obligatoirement `--dev`).
    - `--docker-llm` : force l’utilisation du serveur Ollama local lancé via Docker.
    - `--python-bin <chemin>` : interpréteur Python explicite (surcharge le `.env` et le `.venv`).
+   - `--model <nom>` : modèle Ollama pour la session, sans modifier le `.env` (vérifié au démarrage).
    - `--app-dir <chemin>` : racine de l'application Gitelligence (contenant le code et le `.env`). Détectée automatiquement dans 99% des cas pour garantir l'isolation complète du `.env`.
 
    > [!CAUTION]

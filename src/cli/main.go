@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"sae-git-cli/bridge"
+	bridge "sae-git-bridge"
 	"sae-git-cli/flags"
 	"sae-git-cli/ui"
 	"sae-git-cli/views"
@@ -41,6 +41,7 @@ func main() {
 	repoFlag := flags.Repo
 	appFlag := flags.AppDir
 	pythonBinFlag := flags.PythonBin
+	modelFlag := flags.Model
 	flag.Parse()
 
 	// Seuls les mocks sont réservés au développement. --python-bin est une
@@ -125,6 +126,20 @@ func main() {
 	// Initialisation du client de pont (le .env reste prioritaire pour activer le mock même sans flag CLI)
 	client := bridge.NewBackendClientWithAppRoot(absRepoPath, appRoot, forceMockInterface, forceMockIA, forceDockerLLM)
 	reader := bufio.NewReader(os.Stdin)
+
+	// Choix du modèle IA (#111) : --model prime sur le .env pour la session,
+	// puis vérification unique que le modèle est bien installé sur le serveur.
+	modelSource := views.ModelFromDefault
+	if model := strings.TrimSpace(*modelFlag); model != "" {
+		bridge.SetSessionModel(model)
+		modelSource = views.ModelFromFlag
+	} else if bridge.ReadModelFromEnvFile(appRoot) != "" {
+		modelSource = views.ModelFromEnvFile
+	}
+	if !views.CheckModelAtStartup(reader, client, modelSource) {
+		fmt.Printf("\n  %s👋 Aucun modèle sélectionné : arrêt de Gitelligence.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
+		return
+	}
 
 	// Boucle principale du TUI
 	for {

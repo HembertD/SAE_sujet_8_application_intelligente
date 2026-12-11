@@ -21,8 +21,8 @@ Outil de développement/installation (pas le module lui-même) qui crée un envi
 
 ## Dépendances
 
-- [python_client.md](../doc_src_files/cli/bridge/python_client.md)
-- [env.md](../doc_src_files/cli/bridge/env.md)
+- [python_client.md](../doc_src_files/bridge/python_client.md)
+- [env.md](../doc_src_files/bridge/env.md)
 
 ## Usage
 

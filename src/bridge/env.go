@@ -9,8 +9,14 @@ import (
 	"runtime"
 	"strings"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 )
+
+// isInternalSubDir indique si le nom du répertoire correspond à un sous-dossier
+// interne de l'arborescence src/ (à remonter pour atteindre la racine applicative).
+func isInternalSubDir(base string) bool {
+	return base == "src" || base == "cli" || base == "bridge" || base == "gui"
+}
 
 // isAppRoot vérifie si un répertoire correspond à la racine de l'application Gitelligence.
 func isAppRoot(dir string) bool {
@@ -18,8 +24,7 @@ func isAppRoot(dir string) bool {
 		return false
 	}
 	clean := filepath.Clean(dir)
-	base := filepath.Base(clean)
-	if base == "src" || base == "cli" {
+	if isInternalSubDir(filepath.Base(clean)) {
 		return false
 	}
 	if isTestDir(clean) {
@@ -128,7 +133,7 @@ func FindAppEnvPath(appRoot string) string {
 	}
 
 	clean := filepath.Clean(appRoot)
-	for filepath.Base(clean) == "src" || filepath.Base(clean) == "cli" {
+	for isInternalSubDir(filepath.Base(clean)) {
 		clean = filepath.Dir(clean)
 	}
 
@@ -384,6 +389,40 @@ func WritePythonBinSetting(appRoot string, pythonBin string) error {
 	return os.WriteFile(cleanPath, []byte(content), 0644)
 }
 
+// sessionModel est le modèle choisi pour la session en cours (flag --model ou
+// choix au démarrage non enregistré). Il prime sur OLLAMA_MODEL du .env sans
+// jamais l'écrire, et s'efface dès qu'une configuration est sauvegardée.
+var sessionModel string
+
+// SetSessionModel définit le modèle utilisé pour la session en cours, sans modifier le .env.
+func SetSessionModel(model string) {
+	sessionModel = strings.TrimSpace(model)
+}
+
+// SessionModel renvoie le modèle de session ("" si le .env fait foi).
+func SessionModel() string {
+	return sessionModel
+}
+
+// ReadModelFromEnvFile renvoie la valeur de OLLAMA_MODEL écrite dans le .env
+// applicatif, ou "" si la variable est absente ou vide (le défaut gemma4:26b
+// s'applique alors).
+func ReadModelFromEnvFile(appRoot string) string {
+	data, err := os.ReadFile(FindAppEnvPath(appRoot))
+	if err != nil {
+		return ""
+	}
+	model := ""
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		parts := strings.SplitN(strings.TrimSpace(scanner.Text()), "=", 2)
+		if len(parts) == 2 && strings.TrimSpace(parts[0]) == "OLLAMA_MODEL" {
+			model = strings.Trim(strings.TrimSpace(parts[1]), "\"'")
+		}
+	}
+	return model
+}
+
 // LoadConfigFromEnv lit la configuration depuis le fichier .env applicatif et renvoie une structure ConfigResponse.
 func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse {
 	cfg := &models.ConfigResponse{
@@ -457,6 +496,10 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 		}
 	}
 
+	if sessionModel != "" {
+		cfg.OllamaModel = sessionModel
+	}
+
 	return cfg
 }
 
@@ -466,7 +509,7 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 func readDockerLLMFromEnvFile(envPath string) bool {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for filepath.Base(dir) == "src" || filepath.Base(dir) == "cli" {
+	for isInternalSubDir(filepath.Base(dir)) {
 		dir = filepath.Dir(dir)
 	}
 
@@ -499,7 +542,7 @@ func WriteEnvFile(envPath string, baseURL, model string, timeout float64, mockIn
 func WriteEnvFileWithDockerLLM(envPath string, baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAIArgs ...bool) error {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for filepath.Base(dir) == "src" || filepath.Base(dir) == "cli" {
+	for isInternalSubDir(filepath.Base(dir)) {
 		dir = filepath.Dir(dir)
 		cleanPath = filepath.Join(dir, ".env")
 	}
@@ -562,6 +605,9 @@ USE_DOCKER_LLM=%t
 	if err := os.WriteFile(cleanPath, []byte(content), 0644); err != nil {
 		return err
 	}
+	// Le .env vient d'être écrit avec le modèle affiché à l'utilisateur : il
+	// redevient la seule source de vérité pour la suite de la session.
+	sessionModel = ""
 
 	// Suppression préventive de tout ancien src/.env pour ne garder STRICTEMENT que la racine du projet
 	_ = os.Remove(filepath.Join(dir, "src", ".env"))

@@ -9,4 +9,4 @@ Ce fichier définit le module Go secondaire (`sae-git-cli-test`) utilisé pour e
 ## Responsabilités
 
 - Isoler l'environnement de test Go dans le dossier `test/` conformément à l'architecture du projet.
-- Référencer le module principal `sae-git-cli` via la directive `replace sae-git-cli => ../../src/cli`.
+- Référencer les modules principaux `sae-git-bridge` et `sae-git-cli` via les directives `replace sae-git-bridge => ../../src/bridge` et `replace sae-git-cli => ../../src/cli`.

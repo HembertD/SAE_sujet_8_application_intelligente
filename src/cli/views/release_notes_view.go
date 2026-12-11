@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 )
 

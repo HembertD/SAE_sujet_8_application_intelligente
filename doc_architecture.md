@@ -30,8 +30,8 @@ Exemples :
 - src/git_commit_release_notes_generator/config.py
 - docs/doc_src_files/git_commit_release_notes_generator/config.md
 
-- src/cli/bridge/env.go
-- docs/doc_src_files/cli/bridge/env.md
+- src/bridge/env.go
+- docs/doc_src_files/bridge/env.md
 
 - src/git_commit_release_notes_generator/service/git_wrapper.py
 - docs/doc_src_files/git_commit_release_notes_generator/service/git_wrapper.md
@@ -62,19 +62,24 @@ Exemples :
 │  ├─ generate_documentation_pdf.py
 │  └─ run_metrics.py
 ├─ src/
+│  ├─ bridge/
+│  │  ├─ go.mod
+│  │  ├─ go.sum
+│  │  ├─ client.go
+│  │  ├─ python_client.go
+│  │  ├─ mock_client.go
+│  │  ├─ env.go
+│  │  ├─ models/
+│  │  │  └─ types.go
+│  │  └─ notifications/
+│  │     └─ notification.go
 │  ├─ cli/
 │  │  ├─ go.mod
 │  │  ├─ main.go
-│  │  ├─ bridge/
-│  │  │  ├─ client.go
-│  │  │  ├─ python_client.go
-│  │  │  ├─ mock_client.go
-│  │  │  └─ env.go
-│  │  ├─ models/
-│  │  │  └─ types.go
 │  │  ├─ ui/
 │  │  │  ├─ box.go
 │  │  │  ├─ notification.go
+│  │  │  ├─ selector.go
 │  │  │  ├─ spinner.go
 │  │  │  └─ styles.go
 │  │  └─ views/
@@ -124,17 +129,20 @@ Exemples :
 │  │  ├─ Dockerfile.md
 │  │  ├─ docker-compose.md
 │  │  ├─ entrypoint.md
+│  │  ├─ bridge/
+│  │  │  ├─ go_mod.md
+│  │  │  ├─ backend_client.md
+│  │  │  ├─ client.md
+│  │  │  ├─ python_client.md
+│  │  │  ├─ mock_client.md
+│  │  │  ├─ env.md
+│  │  │  ├─ models/
+│  │  │  │  └─ types.md
+│  │  │  └─ notifications/
+│  │  │     └─ notification.md
 │  │  ├─ cli/
 │  │  │  ├─ go_mod.md
 │  │  │  ├─ main.md
-│  │  │  ├─ bridge/
-│  │  │  │  ├─ backend_client.md
-│  │  │  │  ├─ client.md
-│  │  │  │  ├─ python_client.md
-│  │  │  │  ├─ mock_client.md
-│  │  │  │  └─ env.md
-│  │  │  ├─ models/
-│  │  │  │  └─ types.md
 │  │  │  ├─ ui/
 │  │  │  │  ├─ box.md
 │  │  │  │  ├─ notification.md
@@ -146,6 +154,10 @@ Exemples :
 │  │  │     ├─ conflict_view.md
 │  │  │     ├─ menu_view.md
 │  │  │     └─ release_notes_view.md
+│  │  ├─ gui/
+│  │  │  ├─ main.md
+│  │  │  ├─ app.md
+│  │  │  └─ frontend.md
 │  │  └─ git_commit_release_notes_generator/
 │  │     ├─ __init__.md
 │  │     ├─ config.md

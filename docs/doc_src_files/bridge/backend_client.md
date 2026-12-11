@@ -1,10 +1,10 @@
 # Client de Pontage Go ↔ Python (Bridge)
 
 Fichiers sources associés :
-- `src/cli/bridge/client.go` : Interface publique `BackendClient` et coordinateur `BridgeClient`
-- `src/cli/bridge/python_client.go` : Implémentation réelle exécutant le sous-processus Python
-- `src/cli/bridge/mock_client.go` : Implémentation de test et mode démo hors-ligne
-- `src/cli/bridge/env.go` : Gestionnaire isolé du fichier `.env` (lecture, écriture, parsing)
+- `src/bridge/client.go` : Interface publique `BackendClient` et coordinateur `BridgeClient`
+- `src/bridge/python_client.go` : Implémentation réelle exécutant le sous-processus Python
+- `src/bridge/mock_client.go` : Implémentation de test et mode démo hors-ligne
+- `src/bridge/env.go` : Gestionnaire isolé du fichier `.env` (lecture, écriture, parsing)
 - `test/cli/bridge_test.go` : Tests unitaires automatisés du module bridge (situés dans `test/cli/`)
 
 ## Description

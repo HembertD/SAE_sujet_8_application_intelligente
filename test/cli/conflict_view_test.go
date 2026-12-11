@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"sae-git-cli/models"
+	"sae-git-bridge/models"
 	"sae-git-cli/ui"
 	"sae-git-cli/views"
 )

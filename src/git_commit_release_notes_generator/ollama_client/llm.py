@@ -372,6 +372,39 @@ class PingResult:
         return data
 
 
+def list_ollama_models(timeout: float = _PING_TIMEOUT_S) -> list[str]:
+    """Renvoie les noms des modèles installés sur le serveur Ollama (`GET /api/tags`).
+
+    L'ordre renvoyé par le serveur est conservé et les doublons sont retirés.
+    Une liste vide signifie que le serveur répond mais qu'aucun modèle n'est
+    installé. Lève `OllamaCallError` si le serveur est injoignable ou si la
+    réponse n'est pas exploitable : l'appelant distingue ainsi « aucun modèle »
+    de « liste impossible à obtenir ».
+    """
+    tags_url = f"{OLLAMA_BASE_URL.rstrip('/')}/api/tags"
+    request = urllib.request.Request(tags_url, headers={"User-Agent": "SmartCommit/1.0"})
+    try:
+        with _urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise OllamaCallError(f"Serveur Ollama non joignable à {OLLAMA_BASE_URL} : {e}") from e
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise OllamaCallError(f"Réponse illisible de {tags_url} : {e}") from e
+
+    raw_models = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(raw_models, list):
+        raise OllamaCallError(f"Réponse inattendue de {tags_url} : champ 'models' absent.")
+
+    # Seuls les noms texte non vides sont retenus : un nom numérique ou null
+    # deviendrait un « modèle » que l'utilisateur pourrait choisir sans qu'il existe.
+    names = [
+        m["name"].strip()
+        for m in raw_models
+        if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip()
+    ]
+    return list(dict.fromkeys(names))
+
+
 def check_ollama_reachable(
     timeout: float = _PING_TIMEOUT_S, fetch_models: bool = False, validate_model: bool = False
 ) -> PingResult:
@@ -387,6 +420,9 @@ def check_ollama_reachable(
     installés sur le serveur, et échoue explicitement si ce n'est pas le cas,
     *avant* de tenter une génération (plutôt que de découvrir l'absence du
     modèle après coup, via une erreur HTTP 404 réactive lors de l'appel réel).
+    Un serveur joignable mais sans aucun modèle échoue aussi. Seul un échec de
+    lecture de `/api/tags` laisse passer : on ne conclut pas à l'absence d'un
+    modèle à partir d'une liste qu'on n'a pas pu lire.
     """
     if validate_model:
         fetch_models = True
@@ -402,20 +438,26 @@ def check_ollama_reachable(
         latency_ms = int((time.perf_counter() - start) * 1000)
 
         installed_models: list[str] = []
+        models_known = False  # True si /api/tags a été lu, même vide
         if fetch_models:
             try:
-                tags_url = f"{OLLAMA_BASE_URL.rstrip('/')}/api/tags"
-                req_t = urllib.request.Request(tags_url, headers={"User-Agent": "SmartCommit/1.0"})
-                with _urlopen(req_t, timeout=timeout) as resp_t:
-                    data = json.loads(resp_t.read().decode("utf-8"))
-                    raw_models = data.get("models", [])
-                    for m in raw_models:
-                        if isinstance(m, dict) and "name" in m:
-                            installed_models.append(str(m["name"]))
-            except Exception as e:
+                installed_models = list_ollama_models(timeout=timeout)
+                models_known = True
+            except OllamaCallError as e:
                 logger.debug(f"Impossible de récupérer les modèles Ollama : {e}")
 
-        if validate_model and installed_models and OLLAMA_MODEL not in installed_models:
+        if validate_model and models_known and not installed_models:
+            return PingResult(
+                reachable=False,
+                error=(
+                    f"Aucun modèle n'est installé sur le serveur Ollama ({OLLAMA_BASE_URL}). "
+                    f"Lancez `ollama pull {OLLAMA_MODEL}` puis réessayez."
+                ),
+                latency_ms=latency_ms,
+                installed_models=installed_models,
+            )
+
+        if validate_model and models_known and OLLAMA_MODEL not in installed_models:
             return PingResult(
                 reachable=False,
                 error=(

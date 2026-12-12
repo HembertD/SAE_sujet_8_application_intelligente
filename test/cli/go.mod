@@ -1,10 +1,10 @@
-module sae-git-cli-test
+module gitelligence-cli-test
 
 go 1.22
 
 require (
-	sae-git-bridge v0.0.0
-	sae-git-cli v0.0.0
+	gitelligence-bridge v0.0.0
+	gitelligence-cli v0.0.0
 )
 
 require (
@@ -22,6 +22,6 @@ require (
 )
 
 replace (
-	sae-git-bridge => ../../src/bridge
-	sae-git-cli => ../../src/cli
+	gitelligence-bridge => ../../src/bridge
+	gitelligence-cli => ../../src/cli
 )

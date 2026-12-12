@@ -1,4 +1,4 @@
-module sae-git-bridge
+module gitelligence-bridge
 
 go 1.22
 

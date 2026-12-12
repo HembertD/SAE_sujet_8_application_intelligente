@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"sae-git-cli/ui"
+	"gitelligence-cli/ui"
 )
 
 // TestDevScopeGuard vérifie que seuls les mocks sont protégés par --dev.

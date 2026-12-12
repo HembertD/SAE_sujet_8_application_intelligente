@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
-	"sae-git-cli/views"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
+	"gitelligence-cli/views"
 )
 
 func TestMockClientSimulatesMergeConflicts(t *testing.T) {

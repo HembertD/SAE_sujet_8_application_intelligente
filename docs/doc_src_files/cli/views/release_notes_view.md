@@ -26,7 +26,7 @@ Ce module gère l'écran interactif dédié à la synthèse de version et à la 
 
 ## Rôle dans l’architecture
 
-Vue secondaire du sujet 8, concrétisant la seconde fonctionnalité majeure de la SAÉ : la génération automatisée de notes de version.
+Vue secondaire de Gitelligence, concrétisant sa seconde fonctionnalité majeure : la génération automatisée de notes de version.
 
 ## Détails déplacés du code source
 

@@ -25,7 +25,7 @@ Ce job vérifie le CLI Go et exécute ses tests :
 1. configuration de Go à partir de `src/cli/go.mod`, avec cache des dépendances de `src/cli` et `test/cli` ;
 2. dans `src/cli` : `go build ./...` puis `go vet ./...`. Ce dossier ne contient aucun fichier de test : un `go test` lancé ici répond « no test files » et passait donc au vert sans rien vérifier ;
 3. installation de Python 3.12 et des dépendances du backend (`GitPython`, `PyYAML`, `python-docx`, `pypdf`), car certains tests lancent le vrai backend Python sur le dépôt (`TestPythonClientRealIntegration`, `TestVerifyPythonEnvironmentReal`, `TestPythonClientStreamingCommitIntegration`) ;
-4. dans `test/cli` (`module` séparé avec `replace sae-git-cli => ../../src/cli`) : exécution de `go test -v -cover -coverpkg=sae-git-cli/...` avec `PYTHON_BIN` et `MOCK_AI=true`, publication via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`).
+4. dans `test/cli` (`module` séparé avec `replace gitelligence-cli => ../../src/cli`) : exécution de `go test -v -cover -coverpkg=gitelligence-cli/...` avec `PYTHON_BIN` et `MOCK_AI=true`, publication via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`).
 
 #### `python-tests`
 

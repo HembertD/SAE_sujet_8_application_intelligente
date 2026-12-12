@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	"sae-git-bridge/models"
+	"gitelligence-bridge/models"
 )
 
 // isInternalSubDir indique si le nom du répertoire correspond à un sous-dossier

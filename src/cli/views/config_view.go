@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
 )
 
 // ShowConfigFlow orchestre l'écran de visualisation et modification de la configuration

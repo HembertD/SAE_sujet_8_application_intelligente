@@ -87,13 +87,13 @@ jobs:
               path_file.write(f"{scripts}{os.linesep}")
           PY
 
-      # test/cli est un module Go séparé (replace sae-git-cli => ../../src/cli) :
+      # test/cli est un module Go séparé (replace gitelligence-cli => ../../src/cli) :
       # un go test lancé dans src/cli ne l'exécute jamais. Pas de .venv en CI,
       # d'où PYTHON_BIN vers l'interpréteur installé ci-dessus.
       - name: Run Go tests with coverage (test/cli)
         working-directory: test/cli
         run: |
-          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
+          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
 
       - name: Publish Go unit coverage summary
         working-directory: src/cli
@@ -101,7 +101,7 @@ jobs:
           {
             echo "### Go (tests unitaires \`test/cli\`)"
             echo '```text'
-            go tool cover -func="${{ runner.temp }}/go-unit.out" | grep -E "^total:|sae-git-cli" | tail -n 15
+            go tool cover -func="${{ runner.temp }}/go-unit.out" | grep -E "^total:|gitelligence-cli" | tail -n 15
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -249,7 +249,7 @@ jobs:
         run: |
           mkdir -p "$GOCOVERDIR" "${{ runner.temp }}/gocov-unit"
           python -m pytest -m e2e --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
-          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
+          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
           (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
 
       - name: Publish E2E and Go coverage summary
@@ -365,7 +365,7 @@ jobs:
 
           path = Path('mkdocs.yml')
           data = yaml.safe_load(path.read_text(encoding='utf-8'))
-          site_name = data.get('site_name', 'SAE - Application intelligente')
+          site_name = data.get('site_name', 'Gitelligence - Application intelligente')
           suffix = "${{ steps.meta.outputs.suffix }}"
 
           if suffix.strip():

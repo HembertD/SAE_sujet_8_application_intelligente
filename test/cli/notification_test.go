@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	bridge "sae-git-bridge"
-	"sae-git-cli/ui"
+	bridge "gitelligence-bridge"
+	"gitelligence-cli/ui"
 )
 
 func TestNotificationEnabledDisabled(t *testing.T) {

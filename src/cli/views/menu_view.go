@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"fmt"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
 )
 
 // ShowMainMenu affiche le menu principal et retourne le choix de l'utilisateur

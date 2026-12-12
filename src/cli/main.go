@@ -10,10 +10,10 @@ import (
 	"strings"
 	"syscall"
 
-	bridge "sae-git-bridge"
-	"sae-git-cli/flags"
-	"sae-git-cli/ui"
-	"sae-git-cli/views"
+	bridge "gitelligence-bridge"
+	"gitelligence-cli/flags"
+	"gitelligence-cli/ui"
+	"gitelligence-cli/views"
 )
 
 func main() {

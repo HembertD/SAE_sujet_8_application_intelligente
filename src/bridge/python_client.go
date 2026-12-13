@@ -947,3 +947,44 @@ func (p *PythonClient) SaveConfigWithDockerLLM(baseURL, model string, timeout fl
 		Message: fmt.Sprintf("Configuration sauvegardée dans %s (USE_DOCKER_LLM=%t).", filepath.Base(envPath), dockerLLM),
 	}, nil
 }
+
+// RestartDockerOllama redémarre le conteneur Ollama via docker compose.
+func (p *PythonClient) RestartDockerOllama() (*models.ActionResult, error) {
+	return p.runDockerCompose("restart", "ollama")
+}
+
+// GetDockerLogs extrait les dernières lignes de journaux d'exécution du conteneur Ollama.
+func (p *PythonClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	if tailLines <= 0 {
+		tailLines = 100
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	cmd, err := p.dockerComposeCommand(ctx, "logs", fmt.Sprintf("--tail=%d", tailLines), "--timestamps", "--no-log-prefix", "ollama")
+	if err != nil {
+		return &models.DockerLogsResponse{
+			Success: false,
+			Error:   err.Error(),
+		}, nil
+	}
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail == "" {
+			detail = err.Error()
+		}
+		return &models.DockerLogsResponse{
+			Success: false,
+			Logs:    detail,
+			Error:   detail,
+		}, nil
+	}
+
+	return &models.DockerLogsResponse{
+		Success:   true,
+		Logs:      string(out),
+		TailLines: tailLines,
+	}, nil
+}

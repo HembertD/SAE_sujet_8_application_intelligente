@@ -105,3 +105,9 @@ Le workflow CI sert à :
 - vérifier les modifications avant fusion
 - garantir une certaine qualité de code sur les branches principales
 - conserver une exécution des tests lourds dans un cadre contrôlé
+
+### `e2e-gui-playwright`
+
+- Compile le binaire Go de `src/gui/` avec `-tags headless` (sans dépendance GTK/WebKitGTK).
+- Réutilise le cache `.venv` dans `${{ runner.temp }}` et met en cache `~/.cache/ms-playwright` (installation de Chromium headless uniquement sur cache-miss).
+- Exécute `pytest -m e2e_gui` contre le serveur HTTP `--serve` et `MockLLM` (`test/e2e/test_e2e_gui_playwright.py`), publie le résumé de couverture dans `$GITHUB_STEP_SUMMARY` et archive les traces Playwright en cas d'échec.

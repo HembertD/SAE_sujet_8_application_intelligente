@@ -145,6 +145,16 @@ type DockerStatusResponse struct {
 	Error       string `json:"error,omitempty"`
 }
 
+// DockerLogsResponse contient les dernières lignes de logs du conteneur Ollama.
+type DockerLogsResponse struct {
+	Success     bool   `json:"success"`
+	Logs        string `json:"logs"`
+	TailLines   int    `json:"tail_lines"`
+	Running     bool   `json:"running"`
+	ContainerID string `json:"container_id,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
 // ReleaseNotesResponse contient le texte Markdown synthétisé par le LLM.
 type ReleaseNotesResponse struct {
 	Success     bool               `json:"success"`

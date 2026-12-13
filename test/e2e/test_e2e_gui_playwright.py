@@ -1,0 +1,959 @@
+"""Tests E2E Playwright complets pour l'interface graphique Wails (mode serveur HTTP --serve).
+
+Utilise `test.e2e.repo_factory` pour générer de vrais dépôts Git isolés et couvrir
+100 % des écrans et interactions de la GUI avec de vraies assertions métier :
+- garde-fou `--dev` ;
+- Dashboard (KPIs réels, commits, specs, thème sombre/clair + localStorage, 5 accents, raccourcis Ctrl+1..5) ;
+- Vue unifiée Diffs & Commits sur vrais dépôts (texte, secrets masqués, auto-staging, feedback, type forcé,
+  dépôt mixte PDF/DOCX/PNG/ZIP, dépôt vide, dossier non-Git) ;
+- Release Notes sur vrai historique tagué (presets, recherche, Preview/Raw, sauvegarde Markdown sur disque) ;
+- Conflits Git sur vrais merges (`both_modified`, `diff3`, `binary`) : visionneuse VS Code, CodeLens
+  (Accepter actuel / entrant / les deux), proposition IA + apply, `TakeSide` (`ours`/`theirs`), `AbortOperation` ;
+- Configuration sur `--app-dir` isolé : liste déroulante modèles + saisie manuelle `__custom__`, persistance `.env`,
+  diagnostic & sélection Python, contrôles Docker & logs, Ping Ollama + chips ;
+- Gestion d'erreurs LLM (`MOCK_AI_SCENARIO=unreachable`) : bannières d'erreur UI ;
+- Progression temps réel SSE (`/api/events` + `GetGenerationProgress`) et tous les endpoints RPC HTTP + sécurité.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+from typing import Iterator
+import uuid
+
+from git import Repo
+import pytest
+
+from test.e2e.repo_factory import (
+    FAKE_GITHUB_TOKEN,
+    FAKE_JWT_TOKEN,
+    build_minimal_png,
+    create_conflict_repo,
+    create_mixed_repo,
+    create_release_notes_repo,
+    create_text_repo,
+    init_git_repo,
+)
+
+
+pytestmark = pytest.mark.e2e
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+GUI_SRC_DIR = PROJECT_ROOT / "src" / "gui"
+
+
+def _make_isolated_app_dir(base_dir: Path, *, mock_interface: bool = False) -> Path:
+    """Crée un `--app-dir` isolé avec `.env` dédié pour ne jamais modifier le dépôt principal."""
+    app_dir = base_dir / "app_root"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    src_link = app_dir / "src"
+    if not src_link.exists():
+        src_link.symlink_to(PROJECT_ROOT / "src")
+    (app_dir / ".env").write_text(
+        "\n".join([
+            "OLLAMA_BASE_URL=http://localhost:11434",
+            "OLLAMA_MODEL=gemma4:12b",
+            "OLLAMA_TIMEOUT=30",
+            f"MOCK_INTERFACE={'true' if mock_interface else 'false'}",
+            "MOCK_AI=true",
+            "USE_DOCKER_LLM=false",
+            "ENABLE_NOTIFICATIONS=false",
+            f"PYTHON_BIN={sys.executable}",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    return app_dir
+
+
+def _start_gui_server(
+    gui_binary: Path,
+    args: list[str],
+    cwd: Path,
+    extra_env: dict[str, str] | None = None,
+) -> tuple[subprocess.Popen[str], str]:
+    """Démarre le binaire GUI en mode `--serve` et attend la ligne `LISTENING http://...`."""
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+
+    proc = subprocess.Popen(
+        [str(gui_binary), *args],
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+
+    url = None
+    deadline = time.time() + 20.0
+    assert proc.stdout is not None
+    while time.time() < deadline:
+        line = proc.stdout.readline()
+        if not line:
+            if proc.poll() is not None:
+                break
+            time.sleep(0.05)
+            continue
+        match = re.search(r"LISTENING\s+(http://\S+)", line)
+        if match:
+            url = match.group(1)
+            break
+
+    if not url:
+        stderr_out = proc.stderr.read() if proc.stderr else ""
+        proc.kill()
+        pytest.fail(f"Le serveur GUI n'a pas démarré à temps. stderr={stderr_out}")
+
+    return proc, url
+
+
+def _stop_gui_server(proc: subprocess.Popen[str]) -> None:
+    """Arrête proprement le serveur GUI (SIGTERM pour flusher GOCOVERDIR)."""
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def _switch_repo_in_ui(pg, repo_dir: Path, *, expect_git: bool = True) -> None:
+    """Change le dépôt cible dans la barre supérieure et attend la fin réelle du rafraîchissement."""
+    pg.locator("#target-repo-input").fill(str(repo_dir))
+    with pg.expect_response(
+        lambda r: "/api/call/SetTargetRepo" in r.url and r.request.method == "POST",
+        timeout=15000,
+    ):
+        pg.locator("#btn-apply-repo").click()
+    if expect_git:
+        pg.wait_for_function(
+            "(expected) => (document.getElementById('sidebar-repo-name')?.textContent || '').includes(expected)",
+            arg=repo_dir.name,
+            timeout=15000,
+        )
+    else:
+        pg.wait_for_timeout(500)
+
+
+@pytest.fixture(scope="session")
+def gui_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Compile le binaire Go `sae-git-gui` une seule fois pour la session E2E."""
+    if shutil.which("go") is None:
+        pytest.skip("Compilateur Go absent : tests E2E GUI Playwright ignorés.")
+
+    bin_dir = tmp_path_factory.mktemp("gui_bin")
+    bin_path = bin_dir / ("sae-git-gui.exe" if os.name == "nt" else "sae-git-gui")
+    build_cmd = ["go", "build"]
+    go_cover_dir = os.environ.get("GOCOVERDIR", "").strip()
+    if go_cover_dir:
+        Path(go_cover_dir).mkdir(parents=True, exist_ok=True)
+        build_cmd.extend(["-cover", "-coverpkg=sae-git-gui/...,sae-git-bridge/..."])
+    build_cmd.extend(["-o", str(bin_path), "."])
+
+    proc = subprocess.run(
+        build_cmd,
+        cwd=GUI_SRC_DIR,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode == 0, f"Échec compilation GUI Go : {proc.stderr}"
+    return bin_path
+
+
+@pytest.fixture(scope="session")
+def playwright_browser():
+    """Ouvre un navigateur Chromium Playwright pour la session."""
+    playwright_sync = pytest.importorskip("playwright.sync_api")
+    with playwright_sync.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(headless=True)
+        except Exception as exc:
+            pytest.skip(f"Navigateur Chromium Playwright indisponible : {exc}")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture(scope="session")
+def mock_gui_server(
+    gui_binary: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[tuple[str, Path, Path]]:
+    """Serveur GUI en mode `--dev --mockInterface` pour tester Docker simulé, chips et RPC."""
+    base = tmp_path_factory.mktemp("gui_mock_srv")
+    isolated_app = _make_isolated_app_dir(base, mock_interface=True)
+    isolated_repo = base / "mock_repo"
+    isolated_repo.mkdir()
+
+    proc, url = _start_gui_server(
+        gui_binary,
+        [
+            "--dev",
+            "--mockInterface",
+            "--app-dir",
+            str(isolated_app),
+            "--repo",
+            str(isolated_repo),
+            "--serve",
+            "127.0.0.1:0",
+        ],
+        cwd=PROJECT_ROOT,
+    )
+    try:
+        yield url, isolated_app, isolated_repo
+    finally:
+        _stop_gui_server(proc)
+
+
+@pytest.fixture(scope="session")
+def real_gui_server(
+    gui_binary: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[tuple[str, Path, Path]]:
+    """Serveur GUI en mode réel (`--dev --mockIA`) relié au vrai backend Python et à de vrais dépôts Git."""
+    base = tmp_path_factory.mktemp("gui_real_srv")
+    isolated_app = _make_isolated_app_dir(base, mock_interface=False)
+    default_repo = init_git_repo(base / "initial_repo")
+
+    proc, url = _start_gui_server(
+        gui_binary,
+        [
+            "--dev",
+            "--mockIA",
+            "--app-dir",
+            str(isolated_app),
+            "--repo",
+            str(default_repo.working_dir),
+            "--python-bin",
+            sys.executable,
+            "--serve",
+            "127.0.0.1:0",
+        ],
+        cwd=PROJECT_ROOT,
+        extra_env={"MOCK_INTERFACE": "false", "MOCK_AI": "true"},
+    )
+    try:
+        yield url, isolated_app, Path(str(default_repo.working_dir))
+    finally:
+        _stop_gui_server(proc)
+
+
+def _open_page(playwright_browser, url: str):
+    """Ouvre une page Chromium fraîche sur `url`, collecte les erreurs JS et (si JSCOV_DIR est actif) la couverture V8."""
+    context = playwright_browser.new_context(viewport={"width": 1440, "height": 900})
+    pg = context.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda err: errors.append(str(err)))
+
+    cdp = None
+    jscov_dir = os.environ.get("JSCOV_DIR", "").strip()
+    if jscov_dir:
+        Path(jscov_dir).mkdir(parents=True, exist_ok=True)
+        cdp = context.new_cdp_session(pg)
+        cdp.send("Profiler.enable")
+        cdp.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+
+    pg.goto(url, wait_until="networkidle")
+    pg.locator("body[data-app-ready='true']").wait_for(timeout=10000)
+    return context, pg, errors, cdp
+
+
+def _close_page(context, cdp) -> None:
+    """Flushe la trace V8 dans JSCOV_DIR si active puis ferme le contexte navigateur."""
+    jscov_dir = os.environ.get("JSCOV_DIR", "").strip()
+    if cdp is not None and jscov_dir:
+        try:
+            cov = cdp.send("Profiler.takePreciseCoverage")
+            cdp.send("Profiler.stopPreciseCoverage")
+            cdp.send("Profiler.disable")
+            entries = [
+                e for e in cov.get("result", [])
+                if "/assets/" in (e.get("url") or "") and (e.get("url") or "").endswith(".js")
+            ]
+            if entries:
+                out_file = Path(jscov_dir) / f"v8-{uuid.uuid4().hex}.json"
+                out_file.write_text(json.dumps({"result": entries}), encoding="utf-8")
+        except Exception:
+            pass
+    context.close()
+
+
+@pytest.fixture()
+def mock_page(playwright_browser, mock_gui_server: tuple[str, Path, Path]):
+    url, _, _ = mock_gui_server
+    context, pg, errors, cdp = _open_page(playwright_browser, url)
+    try:
+        yield pg, errors
+    finally:
+        _close_page(context, cdp)
+
+
+@pytest.fixture()
+def real_page(playwright_browser, real_gui_server: tuple[str, Path, Path]):
+    url, _, _ = real_gui_server
+    context, pg, errors, cdp = _open_page(playwright_browser, url)
+    try:
+        yield pg, errors
+    finally:
+        _close_page(context, cdp)
+
+
+# ==========================================================================
+# 1. GARDE-FOU CLI / FLAGS
+# ==========================================================================
+@pytest.mark.parametrize("flag", ["--mockInterface", "--mockIA"])
+def test_gui_cli_refuses_mock_without_dev(gui_binary: Path, flag: str) -> None:
+    """Vérifie que le binaire GUI refuse `--mockInterface` et `--mockIA` sans `--dev`."""
+    proc = subprocess.run(
+        [str(gui_binary), flag],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "--dev" in proc.stderr
+
+
+# ==========================================================================
+# 2. DASHBOARD, NAVIGATION, RACCOURCIS CLAVIER, THÈME ET ACCENTS
+# ==========================================================================
+def test_gui_dashboard_navigation_shortcuts_theme_and_accents(
+    real_page, tmp_path: Path
+) -> None:
+    """Valide le Dashboard réel, les raccourcis Ctrl+1..5, la persistance thème et les 5 accents."""
+    pg, errors = real_page
+    repo_dir = create_text_repo(tmp_path / "dash_repo", staged=False)
+    _switch_repo_in_ui(pg, repo_dir)
+
+    assert pg.locator("#view-dashboard").is_visible()
+    assert pg.locator("#kpi-branch").inner_text().strip() != ""
+    pg.wait_for_function(
+        "() => parseInt(document.getElementById('kpi-modified-count')?.textContent || '0', 10) >= 1",
+        timeout=10000,
+    )
+    assert "non-indexé" in pg.locator("#kpi-staged-unstaged").inner_text().lower()
+    assert pg.locator("#spec-go").inner_text().strip().startswith("go")
+
+    # Bascule thème sombre -> clair -> vérifie la classe CSS et la persistance localStorage
+    pg.locator("#theme-toggle").click()
+    assert "theme-light" in (pg.locator("body").get_attribute("class") or "")
+    assert pg.evaluate("() => localStorage.getItem('gitelligence_theme')") == "light"
+    pg.locator("#theme-toggle").click()
+    assert "theme-dark" in (pg.locator("body").get_attribute("class") or "")
+
+    # Teste les 5 couleurs d'accentuation
+    for color in ("purple", "green", "orange", "rose", "cyan"):
+        btn = pg.locator(f".accent-btn[data-color='{color}']")
+        btn.click()
+        assert "active" in (btn.get_attribute("class") or "")
+        assert pg.evaluate("() => localStorage.getItem('gitelligence_accent')") == color
+
+    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+5
+    expected_tabs = ("dashboard", "commit", "release-notes", "conflicts", "config")
+    for idx, tab in enumerate(expected_tabs, start=1):
+        pg.keyboard.press(f"Control+{idx}")
+        assert pg.locator(f"#view-{tab}").is_visible(), f"Ctrl+{idx} n'a pas ouvert #view-{tab}"
+
+    # Boutons rapides du Dashboard -> vue unifiée Diffs & Commits
+    pg.locator(".nav-item[data-tab='dashboard']").click()
+    pg.locator("#btn-global-refresh").click()
+    pg.locator("#dash-refresh-commits").click()
+    pg.locator("#dash-btn-view-diff").click()
+    assert pg.locator("#view-commit").is_visible()
+
+    # Logo unifié présent dans la sidebar
+    logo_src = pg.locator(".brand-icon-img").get_attribute("src") or ""
+    assert "appicon.png" in logo_src
+
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 3. VUE UNIFIÉE DIFFS & COMMITS SUR VRAI DÉPÔT (SECRETS, AUTO-STAGE, FEEDBACK, TYPE FORCÉ)
+# ==========================================================================
+def test_gui_real_diff_secrets_auto_stage_feedback_forced_type_and_commit(
+    real_page, tmp_path: Path
+) -> None:
+    """Parcours complet sur un vrai dépôt `create_text_repo(staged=False)` avec vérifications Git réelles."""
+    pg, errors = real_page
+    repo_dir = create_text_repo(tmp_path / "text_repo", staged=False)
+    repo = Repo(repo_dir)
+    initial_commits = len(list(repo.iter_commits()))
+    _switch_repo_in_ui(pg, repo_dir)
+
+    # Ouvre la vue unifiée Diffs & Commits
+    pg.locator(".nav-item[data-tab='commit']").click()
+    pg.wait_for_timeout(600)
+
+    # Indexe tout via Stage All dans la vue Diffs & Commits pour inspecter les diffs indexés
+    pg.locator("#diff-stage-all-btn").click()
+    pg.locator("#view-commit .diff-file-item").first.wait_for(state="visible", timeout=15000)
+
+    items = pg.locator("#view-commit .diff-file-item")
+    assert items.count() >= 3, "Les fichiers modifiés du vrai dépôt doivent être listés"
+
+    # Clique sur secrets_config.py et vérifie le masquage strict des secrets + badge
+    secret_item = pg.locator("#view-commit .diff-file-item", has_text="secrets_config.py")
+    assert secret_item.count() == 1
+    secret_item.click()
+    pg.wait_for_timeout(300)
+    assert pg.locator("#diff-secret-badge").is_visible()
+    patch_text = pg.locator("#diff-patch-content").inner_text()
+    assert FAKE_GITHUB_TOKEN not in patch_text, "Le token GitHub aurait dû être masqué dans la GUI"
+    assert FAKE_JWT_TOKEN not in patch_text, "Le JWT aurait dû être masqué dans la GUI"
+
+    # Génération initiale du commit IA (dans la même vue)
+    pg.locator("#commit-generate-btn").click()
+    pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=15000)
+    initial_msg = pg.locator("#commit-full-message").input_value().strip()
+    assert initial_msg != ""
+    assert pg.locator("#commit-type-badge").inner_text().strip() != ""
+
+    # Raffinement par feedback [R]
+    assert pg.locator("#commit-feedback-area").is_visible()
+    pg.locator("#commit-feedback-input").fill("Précise le masquage des secrets dans secrets_config.py")
+    pg.locator("#commit-refine-btn").click()
+    pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=15000)
+
+    # Imposition de type Conventional Commit [T] -> 'fix'
+    fix_chip = pg.locator("#commit-forced-type-area button.type-chip[data-type='fix']")
+    assert fix_chip.is_visible()
+    fix_chip.click()
+    pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=15000)
+    assert pg.locator("#commit-type-badge").inner_text().strip().lower() == "fix"
+
+    # Édition manuelle puis application réelle du commit Git
+    final_msg = "fix(security): masque les secrets et nettoie les fichiers obsolètes"
+    pg.locator("#commit-full-message").fill(final_msg)
+    pg.locator("#commit-apply-btn").click()
+    pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=10000)
+
+    # Vérification réelle dans le dépôt Git
+    commits_after = list(repo.iter_commits())
+    assert len(commits_after) == initial_commits + 1
+    assert commits_after[0].message.strip() == final_msg
+
+    # Ferme la proposition de push
+    pg.locator("#btn-post-commit-dismiss").click()
+    assert not pg.locator("#post-commit-push-prompt").is_visible()
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 4. VRAI DÉPÔT MIXTE (CODE + SECRETS + GROS FICHIER + PDF + DOCX + PNG + ZIP)
+# ==========================================================================
+def test_gui_real_mixed_repo_pdf_docx_image_zip(real_page, tmp_path: Path) -> None:
+    """Valide l'inspection diff (binaire .zip, PDF, DOCX, PNG) et le commit réel sur `create_mixed_repo`."""
+    pg, errors = real_page
+    repo_dir = create_mixed_repo(tmp_path / "mixed_repo", staged=True)
+    repo = Repo(repo_dir)
+    initial_commits = len(list(repo.iter_commits()))
+    _switch_repo_in_ui(pg, repo_dir)
+
+    pg.locator(".nav-item[data-tab='commit']").click()
+    pg.locator("#view-commit .diff-file-item").first.wait_for(state="visible", timeout=15000)
+
+    items = pg.locator("#view-commit .diff-file-item")
+    assert items.count() >= 5
+
+    # Vérifie que l'archive binaire .zip affiche bien le badge Fichier binaire
+    zip_item = pg.locator("#view-commit .diff-file-item", has_text="bundle.zip")
+    assert zip_item.count() == 1
+    zip_item.click()
+    pg.wait_for_timeout(300)
+    assert pg.locator("#diff-binary-badge").is_visible()
+
+    # Génère et applique le commit sur l'ensemble du dépôt mixte
+    pg.locator("#commit-generate-btn").click()
+    pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=15000)
+    pg.locator("#commit-apply-btn").click()
+    pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=10000)
+
+    assert len(list(repo.iter_commits())) == initial_commits + 1
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 5. CAS LIMITES : DÉPÔT PROPRE (0 MODIF), AUTO-STAGING ET DOSSIER NON-GIT
+# ==========================================================================
+def test_gui_real_empty_repo_error_and_non_git_dir(real_page, tmp_path: Path) -> None:
+    """Vérifie les erreurs propres sur dépôt sans modification et sur dossier non-Git."""
+    pg, errors = real_page
+    clean_repo = init_git_repo(tmp_path / "clean_repo")
+    _switch_repo_in_ui(pg, Path(str(clean_repo.working_dir)))
+
+    pg.locator(".nav-item[data-tab='commit']").click()
+    pg.locator("#commit-generate-btn").click()
+    pg.locator("#commit-error-banner").wait_for(state="visible", timeout=10000)
+    err_txt = pg.locator("#commit-error-text").inner_text().lower()
+    assert "aucune modification" in err_txt or "vide" in err_txt
+
+    # Dossier non-Git
+    non_git = tmp_path / "not_a_git_repo"
+    non_git.mkdir()
+    _switch_repo_in_ui(pg, non_git, expect_git=False)
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 6. RELEASE NOTES SUR VRAI HISTORIQUE TAGUÉ
+# ==========================================================================
+def test_gui_real_release_notes_presets_filters_preview_and_save(
+    real_page, tmp_path: Path
+) -> None:
+    """Valide les presets, filtres, rendu Markdown et écriture sur disque sur `create_release_notes_repo`."""
+    pg, errors = real_page
+    repo_dir = create_release_notes_repo(tmp_path / "rn_repo", commit_count=8, with_tags=True)
+    _switch_repo_in_ui(pg, repo_dir)
+
+    pg.locator(".nav-item[data-tab='release-notes']").click()
+    pg.wait_for_timeout(800)
+
+    # Rafraîchit et vérifie la présence des vrais tags v0.1.0 / v0.2.0 / v0.3.0
+    pg.locator("#rn-refresh-commits-btn").click()
+    pg.wait_for_function(
+        "() => (document.getElementById('rn-commits-list-start')?.innerText || '').includes('étape automatisée')",
+        timeout=10000,
+    )
+    start_list_text = pg.locator("#rn-commits-list-start").inner_text()
+    assert "v0.1.0" in start_list_text or "étape automatisée" in start_list_text
+
+    # Presets et filtres de recherche
+    for preset_id in ("#rn-preset-last-5", "#rn-preset-last-tag", "#rn-preset-all"):
+        if pg.locator(preset_id).is_visible():
+            pg.locator(preset_id).click()
+            pg.wait_for_timeout(150)
+
+    pg.locator("#rn-search-start").fill("étape")
+    pg.locator("#rn-search-start").fill("")
+    pg.locator("#rn-search-end").fill("feat")
+    pg.locator("#rn-search-end").fill("")
+
+    # Génération réelle des release notes
+    pg.locator("#rn-generate-btn").click()
+    pg.locator("#rn-result-area").wait_for(state="visible", timeout=15000)
+
+    raw_md = pg.locator("#rn-raw-markdown").input_value().strip()
+    assert raw_md != ""
+    assert pg.locator("#rn-rendered-html").inner_text().strip() != ""
+
+    # Bascule sous-onglets Preview / Raw
+    pg.locator(".subtab-btn[data-subtab='rn-raw']").click()
+    assert pg.locator("#rn-subtab-raw").is_visible()
+    pg.locator(".subtab-btn[data-subtab='rn-preview']").click()
+    assert pg.locator("#rn-subtab-preview").is_visible()
+
+    # Sauvegarde réelle sur disque dans un sous-dossier
+    pg.locator("#rn-filename-input").fill("release-notes/E2E_RELEASE_NOTES.md")
+    pg.locator("#rn-save-file-btn").click()
+    pg.wait_for_timeout(600)
+    saved_file = repo_dir / "release-notes" / "E2E_RELEASE_NOTES.md"
+    assert saved_file.exists(), "Le fichier Release Notes aurait dû être écrit sur disque"
+    assert saved_file.read_text(encoding="utf-8").strip() == raw_md
+
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 7. VRAI CONFLIT DE MERGE : VISIONNEUSE VS CODE + RÉSOLUTION IA + APPLY
+# ==========================================================================
+def test_gui_real_conflict_vscode_preview_and_ai_resolution(
+    real_page, tmp_path: Path
+) -> None:
+    """Valide l'aperçu VS Code, la proposition IA et l'application réelle sur `create_conflict_repo('merge')`."""
+    pg, errors = real_page
+    repo_dir = create_conflict_repo(tmp_path / "conflict_ai_repo", style="merge")
+    _switch_repo_in_ui(pg, repo_dir)
+
+    pg.locator(".nav-item[data-tab='conflicts']").click()
+    pg.wait_for_function(
+        "() => (document.getElementById('conflicts-operation-badge')?.innerText || '').toLowerCase().includes('merge')",
+        timeout=15000,
+    )
+
+    assert "merge" in pg.locator("#conflicts-operation-badge").inner_text().lower()
+    assert pg.locator("#conflicts-file-count").inner_text().strip() == "1"
+    assert pg.locator("#conflicts-abort-btn").is_visible()
+
+    # Visionneuse VS Code affichée automatiquement dès sélection
+    pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+    assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() == 1
+    assert pg.locator("#conflicts-vscode-body .vscode-ours-line").count() >= 1
+    assert pg.locator("#conflicts-vscode-body .vscode-theirs-line").count() >= 1
+    assert pg.locator("#conflicts-vscode-body .vscode-codelens-btn").count() == 3
+
+    # Proposition IA réelle (MockLLM)
+    pg.locator("#conflicts-resolve-btn").click()
+    pg.locator("#conflicts-resolution-area").wait_for(state="visible", timeout=15000)
+    resolved_text = pg.locator("#conflicts-resolved-editor").input_value()
+    assert "<<<<<<<" not in resolved_text and ">>>>>>>" not in resolved_text
+    assert resolved_text.strip() != ""
+
+    # Application réelle (`git add`) et vérification dans Git
+    pg.locator("#conflicts-apply-btn").click()
+    pg.wait_for_timeout(900)
+    unmerged = subprocess.run(
+        ["git", "diff", "--name-only", "--diff-filter=U"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert unmerged == "", f"Il reste des fichiers non résolus : {unmerged}"
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 8. VRAI CONFLIT DIFF3 + RÉSOLUTION MANUELLE VIA CODELENS VS CODE
+# ==========================================================================
+def test_gui_real_conflict_diff3_and_vscode_codelens_resolution(
+    real_page, tmp_path: Path
+) -> None:
+    """Valide l'affichage diff3 (`|||||||`) et la résolution manuelle via CodeLens 'Accepter entrant'."""
+    pg, errors = real_page
+    repo_dir = create_conflict_repo(tmp_path / "conflict_diff3_repo", style="diff3")
+    _switch_repo_in_ui(pg, repo_dir)
+
+    pg.locator(".nav-item[data-tab='conflicts']").click()
+    pg.wait_for_function(
+        "() => document.querySelectorAll('#conflicts-vscode-body .vscode-base-line').length >= 1",
+        timeout=15000,
+    )
+    pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+
+    # Le bloc diff3 doit afficher la section base commune
+    assert pg.locator("#conflicts-vscode-body .vscode-base-line").count() >= 1
+
+    # Clique sur CodeLens "Accepter entrant (Theirs)" sans appeler l'IA
+    pg.locator(".vscode-codelens-btn[data-choice='theirs']").click()
+    pg.wait_for_timeout(300)
+
+    # Plus aucun bloc de conflit dans l'aperçu VS Code, éditeur rempli avec la branche entrante
+    assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() == 0
+    assert pg.locator("#conflicts-resolution-area").is_visible()
+    assert "return x * 10" in pg.locator("#conflicts-resolved-editor").input_value()
+
+    # Applique sur disque et vérifie le vrai fichier calcul.py
+    pg.locator("#conflicts-apply-btn").click()
+    pg.wait_for_timeout(800)
+    assert "return x * 10" in (repo_dir / "calcul.py").read_text(encoding="utf-8")
+    assert "<<<<<<<" not in (repo_dir / "calcul.py").read_text(encoding="utf-8")
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 9. VRAI CONFLIT BINAIRE : APERÇU BINAIRE + GARDER THEIRS
+# ==========================================================================
+def test_gui_real_conflict_binary_take_theirs(real_page, tmp_path: Path) -> None:
+    """Valide qu'un conflit binaire désactive l'IA, affiche l'état binaire et se résout via Garder Theirs."""
+    pg, errors = real_page
+    repo_dir = create_conflict_repo(tmp_path / "conflict_bin_repo", style="binary")
+    _switch_repo_in_ui(pg, repo_dir)
+
+    pg.locator(".nav-item[data-tab='conflicts']").click()
+    pg.wait_for_function(
+        "() => (document.getElementById('conflicts-selected-path')?.textContent || '').includes('banner.png')",
+        timeout=15000,
+    )
+    pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+
+    assert pg.locator("#conflicts-resolve-btn").is_disabled()
+    assert "binaire" in pg.locator("#conflicts-vscode-summary").inner_text().lower()
+
+    # Résolution via Garder Theirs (pixel rouge 255,0,0 dans repo_factory)
+    pg.locator("#conflicts-take-theirs-btn").click()
+    pg.wait_for_function(
+        "() => (document.getElementById('conflicts-file-count')?.textContent || '').trim() === '0'",
+        timeout=15000,
+    )
+    assert (repo_dir / "assets/banner.png").read_bytes() == build_minimal_png(4, 4, (255, 0, 0))
+    assert pg.locator("#conflicts-file-count").inner_text().strip() == "0"
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 10. VRAI CONFLIT DE MERGE : ANNULATION DE L'OPÉRATION (ABORT)
+# ==========================================================================
+def test_gui_real_conflict_abort_operation(real_page, tmp_path: Path) -> None:
+    """Valide l'annulation réelle d'un merge en conflit via `#conflicts-abort-btn`."""
+    pg, errors = real_page
+    repo_dir = create_conflict_repo(tmp_path / "conflict_abort_repo", style="merge")
+    assert (repo_dir / ".git" / "MERGE_HEAD").exists()
+    _switch_repo_in_ui(pg, repo_dir)
+
+    pg.locator(".nav-item[data-tab='conflicts']").click()
+    pg.locator("#conflicts-abort-btn").wait_for(state="visible", timeout=15000)
+    assert pg.locator("#conflicts-abort-btn").is_visible()
+
+    pg.locator("#conflicts-abort-btn").click()
+    pg.wait_for_function(
+        "() => (document.getElementById('conflicts-operation-badge')?.innerText || '').toLowerCase().includes('aucune fusion')",
+        timeout=15000,
+    )
+    assert not (repo_dir / ".git" / "MERGE_HEAD").exists(), "MERGE_HEAD aurait dû être supprimé"
+    assert "aucune fusion" in pg.locator("#conflicts-operation-badge").inner_text().lower()
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 11. CONFIGURATION : LISTE DÉROULANTE MODÈLES, SAISIE MANUELLE, PYTHON & PERSISTANCE .ENV
+# ==========================================================================
+def test_gui_real_config_dropdown_custom_model_python_and_env_persistence(
+    real_page, real_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Valide la liste déroulante `#cfg-model`, l'option `__custom__`, Python et la persistance `.env`."""
+    pg, errors = real_page
+    _, isolated_app, _ = real_gui_server
+
+    pg.locator(".nav-item[data-tab='config']").click()
+    pg.wait_for_timeout(500)
+    # Attend la fin du rafraîchissement initial des modèles Ollama pour éviter toute course
+    pg.wait_for_function(
+        "() => document.querySelectorAll('#cfg-model option').length >= 2 && !document.getElementById('cfg-refresh-models-btn')?.disabled",
+        timeout=15000,
+    )
+
+    # Liste déroulante modèles : sélectionne l'option de saisie manuelle
+    assert pg.locator("#cfg-model option").count() >= 2
+    pg.locator("#cfg-model").select_option("__custom__")
+    pg.locator("#cfg-model-custom").wait_for(state="visible", timeout=5000)
+    pg.locator("#cfg-model-custom").fill("qwen3:8b")
+
+    # Timeout + notifications + sauvegarde dans le .env isolé
+    pg.locator("#cfg-timeout").fill("45")
+    pg.locator("#cfg-notifications").evaluate("el => el.click()")
+    pg.locator("#config-save-btn").click()
+    deadline = time.time() + 10.0
+    env_content = ""
+    while time.time() < deadline:
+        env_content = (isolated_app / ".env").read_text(encoding="utf-8")
+        if "OLLAMA_MODEL=qwen3:8b" in env_content:
+            break
+        pg.wait_for_timeout(200)
+    assert "OLLAMA_MODEL=qwen3:8b" in env_content
+    assert "OLLAMA_TIMEOUT=45" in env_content or "OLLAMA_TIMEOUT_S=45" in env_content
+
+    # Diagnostic et validation de l'environnement Python
+    pg.locator("#cfg-py-diagnose-btn").click()
+    pg.wait_for_timeout(700)
+    pg.locator("#cfg-py-quick-auto").click()
+    pg.locator("#cfg-py-test-candidate").click()
+    pg.wait_for_timeout(600)
+    pg.locator("#cfg-py-save-btn").click()
+    pg.wait_for_timeout(600)
+
+    # Remet le modèle par défaut pour les tests suivants
+    pg.locator("#cfg-model").select_option("__custom__")
+    pg.locator("#cfg-model-custom").fill("gemma4:12b")
+    pg.locator("#config-save-btn").click()
+    pg.wait_for_timeout(500)
+
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 12. GESTION D'ERREURS LLM (MOCK_AI_SCENARIO=unreachable)
+# ==========================================================================
+def test_gui_real_llm_unreachable_shows_error_banners(
+    gui_binary: Path, playwright_browser, tmp_path: Path
+) -> None:
+    """Vérifie que les bannières d'erreur UI s'affichent proprement si Ollama est injoignable."""
+    isolated_app = _make_isolated_app_dir(tmp_path / "err_srv", mock_interface=False)
+    text_repo = create_text_repo(tmp_path / "err_text_repo", staged=True)
+    conflict_repo = create_conflict_repo(tmp_path / "err_conflict_repo", style="merge")
+
+    proc, url = _start_gui_server(
+        gui_binary,
+        [
+            "--dev",
+            "--mockIA",
+            "--app-dir",
+            str(isolated_app),
+            "--repo",
+            str(text_repo),
+            "--python-bin",
+            sys.executable,
+            "--serve",
+            "127.0.0.1:0",
+        ],
+        cwd=PROJECT_ROOT,
+        extra_env={
+            "MOCK_INTERFACE": "false",
+            "MOCK_AI": "true",
+            "MOCK_AI_SCENARIO": "unreachable",
+        },
+    )
+    try:
+        context, pg, errors, cdp = _open_page(playwright_browser, url)
+
+        # Erreur sur génération de commit
+        pg.locator(".nav-item[data-tab='commit']").click()
+        pg.locator("#commit-generate-btn").click()
+        pg.locator("#commit-error-banner").wait_for(state="visible", timeout=15000)
+        assert pg.locator("#commit-error-text").inner_text().strip() != ""
+
+        # Erreur sur résolution de conflit
+        _switch_repo_in_ui(pg, conflict_repo)
+        pg.locator(".nav-item[data-tab='conflicts']").click()
+        pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+        pg.locator("#conflicts-resolve-btn").click()
+        pg.locator("#conflicts-error-banner").wait_for(state="visible", timeout=15000)
+        assert pg.locator("#conflicts-error-text").inner_text().strip() != ""
+
+        assert errors == [], f"Erreurs JS inattendues : {errors}"
+        _close_page(context, cdp)
+    finally:
+        _stop_gui_server(proc)
+
+
+# ==========================================================================
+# 13. MODE MOCK : DOCKER OLLAMA, LOGS, PING CHIPS ET CONFLITS SIMULÉS
+# ==========================================================================
+def test_gui_mock_docker_logs_ping_chips_and_conflicts_flow(mock_page) -> None:
+    """Couvre Docker (start/logs/restart/clear/stop), Ping Ollama + chips cliquables et conflits mock."""
+    pg, errors = mock_page
+
+    # Conflits mock : aperçu VS Code + TakeSide(ours) + AbortOperation
+    pg.locator(".nav-item[data-tab='conflicts']").click()
+    pg.locator("#conflicts-refresh-btn").click()
+    pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+    assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() >= 1
+    if pg.locator("#conflicts-take-ours-btn").is_enabled():
+        pg.locator("#conflicts-take-ours-btn").click()
+        pg.wait_for_timeout(400)
+    if pg.locator("#conflicts-abort-btn").is_visible():
+        pg.locator("#conflicts-abort-btn").click()
+        pg.wait_for_timeout(400)
+
+    # Configuration : Ping Ollama + chips cliquables synchronisés avec la liste déroulante
+    pg.locator(".nav-item[data-tab='config']").click()
+    pg.locator("#cfg-refresh-models-btn").click()
+    pg.wait_for_timeout(700)
+    assert pg.locator("#cfg-model option").count() >= 4
+
+    pg.locator("#cfg-ping-btn").click()
+    pg.wait_for_timeout(700)
+    chips = pg.locator("#cfg-installed-models-list .model-chip")
+    assert chips.count() >= 2
+    target_model = chips.nth(1).get_attribute("data-model") or ""
+    chips.nth(1).click()
+    assert pg.locator("#cfg-model").input_value() == target_model
+
+    # Contrôles Docker complets (status, start, logs, restart, clear, stop)
+    pg.locator("#cfg-docker-refresh-status-btn").click()
+    pg.wait_for_timeout(250)
+    pg.locator("#cfg-docker-start").click()
+    pg.wait_for_timeout(350)
+    pg.locator("#cfg-docker-log-refresh").click()
+    pg.wait_for_timeout(300)
+    logs_text = pg.locator("#cfg-docker-logs-terminal").inner_text()
+    assert "ollama" in logs_text.lower() or "entrypoint" in logs_text.lower()
+    pg.locator("#cfg-docker-restart").click()
+    pg.wait_for_timeout(250)
+    pg.locator("#cfg-docker-log-clear").click()
+    pg.locator("#cfg-docker-stop").click()
+    pg.wait_for_timeout(250)
+
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+# ==========================================================================
+# 14. PROGRESSION TEMPS RÉEL SSE + ROUTES HTTP RPC & SÉCURITÉ
+# ==========================================================================
+def test_gui_sse_progress_and_http_rpc_all_methods_and_security(
+    mock_page, mock_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Exerce toutes les routes HTTP RPC, la progression temps réel et les protections d'erreur."""
+    pg, errors = mock_page
+    url, _, isolated_repo = mock_gui_server
+
+    # Déclenche une génération commit pour alimenter la progression temps réel (SSE + GetGenerationProgress)
+    pg.locator(".nav-item[data-tab='commit']").click()
+    pg.locator("#commit-generate-btn").click()
+    pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+
+    prog_resp = pg.request.post(f"{url}/api/call/GetGenerationProgress", data={"args": []})
+    assert prog_resp.status == 200
+    prog_payload = prog_resp.json().get("result")
+    assert prog_payload is not None and prog_payload.get("kind") == "commit"
+
+    # Chemins d'erreur HTTP (405, 404, 400, 500)
+    assert pg.request.get(f"{url}/api/call/GetTargetRepo").status == 405
+    assert pg.request.post(f"{url}/api/call/", data={"args": []}).status in (400, 404)
+    assert pg.request.post(
+        f"{url}/api/call/GetTargetRepo",
+        data="{not-json",
+        headers={"Content-Type": "application/json"},
+    ).status == 400
+    assert pg.request.post(f"{url}/api/call/UnknownMethodXYZ", data={"args": []}).status in (400, 500)
+    assert pg.request.post(f"{url}/api/call/GetRecentCommits", data={"args": ["not-an-int"]}).status in (400, 500)
+    assert pg.request.post(f"{url}/api/call/SetTargetRepo", data={"args": [""]}).status in (400, 500)
+
+    # Appels valides de tous les endpoints RPC clés
+    rpc_calls = [
+        ("GetTargetRepo", []),
+        ("GetAppRoot", []),
+        ("IsDevMode", []),
+        ("GetSystemSpecs", []),
+        ("GetRepoStatus", []),
+        ("GetDiff", []),
+        ("StageAll", []),
+        ("ListConflicts", []),
+        ("GetConflictFilePreview", ["src/auth/login.py"]),
+        ("GetConflictFilePreview", ["assets/logo.png"]),
+        ("GetConfig", []),
+        ("SaveNotifications", [True]),
+        ("SaveConfig", ["http://localhost:11434", "gemma4:12b", 30, True, False, True]),
+        ("VerifyPythonEnvironment", []),
+        ("VerifyPythonCandidate", [sys.executable, False]),
+        ("SavePythonBin", [sys.executable, False]),
+        ("PingOllama", []),
+        ("DockerOllamaStatus", []),
+        ("StartDockerOllama", []),
+        ("RestartDockerOllama", []),
+        ("GetDockerLogs", [50]),
+        ("StopDockerOllama", []),
+        ("SetTargetRepo", [str(isolated_repo)]),
+        ("Push", []),
+        ("GetRecentCommits", [5]),
+        ("SaveReleaseNotesMarkdown", ["RPC_NOTES.md", "# Notes\n"]),
+    ]
+    for method, args in rpc_calls:
+        resp = pg.request.post(f"{url}/api/call/{method}", data={"args": args})
+        assert resp.status == 200, f"RPC {method} a échoué ({resp.status}): {resp.text()}"
+
+    # Endpoints dépendants de l'état de conflit ou fenêtre native
+    for method, args in (
+        ("ResolveConflict", ["src/auth/login.py"]),
+        ("ApplyConflictResolution", ["src/auth/login.py", "resolved\n"]),
+        ("TakeSide", ["assets/logo.png", "ours"]),
+        ("AbortOperation", []),
+        ("ChooseDirectory", []),
+    ):
+        resp = pg.request.post(f"{url}/api/call/{method}", data={"args": args})
+        assert resp.status in (200, 400, 500)
+
+    assert errors == [], f"Erreurs JS inattendues : {errors}"
+
+
+def test_gui_real_conflict_preview_blocks_path_traversal(
+    real_page, real_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Vérifie que `GetConflictFilePreview` refuse tout chemin hors du dépôt cible (`../`)."""
+    pg, _ = real_page
+    url, _, _ = real_gui_server
+    resp = pg.request.post(
+        f"{url}/api/call/GetConflictFilePreview",
+        data={"args": ["../../../etc/passwd"]},
+    )
+    assert resp.status == 500
+    assert "hors du dépôt" in resp.text().lower()

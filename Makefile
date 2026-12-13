@@ -7,8 +7,9 @@ PYTHON ?= $(shell \
 	else command -v python; fi)
 
 GOCOV_DIR ?= $(CURDIR)/.tmp/gitelligence-gocov
+JSCOV_DIR ?= $(CURDIR)/.tmp/gitelligence-jscov
 
-.PHONY: test test-unit test-e2e test-go coverage coverage-py coverage-go clean-cov
+.PHONY: test test-unit test-e2e test-go coverage coverage-py coverage-go coverage-js clean-cov
 
 test: test-unit test-e2e test-go
 
@@ -21,25 +22,36 @@ test-e2e:
 test-go:
 	cd src/cli && go test -v ./...
 	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -v ./...
+	cd src/gui && go test -v ./...
 
 coverage:
 	rm -f .coverage .coverage.*
-	rm -rf "$(GOCOV_DIR)" && mkdir -p "$(GOCOV_DIR)/unit" "$(GOCOV_DIR)/e2e"
-	COVERAGE_FILE="$(CURDIR)/.coverage" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" $(PYTHON) -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -q
+	rm -rf "$(GOCOV_DIR)" "$(JSCOV_DIR)" && mkdir -p "$(GOCOV_DIR)/unit" "$(GOCOV_DIR)/gui" "$(GOCOV_DIR)/e2e" "$(JSCOV_DIR)"
+	cd src/gui/frontend && npm run build
+	COVERAGE_FILE="$(CURDIR)/.coverage" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" JSCOV_DIR="$(JSCOV_DIR)" $(PYTHON) -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -q
 	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/unit"
-	cd src/cli && go tool covdata percent -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/e2e"
-	cd src/cli && go tool covdata textfmt -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/e2e" -o="$(GOCOV_DIR)/merged.out" && go tool cover -func="$(GOCOV_DIR)/merged.out" | tail -n 1
+	cd src/gui && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-gui/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/gui"
+	cd src/cli && go tool covdata percent -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e"
+	cd src/cli && go tool covdata textfmt -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e" -o="$(GOCOV_DIR)/merged.out" && go tool cover -func="$(GOCOV_DIR)/merged.out" | tail -n 1
+	cd src/gui/frontend && node scripts/report_js_coverage.mjs "$(JSCOV_DIR)"
 
 coverage-py:
 	rm -f .coverage .coverage.*
 	COVERAGE_FILE="$(CURDIR)/.coverage" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" $(PYTHON) -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -q
 
 coverage-go:
-	rm -rf "$(GOCOV_DIR)" && mkdir -p "$(GOCOV_DIR)/unit" "$(GOCOV_DIR)/e2e"
+	rm -rf "$(GOCOV_DIR)" && mkdir -p "$(GOCOV_DIR)/unit" "$(GOCOV_DIR)/gui" "$(GOCOV_DIR)/e2e"
 	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/unit"
+	cd src/gui && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-gui/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/gui"
 	GOCOVERDIR="$(GOCOV_DIR)/e2e" $(PYTHON) -m pytest -m e2e -q
-	cd src/cli && go tool covdata percent -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/e2e"
-	cd src/cli && go tool covdata textfmt -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/e2e" -o="$(GOCOV_DIR)/merged.out" && go tool cover -func="$(GOCOV_DIR)/merged.out" | tail -n 1
+	cd src/cli && go tool covdata percent -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e"
+	cd src/cli && go tool covdata textfmt -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e" -o="$(GOCOV_DIR)/merged.out" && go tool cover -func="$(GOCOV_DIR)/merged.out" | tail -n 1
+
+coverage-js:
+	rm -rf "$(JSCOV_DIR)" && mkdir -p "$(JSCOV_DIR)"
+	cd src/gui/frontend && npm run build
+	JSCOV_DIR="$(JSCOV_DIR)" $(PYTHON) -m pytest test/e2e/test_e2e_gui_playwright.py -m e2e -q
+	cd src/gui/frontend && node scripts/report_js_coverage.mjs "$(JSCOV_DIR)"
 
 clean-cov:
-	rm -rf .coverage .coverage.* htmlcov "$(GOCOV_DIR)"
+	rm -rf .coverage .coverage.* htmlcov "$(GOCOV_DIR)" "$(JSCOV_DIR)"

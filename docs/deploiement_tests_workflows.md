@@ -10,7 +10,7 @@ Le projet utilise l’intégration continue pour vérifier automatiquement la qu
 
 Un seul workflow est présent dans le dossier `.github/workflows/` :
 
-- `ci.yml` : tests Go, tests unitaires Python, suite E2E (backend + binaire CLI PTY) avec mise en cache des environnements virtuels Python (`actions/cache@v4` sur `.venv`, clés calculées à partir de `requirements.txt` et `requirements-dev.txt`) et des modules Go (`cache-dependency-path`), résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`), seuils bloquants (`>= 80 %` Go unitaire, `>= 85 %` Python unitaire et `>= 88 %` Go combiné) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `documentation-build`, `deploy-docs`). Les chemins des exécutables virtuels utilisent `bin` sous Linux/macOS et `Scripts` sous Windows.
+- `ci.yml` : tests Go CLI, tests unitaires Python, suite E2E (backend + binaire CLI PTY), suite GUI complète (`e2e-gui-playwright` : build Vite, `go vet`/`go test -tags headless`, E2E Playwright Chromium et couverture JS V8 -> Istanbul) avec mise en cache des environnements virtuels Python, des modules Go, de npm et du navigateur Playwright, résumés de couverture natifs (`$GITHUB_STEP_SUMMARY`), seuils bloquants (`>= 80 %` Go unitaire CLI, `>= 85 %` Python unitaire, `>= 88 %` Go combiné CLI, `>= 85 %` Go GUI et `>= 85 %` JS Frontend) et build/déploiement de la documentation (`go-tests`, `python-tests`, `e2e-scenarios`, `e2e-gui-playwright`, `documentation-build`, `deploy-docs`). Les chemins des exécutables virtuels utilisent `bin` sous Linux/macOS et `Scripts` sous Windows.
 
 ## Workflow CI
 
@@ -42,12 +42,19 @@ python -m coverage report --fail-under=85
 Ce job n'exécute que les tests Python marqués `e2e`, sans rejouer les tests unitaires du job `python-tests`. La couverture Python E2E inclut les sous-processus `core.py` via `COVERAGE_PROCESS_START`. Le job instrumente aussi le binaire CLI Go (`go build -cover` + `GOCOVERDIR`) et fusionne la couverture Go unitaire + E2E :
 
 ```bash
-python -m pytest -m e2e --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+python -m pytest -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
 ```
 
 Le résumé Markdown de la couverture Python E2E (`coverage report --format=markdown`) et la couverture Go combinée (`go tool covdata percent`) sont publiés dans `$GITHUB_STEP_SUMMARY`. Seul le seuil Go combiné (`>= 88 %`) est vérifié ici ; la couverture unitaire Python est validée séparément dans `python-tests` avec un seuil de `>= 85 %`.
 
-*(Le job `e2e-gui-playwright` viendra compléter ce pipeline dès le raccordement de la branche `feature/gui`, en réutilisant la même fabrique de dépôts et `MOCK_AI_TRACE_FILE`.)*
+#### `e2e-gui-playwright`
+
+Ce job valide l'intégralité de l'interface graphique Wails v2 sans dépendance GTK/WebKitGTK :
+
+1. installation et build du frontend Vite (`npm ci && npm run build` dans `src/gui/frontend` avec sourcemaps pour la couverture JS et génération de `dist/` pour `//go:embed`) ;
+2. validation et tests unitaires Go de `src/gui` (`go vet -tags headless ./...` puis `go test -tags headless -cover -coverpkg=sae-git-gui/... ./...`) ;
+3. installation en cache de Playwright et Chromium headless, puis exécution des 19 tests E2E Playwright (`pytest test/e2e/test_e2e_gui_playwright.py -m e2e -v`) avec `GOCOVERDIR` et `JSCOV_DIR` ;
+4. publication des rapports Go (`sae-git-gui`) et JS (V8 -> Istanbul via `scripts/report_js_coverage.mjs`) dans `$GITHUB_STEP_SUMMARY` avec seuils bloquants (`>= 85 %` Go GUI et `>= 85 %` JS Frontend).
 
 #### `documentation-build` et `deploy-docs`
 
@@ -105,9 +112,3 @@ Le workflow CI sert à :
 - vérifier les modifications avant fusion
 - garantir une certaine qualité de code sur les branches principales
 - conserver une exécution des tests lourds dans un cadre contrôlé
-
-### `e2e-gui-playwright`
-
-- Compile le binaire Go de `src/gui/` avec `-tags headless` (sans dépendance GTK/WebKitGTK).
-- Réutilise le cache `.venv` dans `${{ runner.temp }}` et met en cache `~/.cache/ms-playwright` (installation de Chromium headless uniquement sur cache-miss).
-- Exécute `pytest -m e2e_gui` contre le serveur HTTP `--serve` et `MockLLM` (`test/e2e/test_e2e_gui_playwright.py`), publie le résumé de couverture dans `$GITHUB_STEP_SUMMARY` et archive les traces Playwright en cas d'échec.

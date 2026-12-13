@@ -341,11 +341,18 @@ func TestAppRealPythonEnvironment(t *testing.T) {
 
 	// Test d'imposer un type Conventional Commit [T]
 	proposal, errProp := app.ImposeCommitType("fix", "correction du bug d'indexation")
-	if errProp != nil {
-		t.Fatalf("ImposeCommitType a échoué : %v", errProp)
-	}
-	if proposal == nil {
-		t.Fatal("proposal nil")
+	if status != nil && status.StagedCount == 0 && status.UnstagedCount == 0 {
+		// Sur un dépôt propre (ex. CI après checkout), GenerateCommit refuse légitimement.
+		if errProp == nil {
+			t.Fatalf("ImposeCommitType sur dépôt propre aurait dû retourner une erreur")
+		}
+	} else {
+		if errProp != nil {
+			t.Fatalf("ImposeCommitType a échoué : %v", errProp)
+		}
+		if proposal == nil {
+			t.Fatal("proposal nil")
+		}
 	}
 }
 

@@ -151,7 +151,7 @@ def gui_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
     bin_dir = tmp_path_factory.mktemp("gui_bin")
     bin_path = bin_dir / ("sae-git-gui.exe" if os.name == "nt" else "sae-git-gui")
-    build_cmd = ["go", "build"]
+    build_cmd = ["go", "build", "-tags", "headless"]
     go_cover_dir = os.environ.get("GOCOVERDIR", "").strip()
     if go_cover_dir:
         Path(go_cover_dir).mkdir(parents=True, exist_ok=True)

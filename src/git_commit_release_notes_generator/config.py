@@ -179,6 +179,43 @@ PROVIDER_SPECS: dict[str, ProviderSpec] = {
 
 SUPPORTED_LLM_PROVIDERS: tuple[str, ...] = tuple(PROVIDER_SPECS.keys())
 
+SUPPORTED_REASONING_EFFORTS: tuple[str, ...] = ("auto", "off", "low", "medium", "high", "max")
+DEFAULT_REASONING_EFFORT = "auto"
+
+_EFFORT_ALIASES: dict[str, str] = {
+    "": "auto",
+    "auto": "auto",
+    "default": "auto",
+    "off": "off",
+    "none": "off",
+    "false": "off",
+    "0": "off",
+    "non": "off",
+    "low": "low",
+    "min": "low",
+    "minimal": "low",
+    "faible": "low",
+    "medium": "medium",
+    "med": "medium",
+    "moyen": "medium",
+    "on": "medium",
+    "true": "medium",
+    "1": "medium",
+    "high": "high",
+    "eleve": "high",
+    "élevé": "high",
+    "max": "max",
+    "ultra": "max",
+    "xhigh": "max",
+    "maximal": "max",
+}
+
+
+def normalize_reasoning_effort(val: str | None) -> str:
+    """Normalise le niveau d'effort de raisonnement / thinking vers auto|off|low|medium|high|max."""
+    cleaned = (val or "").strip().lower()
+    return _EFFORT_ALIASES.get(cleaned, DEFAULT_REASONING_EFFORT)
+
 _DEEPSEEK_KEY_RE = re.compile(r"^sk-[0-9a-fA-F]{32}$")
 
 
@@ -242,6 +279,7 @@ _ENV_OVERRIDE_KEYS: tuple[str, ...] = (
     "LLM_API_KEY",
     "LLM_MODEL",
     "LLM_BASE_URL",
+    "LLM_REASONING_EFFORT",
     "OLLAMA_BASE_URL",
     "OLLAMA_MODEL",
     "OLLAMA_TIMEOUT_S",
@@ -342,6 +380,7 @@ if "LLM_MODEL" not in ENV:
     ENV["LLM_MODEL"] = ""
 if "LLM_BASE_URL" not in ENV:
     ENV["LLM_BASE_URL"] = ""
+ENV["LLM_REASONING_EFFORT"] = normalize_reasoning_effort(ENV.get("LLM_REASONING_EFFORT"))
 
 raw_provider = ENV.get("LLM_PROVIDER", "").strip().lower()
 if not raw_provider or raw_provider == "auto":
@@ -391,6 +430,7 @@ LLM_PROVIDER = ENV["LLM_PROVIDER"]
 LLM_API_KEY = ENV["LLM_API_KEY"]
 LLM_MODEL = ENV["LLM_MODEL"]
 LLM_BASE_URL = ENV["LLM_BASE_URL"]
+LLM_REASONING_EFFORT = ENV["LLM_REASONING_EFFORT"]
 OLLAMA_BASE_URL = ENV["OLLAMA_BASE_URL"]
 OLLAMA_MODEL = ENV["OLLAMA_MODEL"]
 OLLAMA_TIMEOUT_S = float(ENV["OLLAMA_TIMEOUT_S"])
@@ -403,6 +443,11 @@ ANTHROPIC_BASE_URL = ENV["ANTHROPIC_BASE_URL"]
 ANTHROPIC_MODEL = ENV["ANTHROPIC_MODEL"]
 APP_LANGUAGE = ENV["APP_LANGUAGE"]
 MOCK_AI = parse_bool(ENV.get("MOCK_AI", "false"))
+
+
+def get_reasoning_effort() -> str:
+    """Retourne le niveau d'effort / thinking normalisé (`auto`, `off`, `low`, `medium`, `high`, `max`)."""
+    return normalize_reasoning_effort(LLM_REASONING_EFFORT)
 
 
 def get_active_provider() -> str:

@@ -176,13 +176,14 @@ func TestConfigViewProviderFlowMasksSecrets(t *testing.T) {
 		t.Errorf("l'écran Configuration devrait afficher OpenAI (ChatGPT) et la clé masquée, obtenu :\n%s", out)
 	}
 
-	// 2. Bascule interactive via [F] -> [2] Par clé API -> coller une clé Anthropic (détection auto !)
+	// 2. Bascule interactive via [F] -> [2] Par clé API -> coller une clé Anthropic (détection auto !) + effort High
 	anthropicSecret := "sk-ant-api03-TESTKEY-9988"
 	inputs := strings.Join([]string{
 		"F",                         // Ouvrir le menu Mode IA
 		"2",                         // Mode Par clé API
 		anthropicSecret,             // Coller directement la clé
 		"claude-3-5-haiku-20241022", // Modèle personnalisé
+		"5",                         // Effort : High
 		"",                          // Appuyer sur Entrée
 		"R",                         // Retour
 		"",
@@ -197,18 +198,19 @@ func TestConfigViewProviderFlowMasksSecrets(t *testing.T) {
 		t.Errorf("la détection automatique d'Anthropic aurait dû s'afficher, obtenu :\n%s", outSwitch)
 	}
 	cfgAfter := bridge.LoadConfigFromEnv(tmpDir, false)
-	if cfgAfter.LLMProvider != "anthropic" || cfgAfter.LLMModel != "claude-3-5-haiku-20241022" || !cfgAfter.LLMAPIKeySet {
+	if cfgAfter.LLMProvider != "anthropic" || cfgAfter.LLMModel != "claude-3-5-haiku-20241022" || !cfgAfter.LLMAPIKeySet || cfgAfter.LLMReasoningEffort != "high" {
 		t.Errorf("configuration Anthropic non persistée après [F] : %+v", cfgAfter)
 	}
 
-	// 3. Bascule vers une clé sans préfixe standard (Mistral AI) -> choix manuel de secours
+	// 3. Bascule vers une clé sans préfixe standard (Mistral AI) -> choix manuel de secours + effort Off
 	mistralSecret := "random-mistral-token-5566"
 	inputsMistral := strings.Join([]string{
 		"F",
 		"2",
 		mistralSecret,
-		"8", // Mistral AI dans CloudProviders
-		"",  // Garder modèle par défaut (mistral-small-latest)
+		"8",   // Mistral AI dans CloudProviders
+		"",    // Garder modèle par défaut (mistral-small-latest)
+		"off", // Effort désactivé par nom
 		"",
 		"R",
 		"",
@@ -220,7 +222,7 @@ func TestConfigViewProviderFlowMasksSecrets(t *testing.T) {
 		t.Fatalf("la clé API Mistral ne doit jamais être affichée en clair !")
 	}
 	cfgMistral := bridge.LoadConfigFromEnv(tmpDir, false)
-	if cfgMistral.LLMProvider != "mistral" || cfgMistral.LLMModel != "mistral-small-latest" {
+	if cfgMistral.LLMProvider != "mistral" || cfgMistral.LLMModel != "mistral-small-latest" || cfgMistral.LLMReasoningEffort != "off" {
 		t.Errorf("configuration Mistral attendue, obtenu : %+v", cfgMistral)
 	}
 }

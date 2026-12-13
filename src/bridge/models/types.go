@@ -181,6 +181,7 @@ type ConfigResponse struct {
 	LLMAPIKeySet        bool    `json:"llm_api_key_set"`
 	LLMModel            string  `json:"llm_model,omitempty"`
 	LLMBaseURL          string  `json:"llm_base_url,omitempty"`
+	LLMReasoningEffort  string  `json:"llm_reasoning_effort,omitempty"`
 	OllamaBaseURL       string  `json:"ollama_base_url"`
 	OllamaModel         string  `json:"ollama_model"`
 	OpenAIAPIKey        string  `json:"-"` // Jamais sérialisé en JSON brut

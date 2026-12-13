@@ -12,6 +12,7 @@ Ce module contient les paramètres globaux utilisés par le client Ollama et le 
 - `LLM_API_KEY` : clé API unique en mode **Par clé** (détecte automatiquement le fournisseur d'après son préfixe : `sk-ant-`, `sk-or-`, `AIza`/`AQ.`, `gsk_`, `xai-`, `pplx-`, `fw_`, `hf_`, `sk-proj-`/`sk-`, `sk-<32 hex>`). Jamais logguée ni affichée en clair.
 - `LLM_MODEL` : modèle LLM optionnel en mode Par clé (défaut du fournisseur utilisé si vide).
 - `LLM_BASE_URL` : URL d'API optionnelle en mode Par clé (endpoint officiel du fournisseur si vide).
+- `LLM_REASONING_EFFORT` : niveau d'effort de raisonnement / thinking (`auto`, `off`, `low`/`min`, `medium`, `high`, `max`/`ultra`), traduit automatiquement vers le paramètre natif de chaque API (`think` pour Ollama, `reasoning_effort` pour OpenAI/compatibles, `thinking.budget_tokens` pour Anthropic).
 - `OLLAMA_BASE_URL` : URL du serveur Ollama (ex: `http://10.22.28.190:11434` ou local).
 - `OLLAMA_MODEL` : modèle utilisé pour la génération des messages de commit (référence IUT : `gemma4:26b` ; `gemma4:12b` possible en Docker local).
 - `OLLAMA_TIMEOUT_S` : délai de requête avant timeout en secondes.

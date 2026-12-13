@@ -56,6 +56,7 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, activeModel, ui.Reset, modelNote))
 			lines = append(lines, fmt.Sprintf("  • %sURL API%s           : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, activeBaseURL, ui.Reset))
 		}
+		lines = append(lines, fmt.Sprintf("  • %sEffort / Réflexion%s: %s%s%s", ui.Bold, ui.Reset, ui.Cyan, bridge.ReasoningEffortDisplayName(cfg.LLMReasoningEffort), ui.Reset))
 		lines = append(lines, fmt.Sprintf("  • %sTimeout requête%s   : %.0fs", ui.Bold, ui.Reset, cfg.TimeoutS))
 
 		dockerLLMColor := ui.Green
@@ -526,6 +527,42 @@ func printDockerUnavailable(status *models.DockerStatusResponse, statusErr error
 	)
 }
 
+// promptReasoningEffort propose à l'utilisateur de régler le niveau d'effort /
+// réflexion (thinking) du modèle (Auto, Off, Low/Min, Medium, High, Max/Ultra).
+// Appuyer sur Entrée conserve la valeur actuelle.
+func promptReasoningEffort(reader *bufio.Reader, current string) string {
+	normCurrent := bridge.NormalizeReasoningEffort(current)
+	fmt.Println(ui.Bold + "\n  🧠 Effort / Réflexion (thinking) :" + ui.Reset)
+	fmt.Printf("    %s[1]%s Auto (défaut du modèle)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[2]%s Off (désactivé — plus rapide)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[3]%s Low / Min (réflexion légère)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[4]%s Medium (équilibré)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[5]%s High (réflexion approfondie)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[6]%s Max / Ultra (effort maximal)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("  %s👉 Effort (1-6 ou nom, Entrée pour garder %s) :%s ", ui.Bold+ui.Yellow, normCurrent, ui.Reset)
+
+	raw, _ := reader.ReadString('\n')
+	ans := strings.ToLower(strings.TrimSpace(raw))
+	switch ans {
+	case "":
+		return normCurrent
+	case "1":
+		return "auto"
+	case "2":
+		return "off"
+	case "3":
+		return "low"
+	case "4":
+		return "medium"
+	case "5":
+		return "high"
+	case "6":
+		return "max"
+	default:
+		return bridge.NormalizeReasoningEffort(ans)
+	}
+}
+
 // configureLLMProviderFlow permet de choisir simplement entre le mode "Par URL"
 // (Ollama) et le mode "Par clé API" (détection automatique du fournisseur à partir
 // de la clé collée : OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, xAI,
@@ -551,11 +588,13 @@ func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) 
 	case "", "0":
 		return
 	case "1", "url", "ollama":
+		effort := promptReasoningEffort(reader, cfg.LLMReasoningEffort)
 		if errSave := bridge.WriteLLMKeyConfig("", "ollama", "", "clear", "clear"); errSave != nil {
 			ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Impossible d'enregistrer le mode Ollama dans le .env : %v", errSave))
 			return
 		}
-		ui.PrintSuccess("Mode IA basculé sur Par URL (Ollama) dans le fichier .env.")
+		_ = bridge.WriteReasoningEffortSetting("", effort)
+		ui.PrintSuccess(fmt.Sprintf("Mode IA basculé sur Par URL (Ollama — effort : %s) dans le fichier .env.", bridge.ReasoningEffortDisplayName(effort)))
 		return
 	case "2", "cle", "clé", "key", "api":
 		// Suite ci-dessous
@@ -611,11 +650,14 @@ func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) 
 		chosenModel = defaultModel
 	}
 
+	effort := promptReasoningEffort(reader, cfg.LLMReasoningEffort)
+
 	if errSave := bridge.WriteLLMKeyConfig("", detected, apiKey, chosenModel, "clear"); errSave != nil {
 		ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Impossible d'enregistrer la clé API dans le .env : %v", errSave))
 		return
 	}
-	ui.PrintSuccess(fmt.Sprintf("Mode Par clé API activé (%s — modèle %s). Utilisez [L] pour changer de modèle.", bridge.ProviderDisplayName(detected), chosenModel))
+	_ = bridge.WriteReasoningEffortSetting("", effort)
+	ui.PrintSuccess(fmt.Sprintf("Mode Par clé API activé (%s — modèle %s, effort : %s). Utilisez [L] pour changer de modèle.", bridge.ProviderDisplayName(detected), chosenModel, bridge.ReasoningEffortDisplayName(effort)))
 }
 
 // dockerErrorDetail extrait le message d'erreur le plus utile d'une action Docker.

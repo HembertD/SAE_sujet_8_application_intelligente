@@ -395,6 +395,8 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
         child.expect(r"Modèle à utiliser")
         child.send("mistral\r")
         child.expect(r"Modèle mistral:latest enregistré dans le \.env")
+        child.expect(r"Effort / Réflexion")
+        child.send("\r")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 

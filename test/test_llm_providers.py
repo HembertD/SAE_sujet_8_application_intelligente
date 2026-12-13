@@ -566,3 +566,109 @@ def test_auto_detection_from_llm_api_key_routes_to_correct_endpoint(monkeypatch)
     assert commit_groq.type == "feat"
     assert captured_urls[-1] == "https://api.groq.com/openai/v1/chat/completions"
     assert captured_bodies[-1]["model"] == "llama-3.3-70b-versatile"
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("", "auto"),
+    ("auto", "auto"),
+    ("off", "off"),
+    ("none", "off"),
+    ("false", "off"),
+    ("min", "low"),
+    ("low", "low"),
+    ("medium", "medium"),
+    ("high", "high"),
+    ("ultra", "max"),
+    ("max", "max"),
+])
+def test_normalize_reasoning_effort(raw, expected):
+    assert config.normalize_reasoning_effort(raw) == expected
+
+
+def test_reasoning_effort_translated_per_provider(monkeypatch):
+    """Vérifie que LLM_REASONING_EFFORT est traduit vers le paramètre natif de chaque API."""
+    monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_API_KEY", "")
+    monkeypatch.setattr(config, "LLM_MODEL", "")
+    monkeypatch.setattr(config, "LLM_BASE_URL", "")
+    captured_bodies: list[dict[str, Any]] = []
+
+    # 1. Ollama : think=False (off) et think="high" (high)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "ollama")
+
+    def _fake_ollama(request, timeout=0):
+        body = json.loads(request.data.decode("utf-8"))
+        captured_bodies.append(body)
+        return _FakeHTTPResponse({
+            "message": {"role": "assistant", "content": json.dumps({"type": "fix", "scope": None, "subject": "ok", "body": None})},
+            "done": True,
+            "done_reason": "stop",
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_ollama)
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "auto")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert "think" not in captured_bodies[-1]
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "off")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["think"] is False
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "ultra")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["think"] == "max"
+
+    # 2. OpenAI / compatible : reasoning_effort="none" (off) / "low" (min) / "high" (ultra)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "openai")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-proj-test123456")
+
+    def _fake_openai(request, timeout=0):
+        body = json.loads(request.data.decode("utf-8"))
+        captured_bodies.append(body)
+        return _FakeHTTPResponse({
+            "model": "gpt-4o-mini",
+            "choices": [{"message": {"role": "assistant", "content": json.dumps({"type": "fix", "scope": None, "subject": "ok", "body": None})}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_openai)
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "off")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["reasoning_effort"] == "none"
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "min")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["reasoning_effort"] == "low"
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "max")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["reasoning_effort"] == "high"
+
+    # 3. Anthropic : thinking={"type":"enabled","budget_tokens":...} + tool_choice={"type":"auto"}
+    monkeypatch.setattr(config, "LLM_PROVIDER", "anthropic")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-ant-test123456")
+
+    def _fake_anthropic(request, timeout=0):
+        body = json.loads(request.data.decode("utf-8"))
+        captured_bodies.append(body)
+        return _FakeHTTPResponse({
+            "model": "claude-sonnet-4-20250514",
+            "stop_reason": "tool_use",
+            "content": [{"type": "tool_use", "name": "structured_output", "input": {"type": "fix", "scope": None, "subject": "ok", "body": None}}],
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_anthropic)
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "high")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["thinking"] == {"type": "enabled", "budget_tokens": 10240}
+    assert captured_bodies[-1]["tool_choice"] == {"type": "auto"}
+    assert captured_bodies[-1]["max_tokens"] > 10240
+
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "auto")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert "thinking" not in captured_bodies[-1]
+    assert captured_bodies[-1]["tool_choice"] == {"type": "tool", "name": "structured_output"}

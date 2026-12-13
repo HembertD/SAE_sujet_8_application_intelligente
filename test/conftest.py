@@ -44,9 +44,16 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 @pytest.fixture(autouse=True)
 def _isolate_test_environment(monkeypatch):
     """Garantit que les tests unitaires existants s'exécutent avec un environnement
-    neutre (MOCK_AI=False et variables de mock avancées désactivées), quel que
-    soit le contenu du fichier .env local ou du shell."""
+    neutre (Ollama par défaut, MOCK_AI=False et aucune clé API cloud active),
+    quel que soit le contenu du fichier .env local ou du shell."""
     monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_PROVIDER", config.DEFAULT_LLM_PROVIDER)
+    monkeypatch.setattr(config, "LLM_API_KEY", "")
+    monkeypatch.setattr(config, "LLM_MODEL", "")
+    monkeypatch.setattr(config, "LLM_BASE_URL", "")
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", config.DEFAULT_REASONING_EFFORT)
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
     monkeypatch.delenv("MOCK_AI_TRACE_FILE", raising=False)
     monkeypatch.delenv("MOCK_AI_SCENARIO", raising=False)
     monkeypatch.delenv("MOCK_AI_CONTEXTUAL_RESPONSES", raising=False)

@@ -86,6 +86,11 @@ var EnvVariables = []EnvVarInfo{
 		Description: "URL d'API personnalisée optionnelle en mode Par clé",
 	},
 	{
+		Name:        "LLM_REASONING_EFFORT",
+		Default:     "auto",
+		Description: "Effort de raisonnement / thinking du modèle (auto, off, low, medium, high, max)",
+	},
+	{
 		Name:        "OLLAMA_BASE_URL",
 		Default:     "http://10.22.28.190:11434",
 		Description: "URL de base de l'instance du serveur Ollama",

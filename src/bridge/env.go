@@ -506,6 +506,84 @@ func LookupCloudProvider(provider string) (LLMProviderInfo, bool) {
 	return LLMProviderInfo{}, false
 }
 
+// NormalizeReasoningEffort normalise le niveau d'effort / thinking vers
+// auto, off, low, medium, high ou max (accepte aussi min, ultra, none, true/false).
+func NormalizeReasoningEffort(val string) string {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "", "auto", "default":
+		return "auto"
+	case "off", "none", "false", "0", "non":
+		return "off"
+	case "low", "min", "minimal", "faible":
+		return "low"
+	case "medium", "med", "moyen", "on", "true", "1":
+		return "medium"
+	case "high", "eleve", "élevé":
+		return "high"
+	case "max", "ultra", "xhigh", "maximal":
+		return "max"
+	default:
+		return "auto"
+	}
+}
+
+// ReasoningEffortDisplayName renvoie un libellé lisible pour l'effort / thinking.
+func ReasoningEffortDisplayName(effort string) string {
+	switch NormalizeReasoningEffort(effort) {
+	case "off":
+		return "Désactivé (off)"
+	case "low":
+		return "Faible / Min (low)"
+	case "medium":
+		return "Moyen (medium)"
+	case "high":
+		return "Élevé (high)"
+	case "max":
+		return "Maximal / Ultra (max)"
+	default:
+		return "Auto (défaut du modèle)"
+	}
+}
+
+// WriteReasoningEffortSetting enregistre LLM_REASONING_EFFORT dans le fichier .env applicatif.
+func WriteReasoningEffortSetting(appRoot, effort string) error {
+	cleanPath := FindAppEnvPath(appRoot)
+	dir := filepath.Dir(cleanPath)
+
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+
+	normalized := NormalizeReasoningEffort(effort)
+	found := false
+	var newLines []string
+	if existing, errRead := os.ReadFile(cleanPath); errRead == nil {
+		scanner := bufio.NewScanner(bytes.NewReader(existing))
+		for scanner.Scan() {
+			line := scanner.Text()
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "LLM_REASONING_EFFORT=") {
+				newLines = append(newLines, fmt.Sprintf("LLM_REASONING_EFFORT=%s", normalized))
+				found = true
+			} else {
+				newLines = append(newLines, line)
+			}
+		}
+	}
+
+	if !found {
+		newLines = append(newLines, fmt.Sprintf("\n# Effort de raisonnement / thinking (auto, off, low, medium, high, max)\nLLM_REASONING_EFFORT=%s", normalized))
+	}
+
+	content := strings.Join(newLines, "\n")
+	if !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+
+	_ = os.Setenv("LLM_REASONING_EFFORT", normalized)
+	return os.WriteFile(cleanPath, []byte(content), 0644)
+}
+
 // MaskAPIKey masque une clé API pour l'affichage utilisateur (jamais en clair).
 func MaskAPIKey(key string) string {
 	cleaned := strings.TrimSpace(key)
@@ -796,6 +874,7 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 	cfg := &models.ConfigResponse{
 		Success:             true,
 		LLMProvider:         "ollama",
+		LLMReasoningEffort:  "auto",
 		OllamaBaseURL:       "http://10.22.28.190:11434",
 		OllamaModel:         "gemma4:26b",
 		OpenAIModel:         "gpt-4o-mini",
@@ -848,6 +927,10 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 				case "LLM_BASE_URL":
 					if v != "" {
 						cfg.LLMBaseURL = v
+					}
+				case "LLM_REASONING_EFFORT":
+					if v != "" {
+						cfg.LLMReasoningEffort = NormalizeReasoningEffort(v)
 					}
 				case "OLLAMA_BASE_URL":
 					if v != "" {
@@ -924,6 +1007,9 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 	}
 	if v := strings.TrimSpace(os.Getenv("LLM_BASE_URL")); v != "" {
 		cfg.LLMBaseURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("LLM_REASONING_EFFORT")); v != "" {
+		cfg.LLMReasoningEffort = NormalizeReasoningEffort(v)
 	}
 	if v := strings.TrimSpace(os.Getenv("OPENAI_API_KEY")); v != "" {
 		cfg.OpenAIAPIKey = v

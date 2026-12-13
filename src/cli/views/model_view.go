@@ -126,12 +126,25 @@ func chooseModelFromServer(reader *bufio.Reader, client bridge.BackendClient, cf
 	if !ok {
 		return
 	}
-	if chosen == currentModel && bridge.SessionModel() == "" {
-		ui.PrintInfo(fmt.Sprintf("%s est déjà le modèle configuré : aucune modification.", chosen))
-		waitForEnter(reader)
-		return
+	modelUnchanged := chosen == currentModel && bridge.SessionModel() == ""
+	if modelUnchanged {
+		ui.PrintInfo(fmt.Sprintf("%s est déjà le modèle configuré.", chosen))
+	} else {
+		saveModel(client, cfg, chosen)
 	}
-	saveModel(client, cfg, chosen)
+
+	currentEffort := bridge.NormalizeReasoningEffort(cfg.LLMReasoningEffort)
+	chosenEffort := promptReasoningEffort(reader, currentEffort)
+	if chosenEffort != currentEffort {
+		if errEffort := bridge.WriteReasoningEffortSetting("", chosenEffort); errEffort != nil {
+			ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Impossible d'enregistrer l'effort / réflexion dans le .env : %v", errEffort))
+		} else {
+			cfg.LLMReasoningEffort = chosenEffort
+			ui.PrintSuccess(fmt.Sprintf("Effort / Réflexion enregistré dans le .env : %s.", bridge.ReasoningEffortDisplayName(chosenEffort)))
+		}
+	} else if modelUnchanged {
+		ui.PrintInfo("Aucune modification enregistrée.")
+	}
 	waitForEnter(reader)
 }
 

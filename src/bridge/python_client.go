@@ -368,6 +368,7 @@ func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	// l'option est désactivée.
 	env = append(env,
 		fmt.Sprintf("LLM_PROVIDER=%s", ActiveProvider(cfg)),
+		fmt.Sprintf("LLM_REASONING_EFFORT=%s", NormalizeReasoningEffort(cfg.LLMReasoningEffort)),
 		fmt.Sprintf("OLLAMA_BASE_URL=%s", EffectiveOllamaBaseURL(cfg)),
 		fmt.Sprintf("OLLAMA_MODEL=%s", cfg.OllamaModel),
 		fmt.Sprintf("OLLAMA_TIMEOUT_S=%.0f", cfg.TimeoutS),

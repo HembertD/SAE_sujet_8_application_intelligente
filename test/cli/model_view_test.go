@@ -303,12 +303,12 @@ func TestConfigViewChooseModelFromServerSaves(t *testing.T) {
 	resetSessionModel(t)
 	client := modelClient("gemma4:26b", reachable(serverModels...), nil)
 
-	out := runConfigModelAction(t, client, "L\n3\n\nR\n")
+	out := runConfigModelAction(t, client, "L\n3\n\n\nR\n")
 
 	if client.saveConfigCalls != 1 || client.lastSavedModel != "mistral:7b" {
 		t.Fatalf("saves=%d modèle=%q", client.saveConfigCalls, client.lastSavedModel)
 	}
-	if !strings.Contains(out, "[L]") || !strings.Contains(out, "Modèle mistral:7b enregistré dans le .env") {
+	if !strings.Contains(out, "[L]") || !strings.Contains(out, "Modèle mistral:7b enregistré dans le .env") || !strings.Contains(out, "Effort / Réflexion") {
 		t.Errorf("sortie inattendue :\n%s", out)
 	}
 }
@@ -317,7 +317,7 @@ func TestConfigViewChooseModelEdgeCases(t *testing.T) {
 	resetSessionModel(t)
 
 	same := modelClient("gemma4:26b", reachable(serverModels...), nil)
-	if out := runConfigModelAction(t, same, "L\n1\n\nR\n"); same.saveConfigCalls != 0 || !strings.Contains(out, "déjà le modèle configuré") {
+	if out := runConfigModelAction(t, same, "L\n1\n\n\nR\n"); same.saveConfigCalls != 0 || !strings.Contains(out, "déjà le modèle configuré") {
 		t.Errorf("choisir le modèle actuel ne doit rien écrire (saves=%d) :\n%s", same.saveConfigCalls, out)
 	}
 
@@ -344,7 +344,7 @@ func TestConfigViewPersistsSessionModelWhenChosenAgain(t *testing.T) {
 	bridge.SetSessionModel("mistral:7b")
 	client := modelClient("mistral:7b", reachable(serverModels...), nil)
 
-	out := runConfigModelAction(t, client, "L\n3\n\nR\n")
+	out := runConfigModelAction(t, client, "L\n3\n\n\nR\n")
 
 	if client.lastSavedModel != "mistral:7b" {
 		t.Errorf("modèle enregistré = %q", client.lastSavedModel)

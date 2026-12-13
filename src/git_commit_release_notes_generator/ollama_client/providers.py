@@ -35,6 +35,12 @@ logger = logging.getLogger(__name__)
 
 _ANTHROPIC_VERSION = "2023-06-01"
 _ANTHROPIC_MAX_TOKENS = 4096
+_ANTHROPIC_THINKING_BUDGETS: dict[str, tuple[int, int]] = {
+    "low": (1024, 8192),
+    "medium": (4096, 12288),
+    "high": (10240, 16384),
+    "max": (16384, 24576),
+}
 _USER_AGENT = "Gitelligence/1.0"
 
 
@@ -311,13 +317,18 @@ class OllamaProvider(LLMProvider):
 
         base_url = llm.OLLAMA_BASE_URL
         model = llm.OLLAMA_MODEL
-        body = {
+        body: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": use_stream,
             "format": json_schema,
             "options": {"num_ctx": llm.OLLAMA_NUM_CTX},
         }
+        effort = config.get_reasoning_effort()
+        if effort == "off":
+            body["think"] = False
+        elif effort in ("low", "medium", "high", "max"):
+            body["think"] = effort
         request = urllib.request.Request(
             url=f"{base_url}/api/chat",
             data=json.dumps(body).encode("utf-8"),
@@ -585,6 +596,9 @@ class OpenAICompatibleProvider(LLMProvider):
             choices = chunk.get("choices") or []
             if choices and isinstance(choices[0], dict):
                 delta = choices[0].get("delta") or {}
+                reasoning_piece = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                if isinstance(reasoning_piece, str) and reasoning_piece and tracker is not None:
+                    tracker.record_stream_chunk(reasoning_piece, "")
                 piece = delta.get("content") or ""
                 if isinstance(piece, str) and piece:
                     content_parts.append(piece)
@@ -640,6 +654,13 @@ class OpenAICompatibleProvider(LLMProvider):
             "stream": use_stream,
             "response_format": response_format,
         }
+        effort = config.get_reasoning_effort()
+        if effort == "off":
+            body["reasoning_effort"] = "none"
+        elif effort in ("low", "medium", "high"):
+            body["reasoning_effort"] = effort
+        elif effort == "max":
+            body["reasoning_effort"] = "high"
         if use_stream:
             body["stream_options"] = {"include_usage": True}
 
@@ -897,7 +918,11 @@ class AnthropicProvider(LLMProvider):
             elif event_type == "content_block_delta":
                 delta = event.get("delta") or {}
                 delta_type = delta.get("type")
-                if delta_type == "input_json_delta":
+                if delta_type == "thinking_delta":
+                    piece = delta.get("thinking") or ""
+                    if piece and tracker is not None:
+                        tracker.record_stream_chunk(piece, "")
+                elif delta_type == "input_json_delta":
                     piece = delta.get("partial_json") or ""
                     if piece:
                         json_parts.append(piece)
@@ -945,9 +970,26 @@ class AnthropicProvider(LLMProvider):
             tracker.begin_call(messages)
 
         system_prompt, anthropic_messages = _convert_messages_for_anthropic(messages)
+        effort = config.get_reasoning_effort()
+        max_tokens = _ANTHROPIC_MAX_TOKENS
+        tool_choice: dict[str, Any] = {"type": "tool", "name": "structured_output"}
+        thinking_cfg: dict[str, Any] | None = None
+
+        if effort in _ANTHROPIC_THINKING_BUDGETS:
+            budget, max_tokens = _ANTHROPIC_THINKING_BUDGETS[effort]
+            thinking_cfg = {"type": "enabled", "budget_tokens": budget}
+            # L'API Anthropic interdit tool_choice={"type":"tool"} lorsque
+            # Extended Thinking est activé : on passe en mode auto et on
+            # rappelle l'obligation d'appeler structured_output.
+            tool_choice = {"type": "auto"}
+            tool_reminder = (
+                "Tu DOIS appeler l'outil `structured_output` pour renvoyer ta réponse finale."
+            )
+            system_prompt = f"{system_prompt}\n\n{tool_reminder}" if system_prompt else tool_reminder
+
         body: dict[str, Any] = {
             "model": model,
-            "max_tokens": _ANTHROPIC_MAX_TOKENS,
+            "max_tokens": max_tokens,
             "messages": anthropic_messages,
             "stream": use_stream,
             "tools": [
@@ -957,8 +999,10 @@ class AnthropicProvider(LLMProvider):
                     "input_schema": json_schema,
                 }
             ],
-            "tool_choice": {"type": "tool", "name": "structured_output"},
+            "tool_choice": tool_choice,
         }
+        if thinking_cfg is not None:
+            body["thinking"] = thinking_cfg
         if system_prompt:
             body["system"] = system_prompt
 

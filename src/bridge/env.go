@@ -145,6 +145,27 @@ func FindEnvPath(appRoot string) string {
 	return FindAppEnvPath(appRoot)
 }
 
+// shouldIgnoreEnvPath indique si le fichier .env ciblé doit être ignoré.
+// Lorsque GITELLIGENCE_IGNORE_REPO_ENV=1 (utilisé par les cibles Makefile de
+// test/couverture), seul le .env à la racine du dépôt est ignoré ; les .env
+// créés dans un répertoire temporaire de test (t.TempDir) restent lus normalement.
+func shouldIgnoreEnvPath(envPath string) bool {
+	if !ParseBoolFromString(os.Getenv("GITELLIGENCE_IGNORE_REPO_ENV")) {
+		return false
+	}
+	dir := filepath.Dir(filepath.Clean(envPath))
+	return !isTestDir(dir)
+}
+
+// readAppEnvFile lit le fichier .env applicatif sauf si l'isolation de test
+// demande d'ignorer le .env local du dépôt.
+func readAppEnvFile(envPath string) ([]byte, error) {
+	if shouldIgnoreEnvPath(envPath) {
+		return nil, os.ErrNotExist
+	}
+	return os.ReadFile(envPath)
+}
+
 // ParseBoolFromString convertit les représentations usuelles de booléens ("true", "1", "yes", "oui") en bool.
 func ParseBoolFromString(v string) bool {
 	lower := strings.ToLower(strings.TrimSpace(v))
@@ -163,7 +184,7 @@ func ReadMockSettingFromEnv(appRoot string) bool {
 
 	// 2. Lecture du fichier .env applicatif
 	envPath := FindAppEnvPath(appRoot)
-	data, err := os.ReadFile(envPath)
+	data, err := readAppEnvFile(envPath)
 	if err != nil {
 		return false
 	}
@@ -193,7 +214,7 @@ func ReadDockerLLMSettingFromEnv(appRoot string) bool {
 	}
 
 	envPath := FindAppEnvPath(appRoot)
-	data, err := os.ReadFile(envPath)
+	data, err := readAppEnvFile(envPath)
 	if err != nil {
 		return false
 	}
@@ -223,7 +244,7 @@ func ReadMockAISettingFromEnv(appRoot string) bool {
 	}
 
 	envPath := FindAppEnvPath(appRoot)
-	data, err := os.ReadFile(envPath)
+	data, err := readAppEnvFile(envPath)
 	if err != nil {
 		return false
 	}
@@ -254,7 +275,7 @@ func ReadPythonBinFromEnv(appRoot string) string {
 	}
 
 	envPath := FindAppEnvPath(appRoot)
-	data, err := os.ReadFile(envPath)
+	data, err := readAppEnvFile(envPath)
 	if err != nil {
 		return ""
 	}
@@ -285,7 +306,7 @@ func ReadEnableNotificationsFromEnv(appRoot string) bool {
 	}
 
 	envPath := FindAppEnvPath(appRoot)
-	data, err := os.ReadFile(envPath)
+	data, err := readAppEnvFile(envPath)
 	if err != nil {
 		return true
 	}
@@ -408,7 +429,7 @@ func SessionModel() string {
 // applicatif, ou "" si la variable est absente ou vide (le défaut gemma4:26b
 // s'applique alors).
 func ReadModelFromEnvFile(appRoot string) string {
-	data, err := os.ReadFile(FindAppEnvPath(appRoot))
+	data, err := readAppEnvFile(FindAppEnvPath(appRoot))
 	if err != nil {
 		return ""
 	}
@@ -445,7 +466,7 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 	_ = os.Remove(filepath.Join(filepath.Dir(envPath), "src", ".env"))
 	_ = os.Remove(filepath.Join(filepath.Dir(envPath), "src", ".env.exemple"))
 
-	data, err := os.ReadFile(envPath)
+	data, err := readAppEnvFile(envPath)
 	if err == nil {
 		scanner := bufio.NewScanner(bytes.NewReader(data))
 		for scanner.Scan() {
@@ -513,7 +534,7 @@ func readDockerLLMFromEnvFile(envPath string) bool {
 		dir = filepath.Dir(dir)
 	}
 
-	data, err := os.ReadFile(filepath.Join(dir, ".env"))
+	data, err := readAppEnvFile(filepath.Join(dir, ".env"))
 	if err != nil {
 		return false
 	}

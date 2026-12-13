@@ -2,6 +2,12 @@
 import os
 from pathlib import Path
 
+DEFAULT_OLLAMA_BASE_URL = "http://10.22.28.190:11434"
+DEFAULT_OLLAMA_MODEL = "gemma4:26b"
+DEFAULT_OLLAMA_TIMEOUT_S = 300.0
+DEFAULT_OLLAMA_NUM_CTX = 32768
+DEFAULT_APP_LANGUAGE = "fr"
+
 
 def parse_bool(val: str | bool | None) -> bool:
     """Convertit une chaîne ou booléen en bool (ex: 'true', 'TRUE', '1', 'yes', 'oui')."""
@@ -12,21 +18,38 @@ def parse_bool(val: str | bool | None) -> bool:
     return str(val).strip().lower() in ("true", "1", "yes", "oui")
 
 
+def _parse_float(val: str | float | int | None, default: float) -> float:
+    """Convertit une valeur en float avec repli sûr sur `default` si invalide."""
+    try:
+        return float(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_int(val: str | int | None, default: int) -> int:
+    """Convertit une valeur en int avec repli sûr sur `default` si invalide."""
+    try:
+        return int(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
 def load_env() -> dict[str, str]:
     """Charge les paramètres de configuration depuis le fichier .env de l'application."""
     base_dir = Path(__file__).resolve().parent  # src/git_commit_release_notes_generator
     app_root = base_dir.parent.parent  # racine du dépôt de l'application
+    repo_env_resolved = (app_root / ".env").resolve()
+    ignore_repo_env = parse_bool(os.environ.get("GITELLIGENCE_IGNORE_REPO_ENV"))
 
-    candidates: list[Path] = []
-
-    # 1. Chemin racine explicite transmis via l'environnement (ex: par le Go CLI)
+    # 1. Si un chemin racine applicatif est explicitement fourni (CLI --app-dir,
+    #    tests isolés), on consulte UNIQUEMENT son .env : jamais de repli
+    #    silencieux sur le .env de la racine du dépôt si ce fichier n'existe pas.
     custom_root = os.environ.get("GITELLIGENCE_APP_ROOT") or os.environ.get("SMART_COMMIT_APP_ROOT")
     if custom_root:
-        c_path = Path(custom_root)
-        candidates.append(c_path / ".env")
-
-    # 2. Emplacement standard : strictement à la racine du dépôt du projet
-    candidates.append(app_root / ".env")
+        candidates = [Path(custom_root) / ".env"]
+    else:
+        # 2. Emplacement standard : strictement à la racine du dépôt du projet
+        candidates = [app_root / ".env"]
 
     env_data: dict[str, str] = {}
     seen = set()
@@ -35,6 +58,8 @@ def load_env() -> dict[str, str]:
         if cand_resolved in seen:
             continue
         seen.add(cand_resolved)
+        if ignore_repo_env and cand_resolved == repo_env_resolved:
+            continue
 
         if cand_resolved.is_file():
             try:
@@ -98,8 +123,8 @@ if "MOCK_AI" not in ENV:
 
 OLLAMA_BASE_URL = ENV["OLLAMA_BASE_URL"]
 OLLAMA_MODEL = ENV["OLLAMA_MODEL"]
-OLLAMA_TIMEOUT_S = float(ENV["OLLAMA_TIMEOUT_S"])
-OLLAMA_NUM_CTX = int(ENV["OLLAMA_NUM_CTX"])
+OLLAMA_TIMEOUT_S = _parse_float(ENV["OLLAMA_TIMEOUT_S"], DEFAULT_OLLAMA_TIMEOUT_S)
+OLLAMA_NUM_CTX = _parse_int(ENV["OLLAMA_NUM_CTX"], DEFAULT_OLLAMA_NUM_CTX)
 APP_LANGUAGE = ENV["APP_LANGUAGE"]
 MOCK_AI = parse_bool(ENV.get("MOCK_AI", "false"))
 

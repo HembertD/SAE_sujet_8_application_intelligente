@@ -17,8 +17,25 @@ def build_mock_env(
 ) -> dict[str, str]:
     """Prépare un dictionnaire d'environnement isolé pour exécuter Python/CLI en mode Mock IA."""
     env = os.environ.copy()
+    # Purge toute variable applicative héritée du shell du développeur
+    for var in (
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_S",
+        "OLLAMA_NUM_CTX",
+        "USE_DOCKER_LLM",
+        "APP_LANGUAGE",
+        "MOCK_INTERFACE",
+        "MOCKAGE_INTERFACE",
+        "ENABLE_NOTIFICATIONS",
+        "PYTHON_BIN",
+        "GITELLIGENCE_APP_ROOT",
+        "SMART_COMMIT_APP_ROOT",
+    ):
+        env.pop(var, None)
     existing_py_path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{SRC_DIR}{os.pathsep}{existing_py_path}" if existing_py_path else str(SRC_DIR)
+    env["GITELLIGENCE_IGNORE_REPO_ENV"] = "1"
     env["MOCK_AI"] = "true"
     env["MOCK_AI_SCENARIO"] = scenario
     env["MOCK_AI_CONTEXTUAL_RESPONSES"] = "true" if contextual else "false"

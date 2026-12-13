@@ -109,3 +109,48 @@ def test_load_env_ignores_comments_empty_keys_and_handles_open_error(monkeypatch
     finally:
         monkeypatch.delenv("OLLAMA_MODEL", raising=False)
         _restore_config(monkeypatch)
+
+
+def test_custom_app_root_without_env_does_not_fallback_to_repo_env(monkeypatch, tmp_path):
+    """Un GITELLIGENCE_APP_ROOT explicite sans .env ne doit JAMAIS lire le .env du dépôt."""
+    empty_app_root = tmp_path / "isolated_empty_app"
+    empty_app_root.mkdir()
+    monkeypatch.setenv("GITELLIGENCE_APP_ROOT", str(empty_app_root))
+    for key in (
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_S",
+        "OLLAMA_NUM_CTX",
+        "USE_DOCKER_LLM",
+        "APP_LANGUAGE",
+        "MOCK_INTERFACE",
+        "MOCK_AI",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    env_data = config.load_env()
+    assert env_data == {}
+
+
+def test_ignore_repo_env_flag_and_invalid_numeric_values(monkeypatch, tmp_path):
+    """GITELLIGENCE_IGNORE_REPO_ENV=1 ignore le .env du dépôt et des valeurs numériques invalides ne font pas planter l'import."""
+    try:
+        # 1. Avec GITELLIGENCE_IGNORE_REPO_ENV=1, le .env de la racine du dépôt est ignoré
+        monkeypatch.setenv("GITELLIGENCE_IGNORE_REPO_ENV", "1")
+        monkeypatch.delenv("GITELLIGENCE_APP_ROOT", raising=False)
+        monkeypatch.delenv("SMART_COMMIT_APP_ROOT", raising=False)
+        for key in ("OLLAMA_BASE_URL", "OLLAMA_MODEL", "OLLAMA_TIMEOUT_S", "OLLAMA_NUM_CTX", "USE_DOCKER_LLM", "MOCK_AI"):
+            monkeypatch.delenv(key, raising=False)
+        assert config.load_env() == {}
+
+        # 2. Un .env temporaire avec des valeurs numériques corrompues retombe proprement sur les défauts
+        cfg = _reload_with_env(
+            monkeypatch,
+            tmp_path,
+            "OLLAMA_TIMEOUT_S=pas_un_nombre\nOLLAMA_NUM_CTX=abc\n",
+        )
+        assert cfg.OLLAMA_TIMEOUT_S == cfg.DEFAULT_OLLAMA_TIMEOUT_S
+        assert cfg.OLLAMA_NUM_CTX == cfg.DEFAULT_OLLAMA_NUM_CTX
+    finally:
+        monkeypatch.delenv("GITELLIGENCE_IGNORE_REPO_ENV", raising=False)
+        _restore_config(monkeypatch)

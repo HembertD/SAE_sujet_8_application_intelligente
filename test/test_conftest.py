@@ -96,3 +96,15 @@ def test_ping_ignores_mock_ai_and_restores_it(monkeypatch):
 
     assert calls[0]["mock_ai_pendant_le_ping"] is False
     assert config.MOCK_AI is True
+
+
+def test_isolate_fixture_resets_config_and_llm_for_non_slow_tests(monkeypatch):
+    """Un test non-slow ne doit jamais hériter des valeurs d'un .env local."""
+    assert config.OLLAMA_BASE_URL == config.DEFAULT_OLLAMA_BASE_URL
+    assert config.OLLAMA_MODEL == config.DEFAULT_OLLAMA_MODEL
+    assert config.OLLAMA_TIMEOUT_S == config.DEFAULT_OLLAMA_TIMEOUT_S
+    assert config.OLLAMA_NUM_CTX == config.DEFAULT_OLLAMA_NUM_CTX
+    assert config.USE_DOCKER_LLM is False
+    assert config.MOCK_AI is False
+    assert conftest.llm.OLLAMA_BASE_URL == config.DEFAULT_OLLAMA_BASE_URL
+    assert conftest.llm.OLLAMA_MODEL == config.DEFAULT_OLLAMA_MODEL

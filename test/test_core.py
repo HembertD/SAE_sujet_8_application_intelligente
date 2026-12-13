@@ -771,6 +771,7 @@ def test_core_stream_cli_emits_ndjson_progress_and_result(tmp_path):
 
     env = dict(os.environ)
     env["MOCK_AI"] = "true"
+    env["GITELLIGENCE_APP_ROOT"] = str(tmp_path)
     env["PYTHONPATH"] = str(ROOT / "src")
 
     proc = subprocess.run(

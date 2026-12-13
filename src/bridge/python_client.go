@@ -367,14 +367,36 @@ func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	// L'URL distante reste stockée dans le .env pour pouvoir y revenir lorsque
 	// l'option est désactivée.
 	env = append(env,
+		fmt.Sprintf("LLM_PROVIDER=%s", ActiveProvider(cfg)),
 		fmt.Sprintf("OLLAMA_BASE_URL=%s", EffectiveOllamaBaseURL(cfg)),
 		fmt.Sprintf("OLLAMA_MODEL=%s", cfg.OllamaModel),
 		fmt.Sprintf("OLLAMA_TIMEOUT_S=%.0f", cfg.TimeoutS),
+		fmt.Sprintf("OPENAI_MODEL=%s", cfg.OpenAIModel),
+		fmt.Sprintf("OPENAI_BASE_URL=%s", cfg.OpenAIBaseURL),
+		fmt.Sprintf("ANTHROPIC_MODEL=%s", cfg.AnthropicModel),
+		fmt.Sprintf("ANTHROPIC_BASE_URL=%s", cfg.AnthropicBaseURL),
 		fmt.Sprintf("MOCK_AI=%s", mockAIStr),
 		fmt.Sprintf("USE_DOCKER_LLM=%t", cfg.DockerLLM),
 		fmt.Sprintf("GITELLIGENCE_APP_ROOT=%s", p.appRoot),
 		fmt.Sprintf("SMART_COMMIT_APP_ROOT=%s", p.appRoot),
 	)
+	// Les clés API sont transmises uniquement par variable d'environnement du
+	// sous-processus (jamais en arguments CLI ni logguées).
+	if cfg.LLMAPIKey != "" {
+		env = append(env, fmt.Sprintf("LLM_API_KEY=%s", cfg.LLMAPIKey))
+	}
+	if cfg.LLMModel != "" {
+		env = append(env, fmt.Sprintf("LLM_MODEL=%s", cfg.LLMModel))
+	}
+	if cfg.LLMBaseURL != "" {
+		env = append(env, fmt.Sprintf("LLM_BASE_URL=%s", cfg.LLMBaseURL))
+	}
+	if cfg.OpenAIAPIKey != "" {
+		env = append(env, fmt.Sprintf("OPENAI_API_KEY=%s", cfg.OpenAIAPIKey))
+	}
+	if cfg.AnthropicAPIKey != "" {
+		env = append(env, fmt.Sprintf("ANTHROPIC_API_KEY=%s", cfg.AnthropicAPIKey))
+	}
 	cmd.Env = env
 	return cmd, nil
 }

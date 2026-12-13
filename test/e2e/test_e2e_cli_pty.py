@@ -311,7 +311,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("4\r")
 
         # [T] Ping Ollama mocké
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("T\r")
         child.expect("Connexion réussie")
         child.expect("gemma4:26b")
@@ -319,14 +319,14 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("\r")
 
         # [P] Vérification Python
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("P\r")
         child.expect("Environnement Python opérationnel")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
         # [M] Modification de paramètres (changement du modèle, le reste par défaut)
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("M\r")
         child.expect(r"URL Serveur \[")
         child.send("\r")
@@ -350,7 +350,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("\r")
 
         # [R] Retour au menu puis [5] Quitter
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
         child.send("5\r")
@@ -379,7 +379,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
         child.send("4\r")
 
         # [L] Liste des modèles installés : le modèle courant est signalé
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("L\r")
         child.expect("Modèles IA disponibles sur")
         child.expect("gemma4:26b")
@@ -400,7 +400,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
 
         # Le nouvel écran Configuration affiche le modèle choisi
         child.expect("mistral:latest")
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
         child.send("5\r")

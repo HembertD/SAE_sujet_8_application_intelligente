@@ -36,13 +36,26 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		var lines []string
 		lines = append(lines, "")
+		provider := bridge.ActiveProvider(cfg)
+		providerLabel := bridge.ProviderDisplayName(provider)
 		displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
-		lines = append(lines, fmt.Sprintf("  • %sURL Serveur Ollama%s : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, displayBaseURL, ui.Reset))
+		activeBaseURL := bridge.ActiveBaseURL(cfg)
+		activeModel := bridge.ActiveModel(cfg)
 		modelNote := ""
 		if bridge.SessionModel() != "" {
 			modelNote = fmt.Sprintf(" %s(session uniquement, .env inchangé)%s", ui.Dim, ui.Reset)
 		}
-		lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, cfg.OllamaModel, ui.Reset, modelNote))
+
+		if provider == "ollama" {
+			lines = append(lines, fmt.Sprintf("  • %sMode IA%s           : %sPar URL (Ollama)%s", ui.Bold, ui.Reset, ui.Magenta, ui.Reset))
+			lines = append(lines, fmt.Sprintf("  • %sURL Serveur Ollama%s : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, displayBaseURL, ui.Reset))
+			lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, activeModel, ui.Reset, modelNote))
+		} else {
+			lines = append(lines, fmt.Sprintf("  • %sMode IA%s           : %sPar clé API — %s%s", ui.Bold, ui.Reset, ui.Magenta, providerLabel, ui.Reset))
+			lines = append(lines, fmt.Sprintf("  • %sClé API%s           : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, bridge.MaskAPIKey(bridge.ActiveAPIKey(cfg)), ui.Reset))
+			lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, activeModel, ui.Reset, modelNote))
+			lines = append(lines, fmt.Sprintf("  • %sURL API%s           : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, activeBaseURL, ui.Reset))
+		}
 		lines = append(lines, fmt.Sprintf("  • %sTimeout requête%s   : %.0fs", ui.Bold, ui.Reset, cfg.TimeoutS))
 
 		dockerLLMColor := ui.Green
@@ -125,14 +138,15 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		fmt.Println()
 
 		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
-		fmt.Printf("    %s[T]%s 📡 Tester la connexion Ollama (Ping & modèles disponibles)\n", ui.Cyan+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[L]%s 🤖 Choisir le modèle IA parmi ceux installés sur le serveur\n", ui.Cyan+ui.Bold, ui.Reset)
+		fmt.Printf("    %s[T]%s 📡 Tester la connexion %s (Ping & modèles disponibles)\n", ui.Cyan+ui.Bold, ui.Reset, providerLabel)
+		fmt.Printf("    %s[F]%s 🔑 Mode IA : Par URL (Ollama) ou Par clé API (détection auto)\n", ui.Magenta+ui.Bold, ui.Reset)
+		fmt.Printf("    %s[L]%s 🤖 Choisir le modèle IA parmi ceux disponibles\n", ui.Cyan+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[P]%s 🐍 Vérification de l'environnement Python (dépendances & intégrité)\n", ui.Yellow+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[M]%s ✏️  Modifier les paramètres et sauvegarder dans le .env\n", ui.Green+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[D]%s 🐳 Activer/Désactiver LLM Docker (démarre/arrête le conteneur)\n", ui.Magenta+ui.Bold, ui.Reset)
 		fmt.Printf("    %s[R]%s 🚪 Retour au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (T/L/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
+		prompt := fmt.Sprintf("  %s👉 Votre choix (T/F/L/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
 		choice, err := ReadChoice(reader, prompt)
 		if err != nil {
 			return
@@ -140,33 +154,42 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		switch choice {
 		case "T":
-			spinner := ui.NewSpinner(fmt.Sprintf("Ping de %s...", displayBaseURL))
+			targetDisplay := activeBaseURL
+			spinner := ui.NewSpinner(fmt.Sprintf("Test de connexion %s (%s)...", providerLabel, targetDisplay))
 			spinner.Start()
 			ping, pingErr := client.PingOllama()
 			spinner.Stop("")
 
 			if pingErr != nil || ping == nil || !ping.Reachable {
-				errMsg := "délai d'attente dépassé (timeout) ou serveur injoignable"
+				errMsg := "délai d'attente dépassé (timeout) ou fournisseur injoignable"
 				if pingErr != nil {
 					errMsg = pingErr.Error()
 				} else if ping != nil && ping.Error != "" {
 					errMsg = ping.Error
 				}
-				ui.PrintErrorCard("Diagnostic Connexion Ollama", fmt.Sprintf("Le serveur Ollama à l'adresse %s est injoignable.", displayBaseURL),
+				hint := "Vérifiez l'URL du serveur et le port avec l'option [M] Modifier"
+				if provider != "ollama" {
+					hint = "Vérifiez la clé API et le modèle avec l'option [F] Fournisseur LLM"
+				}
+				ui.PrintErrorCard(fmt.Sprintf("Diagnostic Connexion %s", providerLabel),
+					fmt.Sprintf("Le fournisseur %s (%s) est injoignable ou mal configuré.", providerLabel, targetDisplay),
 					fmt.Sprintf("Détail technique : %s", errMsg),
-					"Vérifiez l'URL du serveur et le port avec l'option [M] Modifier",
-					"Assurez-vous qu'Ollama est bien démarré sur la machine hôte",
+					hint,
 				)
 			} else {
-				ui.PrintSuccess(fmt.Sprintf("Connexion réussie ! Latence : %d ms", ping.LatencyMs))
+				ui.PrintSuccess(fmt.Sprintf("Connexion réussie (%s) ! Latence : %d ms", providerLabel, ping.LatencyMs))
 				if len(ping.InstalledModels) > 0 {
-					fmt.Printf("    %sModèles détectés sur le serveur :%s\n", ui.Bold, ui.Reset)
+					fmt.Printf("    %sModèles détectés :%s\n", ui.Bold, ui.Reset)
 					for _, m := range ping.InstalledModels {
 						fmt.Printf("     - %s%s%s\n", ui.Cyan, m, ui.Reset)
 					}
 					fmt.Println()
 				}
 			}
+			waitForEnter(reader)
+
+		case "F":
+			configureLLMProviderFlow(reader, cfg)
 			waitForEnter(reader)
 
 		case "L":
@@ -501,6 +524,98 @@ func printDockerUnavailable(status *models.DockerStatusResponse, statusErr error
 		"Vérifiez que Docker est installé et démarré : docker info",
 		"Vérifiez la présence de docker-compose.yml à la racine du projet",
 	)
+}
+
+// configureLLMProviderFlow permet de choisir simplement entre le mode "Par URL"
+// (Ollama) et le mode "Par clé API" (détection automatique du fournisseur à partir
+// de la clé collée : OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, xAI,
+// DeepSeek, Perplexity, Fireworks, Hugging Face, ou choix de secours pour Mistral).
+func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) {
+	fmt.Println(ui.Bold + "\n  🔑 Mode de connexion IA :" + ui.Reset)
+	fmt.Printf("    %s[1]%s 🌐 Par URL (Ollama — serveur IUT, local ou Docker)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[2]%s 🔑 Par clé API (collez votre clé : OpenAI, Claude, Gemini, Groq, OpenRouter, xAI, DeepSeek, Mistral...)\n", ui.Cyan+ui.Bold, ui.Reset)
+	fmt.Printf("    %s[0]%s Annuler\n\n", ui.Red+ui.Bold, ui.Reset)
+
+	currentMode := "Par URL (Ollama)"
+	if p := bridge.ActiveProvider(cfg); p != "ollama" {
+		currentMode = "Par clé — " + bridge.ProviderDisplayName(p)
+	}
+	fmt.Printf("  %s👉 Mode (1/2 ou 0 pour annuler) [%s] :%s ", ui.Bold+ui.Yellow, currentMode, ui.Reset)
+	rawChoice, err := reader.ReadString('\n')
+	if err != nil && strings.TrimSpace(rawChoice) == "" {
+		return
+	}
+	choice := strings.ToLower(strings.TrimSpace(rawChoice))
+
+	switch choice {
+	case "", "0":
+		return
+	case "1", "url", "ollama":
+		if errSave := bridge.WriteLLMKeyConfig("", "ollama", "", "clear", "clear"); errSave != nil {
+			ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Impossible d'enregistrer le mode Ollama dans le .env : %v", errSave))
+			return
+		}
+		ui.PrintSuccess("Mode IA basculé sur Par URL (Ollama) dans le fichier .env.")
+		return
+	case "2", "cle", "clé", "key", "api":
+		// Suite ci-dessous
+	default:
+		ui.PrintWarning(fmt.Sprintf("Option non reconnue : '%s'.", choice))
+		return
+	}
+
+	existingKey := bridge.ActiveAPIKey(cfg)
+	fmt.Printf("\n  🔑 Collez votre clé API (laisser vide pour conserver %s) : ", bridge.MaskAPIKey(existingKey))
+	rawKey, _ := reader.ReadString('\n')
+	apiKey := strings.TrimSpace(rawKey)
+	if apiKey == "" {
+		if existingKey == "" {
+			ui.PrintWarning("Aucune clé API saisie : configuration inchangée.")
+			return
+		}
+		apiKey = existingKey
+	}
+
+	detected := bridge.DetectProviderFromAPIKey(apiKey)
+	if detected != "" {
+		ui.PrintSuccess(fmt.Sprintf("Fournisseur détecté automatiquement : %s", bridge.ProviderDisplayName(detected)))
+	} else {
+		fmt.Println()
+		ui.PrintInfo("Préfixe de clé non standard (ex: Mistral AI ou clé personnalisée). Choisissez le fournisseur :")
+		for i, info := range bridge.CloudProviders {
+			fmt.Printf("    %s[%d]%s %s\n", ui.Cyan+ui.Bold, i+1, ui.Reset, info.DisplayName)
+		}
+		fmt.Printf("    %s[0]%s Annuler\n\n", ui.Red+ui.Bold, ui.Reset)
+		fmt.Printf("  %s👉 Fournisseur (1-%d, 0 pour annuler) :%s ", ui.Bold+ui.Yellow, len(bridge.CloudProviders), ui.Reset)
+		rawProv, _ := reader.ReadString('\n')
+		provChoice := strings.TrimSpace(rawProv)
+		if provChoice == "" || provChoice == "0" {
+			return
+		}
+		idx, errConv := strconv.Atoi(provChoice)
+		if errConv != nil || idx < 1 || idx > len(bridge.CloudProviders) {
+			ui.PrintWarning(fmt.Sprintf("Choix invalide : '%s'.", provChoice))
+			return
+		}
+		detected = bridge.CloudProviders[idx-1].ID
+	}
+
+	defaultModel := ""
+	if info, ok := bridge.LookupCloudProvider(detected); ok {
+		defaultModel = info.DefaultModel
+	}
+	fmt.Printf("  Modèle [%s] (Entrée pour garder le modèle par défaut) : ", defaultModel)
+	rawModel, _ := reader.ReadString('\n')
+	chosenModel := strings.TrimSpace(rawModel)
+	if chosenModel == "" {
+		chosenModel = defaultModel
+	}
+
+	if errSave := bridge.WriteLLMKeyConfig("", detected, apiKey, chosenModel, "clear"); errSave != nil {
+		ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Impossible d'enregistrer la clé API dans le .env : %v", errSave))
+		return
+	}
+	ui.PrintSuccess(fmt.Sprintf("Mode Par clé API activé (%s — modèle %s). Utilisez [L] pour changer de modèle.", bridge.ProviderDisplayName(detected), chosenModel))
 }
 
 // dockerErrorDetail extrait le message d'erreur le plus utile d'une action Docker.

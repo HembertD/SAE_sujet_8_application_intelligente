@@ -176,8 +176,21 @@ type CommitsResponse struct {
 type ConfigResponse struct {
 	Success             bool    `json:"success"`
 	Error               string  `json:"error,omitempty"`
+	LLMProvider         string  `json:"llm_provider"`
+	LLMAPIKey           string  `json:"-"` // Jamais sérialisé en JSON brut
+	LLMAPIKeySet        bool    `json:"llm_api_key_set"`
+	LLMModel            string  `json:"llm_model,omitempty"`
+	LLMBaseURL          string  `json:"llm_base_url,omitempty"`
 	OllamaBaseURL       string  `json:"ollama_base_url"`
 	OllamaModel         string  `json:"ollama_model"`
+	OpenAIAPIKey        string  `json:"-"` // Jamais sérialisé en JSON brut
+	OpenAIAPIKeySet     bool    `json:"openai_api_key_set"`
+	OpenAIModel         string  `json:"openai_model"`
+	OpenAIBaseURL       string  `json:"openai_base_url"`
+	AnthropicAPIKey     string  `json:"-"` // Jamais sérialisé en JSON brut
+	AnthropicAPIKeySet  bool    `json:"anthropic_api_key_set"`
+	AnthropicModel      string  `json:"anthropic_model"`
+	AnthropicBaseURL    string  `json:"anthropic_base_url"`
 	TimeoutS            float64 `json:"timeout_s"`
 	MockInterface       bool    `json:"mock_interface"`
 	MockAI              bool    `json:"mock_ai"`
@@ -187,11 +200,12 @@ type ConfigResponse struct {
 	ResolvedPythonBin   string  `json:"resolved_python_bin,omitempty"`
 }
 
-// PingResponse contient le diagnostic de joignabilité du serveur Ollama IUT.
+// PingResponse contient le diagnostic de joignabilité du fournisseur LLM actif.
 type PingResponse struct {
 	Success         bool     `json:"success"`
 	Reachable       bool     `json:"reachable"`
 	LatencyMs       int64    `json:"latency_ms"`
 	InstalledModels []string `json:"installed_models"`
+	Provider        string   `json:"provider,omitempty"`
 	Error           string   `json:"error,omitempty"`
 }

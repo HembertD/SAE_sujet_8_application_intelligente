@@ -18,10 +18,20 @@ def _reload_with_env(monkeypatch, tmp_path: Path, env_content: str):
     (tmp_path / ".env").write_text(env_content, encoding="utf-8")
     monkeypatch.setenv("GITELLIGENCE_APP_ROOT", str(tmp_path))
     for key in (
+        "LLM_PROVIDER",
+        "LLM_API_KEY",
+        "LLM_MODEL",
+        "LLM_BASE_URL",
         "OLLAMA_BASE_URL",
         "OLLAMA_MODEL",
         "OLLAMA_TIMEOUT_S",
         "OLLAMA_NUM_CTX",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "OPENAI_MODEL",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_MODEL",
         "USE_DOCKER_LLM",
         "APP_LANGUAGE",
         "MOCK_AI",
@@ -108,4 +118,32 @@ def test_load_env_ignores_comments_empty_keys_and_handles_open_error(monkeypatch
         assert isinstance(cfg.load_env(), dict)
     finally:
         monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+        _restore_config(monkeypatch)
+
+
+def test_multi_provider_config_defaults_and_overrides(monkeypatch, tmp_path):
+    try:
+        cfg = _reload_with_env(
+            monkeypatch,
+            tmp_path,
+            "LLM_PROVIDER=OpenAI\n"
+            "OPENAI_API_KEY=sk-test-1234567890\n"
+            "OPENAI_MODEL=gpt-4o\n"
+            "ANTHROPIC_API_KEY=sk-ant-9876543210\n"
+            "ANTHROPIC_MODEL=claude-3-5-haiku-20241022\n",
+        )
+        assert cfg.LLM_PROVIDER == "openai"
+        assert cfg.get_active_provider() == "openai"
+        assert cfg.get_active_model() == "gpt-4o"
+        assert cfg.get_active_model("anthropic") == "claude-3-5-haiku-20241022"
+        assert cfg.get_active_model("ollama") == "gemma4:26b"
+        assert cfg.OPENAI_BASE_URL == "https://api.openai.com/v1"
+        assert cfg.ANTHROPIC_BASE_URL == "https://api.anthropic.com"
+
+        assert cfg.mask_api_key("") == "(non configurée)"
+        assert cfg.mask_api_key("short") == "••••"
+        masked = cfg.mask_api_key("sk-test-1234567890")
+        assert masked == "sk-t••••7890"
+        assert "123456" not in masked
+    finally:
         _restore_config(monkeypatch)

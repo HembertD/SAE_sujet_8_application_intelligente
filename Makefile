@@ -29,8 +29,8 @@ coverage:
 	rm -rf "$(GOCOV_DIR)" "$(JSCOV_DIR)" && mkdir -p "$(GOCOV_DIR)/unit" "$(GOCOV_DIR)/gui" "$(GOCOV_DIR)/e2e" "$(JSCOV_DIR)"
 	cd src/gui/frontend && npm run build
 	COVERAGE_FILE="$(CURDIR)/.coverage" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" JSCOV_DIR="$(JSCOV_DIR)" $(PYTHON) -m pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -q
-	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/unit"
-	cd src/gui && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-gui/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/gui"
+	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/unit"
+	cd src/gui && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=gitelligence-gui/...,gitelligence-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/gui"
 	cd src/cli && go tool covdata percent -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e"
 	cd src/cli && go tool covdata textfmt -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e" -o="$(GOCOV_DIR)/merged.out" && go tool cover -func="$(GOCOV_DIR)/merged.out" | tail -n 1
 	cd src/gui/frontend && node scripts/report_js_coverage.mjs "$(JSCOV_DIR)"
@@ -41,8 +41,8 @@ coverage-py:
 
 coverage-go:
 	rm -rf "$(GOCOV_DIR)" && mkdir -p "$(GOCOV_DIR)/unit" "$(GOCOV_DIR)/gui" "$(GOCOV_DIR)/e2e"
-	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-cli/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/unit"
-	cd src/gui && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=sae-git-gui/...,sae-git-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/gui"
+	cd test/cli && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/unit"
+	cd src/gui && PYTHON_BIN="$(PYTHON)" MOCK_AI=true go test -cover -coverpkg=gitelligence-gui/...,gitelligence-bridge/... ./... -args -test.gocoverdir="$(GOCOV_DIR)/gui"
 	GOCOVERDIR="$(GOCOV_DIR)/e2e" $(PYTHON) -m pytest -m e2e -q
 	cd src/cli && go tool covdata percent -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e"
 	cd src/cli && go tool covdata textfmt -i="$(GOCOV_DIR)/unit,$(GOCOV_DIR)/gui,$(GOCOV_DIR)/e2e" -o="$(GOCOV_DIR)/merged.out" && go tool cover -func="$(GOCOV_DIR)/merged.out" | tail -n 1

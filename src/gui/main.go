@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	bridge "sae-git-bridge"
+	bridge "gitelligence-bridge"
 )
 
 //go:embed all:frontend/dist

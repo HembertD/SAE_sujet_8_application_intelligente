@@ -1,10 +1,10 @@
-module sae-git-gui
+module gitelligence-gui
 
 go 1.26.0
 
 require (
+	gitelligence-bridge v0.0.0
 	github.com/wailsapp/wails/v2 v2.17.1
-	sae-git-bridge v0.0.0
 )
 
 require (
@@ -46,4 +46,4 @@ require (
 	golang.org/x/text v0.42.0 // indirect
 )
 
-replace sae-git-bridge => ../bridge
+replace gitelligence-bridge => ../bridge

@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"sae-git-bridge/models"
+	"gitelligence-bridge/models"
 )
 
 // nonFlusherResponseWriter simule un ResponseWriter sans support http.Flusher pour tester la garde SSE.

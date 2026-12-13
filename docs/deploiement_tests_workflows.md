@@ -25,7 +25,7 @@ Ce job vérifie le CLI Go et exécute ses tests :
 1. configuration de Go à partir de `src/cli/go.mod`, avec cache des dépendances de `src/cli` et `test/cli` ;
 2. dans `src/cli` : `go build ./...` puis `go vet ./...`. Ce dossier ne contient aucun fichier de test : un `go test` lancé ici répond « no test files » et passait donc au vert sans rien vérifier ;
 3. installation de Python 3.12 et des dépendances du backend (`GitPython`, `PyYAML`, `python-docx`, `pypdf`), car certains tests lancent le vrai backend Python sur le dépôt (`TestPythonClientRealIntegration`, `TestVerifyPythonEnvironmentReal`, `TestPythonClientStreamingCommitIntegration`) ;
-4. dans `test/cli` (`module` séparé avec `replace sae-git-cli => ../../src/cli`) : exécution de `go test -v -cover -coverpkg=sae-git-cli/...` avec `PYTHON_BIN` et `MOCK_AI=true`, publication via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`).
+4. dans `test/cli` (`module` séparé avec `replace gitelligence-cli => ../../src/cli`) : exécution de `go test -v -cover -coverpkg=gitelligence-cli/...` avec `PYTHON_BIN` et `MOCK_AI=true`, publication via `go tool cover -func` et vérification du seuil minimal (`>= 80 %`).
 
 #### `python-tests`
 
@@ -52,9 +52,9 @@ Le résumé Markdown de la couverture Python E2E (`coverage report --format=mark
 Ce job valide l'intégralité de l'interface graphique Wails v2 sans dépendance GTK/WebKitGTK :
 
 1. installation et build du frontend Vite (`npm ci && npm run build` dans `src/gui/frontend` avec sourcemaps pour la couverture JS et génération de `dist/` pour `//go:embed`) ;
-2. validation et tests unitaires Go de `src/gui` (`go vet -tags headless ./...` puis `go test -tags headless -cover -coverpkg=sae-git-gui/... ./...`) ;
+2. validation et tests unitaires Go de `src/gui` (`go vet -tags headless ./...` puis `go test -tags headless -cover -coverpkg=gitelligence-gui/... ./...`) ;
 3. installation en cache de Playwright et Chromium headless, puis exécution des 19 tests E2E Playwright (`pytest test/e2e/test_e2e_gui_playwright.py -m e2e -v`) avec `GOCOVERDIR` et `JSCOV_DIR` ;
-4. publication des rapports Go (`sae-git-gui`) et JS (V8 -> Istanbul via `scripts/report_js_coverage.mjs`) dans `$GITHUB_STEP_SUMMARY` avec seuils bloquants (`>= 85 %` Go GUI et `>= 85 %` JS Frontend).
+4. publication des rapports Go (`gitelligence-gui`) et JS (V8 -> Istanbul via `scripts/report_js_coverage.mjs`) dans `$GITHUB_STEP_SUMMARY` avec seuils bloquants (`>= 85 %` Go GUI et `>= 85 %` JS Frontend).
 
 #### `documentation-build` et `deploy-docs`
 

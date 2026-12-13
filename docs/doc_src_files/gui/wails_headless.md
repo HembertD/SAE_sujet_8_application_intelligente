@@ -4,7 +4,7 @@ Fichier source associé : `src/gui/wails_headless.go`
 
 ## Description
 
-Implémentation alternative compilée avec `-tags headless` (`//go:build headless`), permettant de compiler le binaire `sae-git-gui` et d'exécuter les tests E2E `--serve` sans aucune dépendance système GTK / WebKitGTK.
+Implémentation alternative compilée avec `-tags headless` (`//go:build headless`), permettant de compiler le binaire `gitelligence-gui` et d'exécuter les tests E2E `--serve` sans aucune dépendance système GTK / WebKitGTK.
 
 ## Fonctions
 

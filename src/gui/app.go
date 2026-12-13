@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-bridge/notifications"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-bridge/notifications"
 )
 
 // ConflictFilePreview transporte le contenu brut d'un fichier en conflit pour l'affichage type VS Code.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"sae-git-bridge/models"
+	"gitelligence-bridge/models"
 )
 
 // DockerOllamaBaseURL est l'adresse locale exposée par le conteneur Ollama

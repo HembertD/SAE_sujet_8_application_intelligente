@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"sae-git-bridge/models"
+	"gitelligence-bridge/models"
 )
 
 // PrintBanner affiche la bannière stylisée principale en haut du TUI

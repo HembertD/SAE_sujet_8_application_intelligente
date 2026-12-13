@@ -4,7 +4,7 @@ Fichier source associé : `test/e2e/test_e2e_gui_playwright.py`
 
 ## Description
 
-Suite de 19 tests end-to-end Playwright (`@pytest.mark.e2e`) compilant le binaire Go `sae-git-gui` (avec instrumentation `GOCOVERDIR` lorsque actif), démarrant le serveur HTTP `--serve 127.0.0.1:0` et pilotant Chromium headless contre de **vrais dépôts Git générés via `test/e2e/repo_factory.py`** (et en mode mock pour Docker/RPC).
+Suite de 19 tests end-to-end Playwright (`@pytest.mark.e2e`) compilant le binaire Go `gitelligence-gui` (avec instrumentation `GOCOVERDIR` lorsque actif), démarrant le serveur HTTP `--serve 127.0.0.1:0` et pilotant Chromium headless contre de **vrais dépôts Git générés via `test/e2e/repo_factory.py`** (et en mode mock pour Docker/RPC).
 
 ## Scénarios couverts
 

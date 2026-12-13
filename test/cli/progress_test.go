@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
 )
 
 func TestRenderProgressLinesFormattingAndWidth(t *testing.T) {

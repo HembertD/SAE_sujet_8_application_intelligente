@@ -145,17 +145,17 @@ def _switch_repo_in_ui(pg, repo_dir: Path, *, expect_git: bool = True) -> None:
 
 @pytest.fixture(scope="session")
 def gui_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Compile le binaire Go `sae-git-gui` une seule fois pour la session E2E."""
+    """Compile le binaire Go `gitelligence-gui` une seule fois pour la session E2E."""
     if shutil.which("go") is None:
         pytest.skip("Compilateur Go absent : tests E2E GUI Playwright ignorés.")
 
     bin_dir = tmp_path_factory.mktemp("gui_bin")
-    bin_path = bin_dir / ("sae-git-gui.exe" if os.name == "nt" else "sae-git-gui")
+    bin_path = bin_dir / ("gitelligence-gui.exe" if os.name == "nt" else "gitelligence-gui")
     build_cmd = ["go", "build", "-tags", "headless"]
     go_cover_dir = os.environ.get("GOCOVERDIR", "").strip()
     if go_cover_dir:
         Path(go_cover_dir).mkdir(parents=True, exist_ok=True)
-        build_cmd.extend(["-cover", "-coverpkg=sae-git-gui/...,sae-git-bridge/..."])
+        build_cmd.extend(["-cover", "-coverpkg=gitelligence-gui/...,gitelligence-bridge/..."])
     build_cmd.extend(["-o", str(bin_path), "."])
 
     proc = subprocess.run(

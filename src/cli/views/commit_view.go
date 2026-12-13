@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
 )
 
 // ShowCommitFlow orchestre l'écran interactif de génération de commit

@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	bridge "sae-git-bridge"
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
 )
 
 // ModelSource indique d'où vient le modèle configuré au démarrage.

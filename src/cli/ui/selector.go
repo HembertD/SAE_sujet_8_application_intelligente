@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"sae-git-bridge/models"
+	"gitelligence-bridge/models"
 )
 
 // SelectCommit affiche un sélecteur interactif au clavier pour choisir un commit dans l'historique complet.

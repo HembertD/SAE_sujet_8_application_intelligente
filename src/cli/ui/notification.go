@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"sae-git-bridge/notifications"
+	"gitelligence-bridge/notifications"
 )
 
 // SetNotificationsEnabled active ou désactive l'envoi de notifications de bureau.

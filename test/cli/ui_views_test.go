@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"sae-git-bridge/models"
-	"sae-git-cli/ui"
-	"sae-git-cli/views"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
+	"gitelligence-cli/views"
 )
 
 // fakeViewClient implémente bridge.BackendClient pour tester exhaustivement les vues TUI.

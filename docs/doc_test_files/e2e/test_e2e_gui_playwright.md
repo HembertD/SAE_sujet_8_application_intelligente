@@ -4,7 +4,7 @@ Fichier source associé : `test/e2e/test_e2e_gui_playwright.py`
 
 ## Description
 
-Suite de 16 tests end-to-end Playwright (`@pytest.mark.e2e`) compilant le binaire Go `sae-git-gui` (avec instrumentation `GOCOVERDIR` lorsque actif), démarrant le serveur HTTP `--serve 127.0.0.1:0` et pilotant Chromium headless contre de **vrais dépôts Git générés via `test/e2e/repo_factory.py`** (et en mode mock pour Docker/RPC).
+Suite de 19 tests end-to-end Playwright (`@pytest.mark.e2e`) compilant le binaire Go `sae-git-gui` (avec instrumentation `GOCOVERDIR` lorsque actif), démarrant le serveur HTTP `--serve 127.0.0.1:0` et pilotant Chromium headless contre de **vrais dépôts Git générés via `test/e2e/repo_factory.py`** (et en mode mock pour Docker/RPC).
 
 ## Scénarios couverts
 
@@ -23,3 +23,6 @@ Suite de 16 tests end-to-end Playwright (`@pytest.mark.e2e`) compilant le binair
 13. `test_gui_mock_docker_logs_ping_chips_and_conflicts_flow` : contrôles Docker (start/logs/restart/clear/stop), Ping Ollama + chips cliquables synchronisés avec `#cfg-model`, conflits simulés.
 14. `test_gui_sse_progress_and_http_rpc_all_methods_and_security` : progression temps réel (`GetGenerationProgress` + SSE), toutes les routes `/api/call/*` et codes d'erreur HTTP (400/404/405/500).
 15. `test_gui_real_conflict_preview_blocks_path_traversal` : refus strict de toute traversée de chemin (`../../../etc/passwd`) sur `GetConflictFilePreview`.
+16. `test_gui_standalone_fallback_api_and_toolbar_actions` : mode autonome (`setupFallbackApi`), boutons de copie presse-papier, push, Docker ping et polling auto-refresh.
+17. `test_gui_ui_error_branches_docker_states_and_codelens_ours_both` : branches d'erreur Python/Docker/Ollama/Commit, états Docker `is_pulling` / `is_ready`, et résolution CodeLens *Accepter actuel (Ours)* + *Accepter les deux*.
+18. `test_gui_exhaustive_http_errors_empty_states_and_polling` : couverture exhaustive des blocs `catch (err)` HTTP 500 et réponses `success: false` sur tous les onglets (Dashboard, Diffs & Commits, Release Notes, Conflits, Configuration/Python/Docker), démarrage en thème clair, callback `window.runtime.EventsOn`, états vides/filtres et ticks de polling Docker (`startDockerPolling` / `startActiveDockerWatch`).

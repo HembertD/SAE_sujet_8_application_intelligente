@@ -67,6 +67,8 @@ nav:
               - Stub Headless: doc_src_files/gui/wails_headless.md
               - Configuration Wails: doc_src_files/gui/wails_json.md
               - Tests unitaires Go: doc_src_files/gui/app_test.md
+              - Tests serveur HTTP/SSE: doc_src_files/gui/server_test.md
+              - Tests Desktop Wails: doc_src_files/gui/wails_desktop_test.md
               - Frontend:
                   - Structure HTML: doc_src_files/gui/frontend/index.md
                   - Logique JS: doc_src_files/gui/frontend/main.md

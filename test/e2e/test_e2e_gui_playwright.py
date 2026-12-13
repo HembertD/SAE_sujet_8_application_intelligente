@@ -957,3 +957,658 @@ def test_gui_real_conflict_preview_blocks_path_traversal(
     )
     assert resp.status == 500
     assert "hors du dépôt" in resp.text().lower()
+
+
+# ==========================================================================
+# 16. MODE STANDALONE (setupFallbackApi) + BOUTONS COPIE, PUSH, DOCKER PING & POLLING
+# ==========================================================================
+def test_gui_standalone_fallback_api_and_toolbar_actions(
+    playwright_browser, mock_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Force le mode autonome (`setupFallbackApi`) et exerce toutes ses méthodes, copies, push et polling."""
+    url, _, _ = mock_gui_server
+    context = playwright_browser.new_context(
+        viewport={"width": 1440, "height": 900},
+        permissions=["clipboard-read", "clipboard-write"],
+    )
+    pg = context.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda err: errors.append(str(err)))
+
+    # Active la collecte V8 si JSCOV_DIR est défini
+    cdp = None
+    jscov_dir = os.environ.get("JSCOV_DIR", "").strip()
+    if jscov_dir:
+        Path(jscov_dir).mkdir(parents=True, exist_ok=True)
+        cdp = context.new_cdp_session(pg)
+        cdp.send("Profiler.enable")
+        cdp.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+
+    # Coupe /api/health pour forcer le basculement sur setupFallbackApi()
+    pg.route("**/api/health", lambda route: route.abort())
+    pg.goto(url, wait_until="domcontentloaded")
+    pg.locator("body[data-app-ready='true']").wait_for(timeout=10000)
+
+    try:
+        # Dashboard : Parcourir, Stage All, Push, Générer un commit
+        pg.locator("#btn-browse-repo").click()
+        pg.wait_for_timeout(200)
+        pg.locator("#dash-btn-stage-all").click()
+        pg.locator("#dash-btn-push").click()
+        pg.locator("#dash-btn-gen-commit").click()
+        pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+
+        # Diffs & Commits : copie patch, copie commit, type imposé, feedback, apply, post-commit push
+        pg.locator("#diff-copy-patch-btn").click()
+        pg.locator("#commit-copy-btn").click()
+        pg.locator("#commit-feedback-input").fill("plus court")
+        pg.locator("#commit-refine-btn").click()
+        pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+        pg.locator("#commit-forced-type-area button.type-chip[data-type='docs']").click()
+        pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+        pg.locator("#commit-apply-btn").click()
+        pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=5000)
+        pg.locator("#btn-post-commit-push").click()
+        pg.locator("#commit-push-btn").click()
+
+        # Release Notes : preset 10 commits, dernier tag, génération, copie, sauvegarde
+        pg.locator(".nav-item[data-tab='release-notes']").click()
+        pg.wait_for_timeout(300)
+        pg.locator("#rn-preset-last-10").click()
+        pg.locator("#rn-preset-last-tag").click()
+        pg.locator("#rn-generate-btn").click()
+        pg.locator("#rn-result-area").wait_for(state="visible", timeout=10000)
+        pg.locator("#rn-copy-btn").click()
+        pg.locator("#rn-save-file-btn").click()
+
+        # Conflits (mode fallback)
+        pg.locator(".nav-item[data-tab='conflicts']").click()
+        pg.locator("#conflicts-refresh-btn").click()
+
+        # Type imposé sans commentaire en mode fallback (couvre ImposeCommitType(type, ""))
+        pg.locator(".nav-item[data-tab='commit']").click()
+        pg.locator("#commit-feedback-input").fill("")
+        pg.locator("#commit-forced-type-area button.type-chip[data-type='fix']").click()
+        pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+
+        # Configuration : Ping Ollama, Docker ping, start/restart/stop/logs/lines/copy/autorefresh, Python
+        pg.locator(".nav-item[data-tab='config']").click()
+        pg.wait_for_timeout(400)
+        pg.locator("#cfg-ping-btn").click()
+        pg.locator("#cfg-docker-ping-btn").click()
+        pg.locator("#cfg-docker-start").click()
+        pg.locator("#cfg-docker-restart").click()
+        pg.locator("#cfg-docker-log-lines").select_option("50")
+        pg.locator("#cfg-docker-log-refresh").click()
+        pg.locator("#cfg-docker-log-copy").click()
+        pg.locator("#cfg-docker-log-autorefresh").evaluate("el => el.click()")
+        pg.locator("#cfg-docker-log-autorefresh").evaluate("el => el.click()")
+        pg.locator("#cfg-docker-stop").click()
+        pg.locator("#cfg-py-quick-monenv").click()
+        pg.locator("#cfg-py-test-candidate").click()
+        pg.locator("#cfg-py-save-btn").click()
+        pg.locator("#cfg-py-diagnose-btn").click()
+        pg.locator("#config-save-btn").click()
+        pg.wait_for_timeout(300)
+
+        assert errors == [], f"Erreurs JS inattendues en mode fallback : {errors}"
+    finally:
+        _close_page(context, cdp)
+
+
+# ==========================================================================
+# 17. BRANCHES D'ERREUR UI, ÉTATS DOCKER (PULLING / READY) ET CODELENS OURS/BOTH
+# ==========================================================================
+def test_gui_ui_error_branches_docker_states_and_codelens_ours_both(
+    playwright_browser, mock_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Couvre les branches d'erreur Python/Docker/Ollama/Commit et les choix CodeLens Ours & Both."""
+    url, _, _ = mock_gui_server
+    context, pg, errors, cdp = _open_page(playwright_browser, url)
+
+    try:
+        # 1. Simule une erreur d'environnement Python (dépendances manquantes -> bannière + bouton Fix)
+        pg.route(
+            "**/api/call/VerifyPythonEnvironment",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": False,
+                        "executable": "/usr/bin/python3",
+                        "version": "3.12.0",
+                        "missing_deps": ["GitPython", "PyYAML"],
+                        "app_load_error": "ModuleNotFoundError: git",
+                    }
+                }),
+            ),
+        )
+        pg.locator("#btn-global-refresh").click()
+        pg.evaluate("() => window.go || true")
+        # Déclenche checkPythonStatus + diagnostic en ouvrant Config
+        pg.locator(".nav-item[data-tab='config']").click()
+        pg.locator("#cfg-py-diagnose-btn").click()
+        pg.wait_for_function(
+            "() => (document.getElementById('cfg-py-report-card')?.innerText || '').toLowerCase().includes('non conforme')",
+            timeout=5000,
+        )
+        assert "non conforme" in pg.locator("#cfg-py-report-card").inner_text().lower()
+        pg.unroute("**/api/call/VerifyPythonEnvironment")
+
+        # 2. Simule Docker en état is_pulling puis is_ready + Docker ping injoignable
+        pg.route(
+            "**/api/call/DockerOllamaStatus",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "running": True,
+                        "is_pulling": True,
+                        "pull_info": "pulling manifest 42%",
+                        "state": "running",
+                    }
+                }),
+            ),
+        )
+        pg.locator("#cfg-docker-refresh-status-btn").click()
+        pg.wait_for_timeout(300)
+        assert "téléchargement" in pg.locator("#cfg-docker-badge").inner_text().lower()
+        pg.unroute("**/api/call/DockerOllamaStatus")
+
+        pg.route(
+            "**/api/call/DockerOllamaStatus",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "running": True,
+                        "is_ready": True,
+                        "state": "running",
+                    }
+                }),
+            ),
+        )
+        pg.locator("#cfg-docker-refresh-status-btn").click()
+        pg.wait_for_timeout(300)
+        assert "prêt" in pg.locator("#cfg-docker-badge").inner_text().lower()
+        pg.unroute("**/api/call/DockerOllamaStatus")
+
+        # 3. Ping Ollama injoignable + sauvegarde config avec modèle personnalisé vide
+        pg.route(
+            "**/api/call/PingOllama",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {"success": True, "reachable": False, "error": "connection refused"}
+                }),
+            ),
+        )
+        pg.locator("#cfg-ping-btn").click()
+        pg.locator("#cfg-docker-ping-btn").click()
+        pg.wait_for_timeout(300)
+        assert "injoignable" in pg.locator("#cfg-ping-result").inner_text().lower()
+        pg.unroute("**/api/call/PingOllama")
+
+        pg.locator("#cfg-model").select_option("__custom__")
+        pg.locator("#cfg-model-custom").fill("")
+        pg.locator("#config-save-btn").click()
+        pg.wait_for_timeout(200)
+
+        # 4. Push en échec + ApplyCommit avec message vide
+        pg.route(
+            "**/api/call/Push",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"result": {"success": False, "error": "remote rejected"}}),
+            ),
+        )
+        pg.locator(".nav-item[data-tab='commit']").click()
+        pg.locator("#commit-generate-btn").click()
+        pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+        pg.locator("#commit-full-message").fill("")
+        pg.locator("#commit-apply-btn").click()
+        pg.locator("#commit-push-btn").click()
+        pg.wait_for_timeout(250)
+        pg.unroute("**/api/call/Push")
+
+        # 5. Visionneuse VS Code Conflits : CodeLens "Accepter actuel (Ours)" et "Accepter les deux"
+        pg.route(
+            "**/api/call/ListConflicts",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "operation": "merge",
+                        "in_progress": True,
+                        "conflicts": [
+                            {
+                                "path": "src/demo.py",
+                                "conflict_type": "both_modified",
+                                "resolution_supported": True,
+                                "section_count": 2,
+                            }
+                        ],
+                    }
+                }),
+            ),
+        )
+        pg.route(
+            "**/api/call/GetConflictFilePreview",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "file_path": "src/demo.py",
+                        "content": (
+                            "<<<<<<< HEAD\nA = 1\n=======\nA = 2\n>>>>>>> incoming\n\n"
+                            "<<<<<<< HEAD\nB = 1\n=======\nB = 2\n>>>>>>> incoming\n"
+                        ),
+                        "is_binary": False,
+                    }
+                }),
+            ),
+        )
+        pg.locator(".nav-item[data-tab='conflicts']").click()
+        pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+        assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() == 2
+
+        # Résout le 1er bloc avec "Accepter actuel (Ours)" et le 2e avec "Accepter les deux"
+        pg.locator(".vscode-codelens-btn[data-choice='ours']").first.click()
+        pg.wait_for_timeout(200)
+        assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() == 1
+        pg.locator(".vscode-codelens-btn[data-choice='both']").first.click()
+        pg.wait_for_timeout(200)
+        assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() == 0
+        resolved = pg.locator("#conflicts-resolved-editor").input_value()
+        assert "A = 1" in resolved and "B = 1" in resolved and "B = 2" in resolved
+
+        assert errors == [], f"Erreurs JS inattendues : {errors}"
+    finally:
+        _close_page(context, cdp)
+
+
+# ==========================================================================
+# 18. COUVERTURE EXHAUSTIVE DES ERREURS HTTP 500, ÉTATS LIMITES ET POLLING
+# ==========================================================================
+def test_gui_exhaustive_http_errors_empty_states_and_polling(
+    playwright_browser, mock_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Couvre méthodiquement les blocs catch (err), états vides, thèmes, Wails EventsOn et polling Docker."""
+    url, _, _ = mock_gui_server
+
+    def _fulfill_json(payload: dict, status: int = 200):
+        return lambda route: route.fulfill(
+            status=status,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    def _fulfill_500(msg: str = "erreur simulée"):
+        return _fulfill_json({"error": msg}, status=500)
+
+    # ------------------------------------------------------------------
+    # Phase A : démarrage thème clair + erreurs d'initialisation + EventsOn
+    # ------------------------------------------------------------------
+    ctx_a = playwright_browser.new_context(viewport={"width": 1440, "height": 900})
+    pg_a = ctx_a.new_page()
+    errors_a: list[str] = []
+    pg_a.on("pageerror", lambda err: errors_a.append(str(err)))
+    cdp_a = None
+    jscov_dir = os.environ.get("JSCOV_DIR", "").strip()
+    if jscov_dir:
+        Path(jscov_dir).mkdir(parents=True, exist_ok=True)
+        cdp_a = ctx_a.new_cdp_session(pg_a)
+        cdp_a.send("Profiler.enable")
+        cdp_a.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+
+    pg_a.add_init_script("""
+        localStorage.setItem('gitelligence_theme', 'light');
+        window.runtime = {
+            EventsOn: (ev, cb) => {
+                window.__wailsEvents = window.__wailsEvents || {};
+                window.__wailsEvents[ev] = cb;
+            }
+        };
+    """)
+    for method in (
+        "IsDevMode",
+        "GetTargetRepo",
+        "GetRepoStatus",
+        "GetSystemSpecs",
+        "GetConfig",
+        "VerifyPythonEnvironment",
+        "DockerOllamaStatus",
+        "PingOllama",
+    ):
+        pg_a.route(f"**/api/call/{method}", _fulfill_500(f"échec init {method}"))
+    pg_a.route("**/api/call/GetRecentCommits", _fulfill_json({"result": {"success": True, "commits": []}}))
+
+    try:
+        pg_a.goto(url, wait_until="domcontentloaded")
+        pg_a.locator("body[data-app-ready='true']").wait_for(timeout=10000)
+        pg_a.wait_for_timeout(350)
+
+        # Déclenche manuellement le callback EventsOn enregistré
+        pg_a.evaluate("() => window.__wailsEvents?.['generation:progress']?.({kind:'commit', phase:'generating', total_tokens:5})")
+        # Clic sur le bouton Fix de la bannière Python -> redirige vers Config
+        if pg_a.locator("#btn-fix-python").is_visible():
+            pg_a.locator("#btn-fix-python").click()
+            pg_a.wait_for_timeout(200)
+
+        # Test SaveConfig hors devMode (isDevMode=false) + erreur SaveNotifications + SaveConfig success=false
+        pg_a.unroute("**/api/call/GetConfig")
+        pg_a.unroute("**/api/call/PingOllama")
+        pg_a.locator(".nav-item[data-tab='config']").click()
+        pg_a.wait_for_function(
+            "() => (document.getElementById('cfg-model')?.options?.length || 0) >= 2",
+            timeout=5000,
+        )
+        pg_a.route("**/api/call/SaveNotifications", _fulfill_500("échec notif"))
+        pg_a.route("**/api/call/SaveConfig", _fulfill_json({"result": {"success": False, "error": "échec save"}}))
+        pg_a.locator("#cfg-model").select_option("__custom__")
+        pg_a.locator("#cfg-model-custom").fill("qwen2.5:7b")
+        pg_a.locator("#config-save-btn").click()
+        pg_a.wait_for_timeout(250)
+
+        # Test SavePythonBin retournant success=false
+        pg_a.route("**/api/call/SavePythonBin", _fulfill_json({"result": {"success": False, "error": "binaire invalide"}}))
+        pg_a.locator("#cfg-py-save-btn").click()
+        pg_a.wait_for_timeout(200)
+
+        assert errors_a == [], f"Erreurs JS phase A : {errors_a}"
+    finally:
+        _close_page(ctx_a, cdp_a)
+
+    # ------------------------------------------------------------------
+    # Phase B : couverture des erreurs sur tous les onglets + polling Docker
+    # ------------------------------------------------------------------
+    context, pg, errors, cdp = _open_page(playwright_browser, url)
+    try:
+        # 1. Dashboard : ChooseDirectory & SetTargetRepo en erreur, Docker inactif, Ollama hors ligne
+        pg.route("**/api/call/ChooseDirectory", _fulfill_500("sélection annulée"))
+        pg.locator("#btn-browse-repo").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/ChooseDirectory")
+
+        pg.route("**/api/call/SetTargetRepo", _fulfill_500("dépôt invalide"))
+        pg.locator("#target-repo-input").fill("/chemin/invalide")
+        pg.locator("#btn-apply-repo").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/SetTargetRepo")
+
+        pg.route("**/api/call/DockerOllamaStatus", _fulfill_json({"result": {"success": True, "running": False}}))
+        pg.route("**/api/call/PingOllama", _fulfill_json({"result": {"success": True, "reachable": False}}))
+        pg.locator("#btn-global-refresh").click()
+        pg.wait_for_timeout(300)
+        pg.unroute("**/api/call/DockerOllamaStatus")
+        pg.unroute("**/api/call/PingOllama")
+
+        # 2. Diffs & Commits : StageAll / Push / GenerateCommit / ApplyCommit (success=false + HTTP 500)
+        pg.locator(".nav-item[data-tab='commit']").click()
+
+        pg.route("**/api/call/StageAll", _fulfill_json({"result": {"success": False, "error": "stage refusé"}}))
+        pg.locator("#diff-stage-all-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/StageAll")
+        pg.route("**/api/call/StageAll", _fulfill_500("stage 500"))
+        pg.locator("#diff-stage-all-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/StageAll")
+
+        pg.route("**/api/call/GenerateCommit", _fulfill_json({"result": {"success": False, "error": "IA KO"}}))
+        pg.locator("#commit-generate-btn").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/GenerateCommit")
+        pg.route("**/api/call/GenerateCommit", _fulfill_500("generate 500"))
+        pg.locator("#commit-generate-btn").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/GenerateCommit")
+
+        # Génère un vrai commit mock pour rendre visibles ApplyCommit et Push
+        pg.locator("#commit-generate-btn").click()
+        pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=10000)
+
+        pg.route("**/api/call/Push", _fulfill_500("push 500"))
+        pg.locator("#commit-push-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/Push")
+
+        pg.route("**/api/call/ApplyCommit", _fulfill_json({"result": {"success": False, "error": "commit refusé"}}))
+        pg.locator("#commit-apply-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/ApplyCommit")
+        pg.route("**/api/call/ApplyCommit", _fulfill_500("apply 500"))
+        pg.locator("#commit-apply-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/ApplyCommit")
+
+        # 3. Release Notes : vide, 500, >=6 commits (tag sur HEAD, sans tag), filtres vides, clics items, erreurs RN & Save
+        pg.route("**/api/call/GetRecentCommits", _fulfill_json({"result": {"success": True, "commits": []}}))
+        pg.locator(".nav-item[data-tab='release-notes']").click()
+        pg.wait_for_timeout(250)
+        pg.locator("#rn-generate-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/GetRecentCommits")
+
+        pg.route("**/api/call/GetRecentCommits", _fulfill_500("commits 500"))
+        pg.locator("#rn-refresh-commits-btn").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/GetRecentCommits")
+
+        # Historique de 6 commits avec tag sur HEAD uniquement, puis sans aucun tag
+        commits_head_tag = [
+            {"sha": f"abc000{i}123456", "message": f"feat: commit {i}", "author": "Maxence", "date": "2026-12-10", "tag": "v2.0.0" if i == 0 else ""}
+            for i in range(6)
+        ]
+        pg.route("**/api/call/GetRecentCommits", _fulfill_json({"result": {"success": True, "commits": commits_head_tag}}))
+        pg.locator("#rn-refresh-commits-btn").click()
+        pg.wait_for_timeout(250)
+        pg.locator("#rn-preset-last-tag").click()
+        pg.wait_for_timeout(150)
+        # Filtres sans résultat
+        pg.locator("#rn-search-start").fill("zzzz-inexistant")
+        pg.locator("#rn-search-end").fill("zzzz-inexistant")
+        pg.wait_for_timeout(150)
+        pg.locator("#rn-search-start").fill("")
+        pg.locator("#rn-search-end").fill("")
+        pg.wait_for_timeout(150)
+        # Clic manuel sur un commit de départ et un commit d'arrivée
+        pg.locator("#rn-commits-list-start .picker-commit-item").nth(2).click()
+        pg.locator("#rn-commits-list-end .picker-commit-item").nth(1).click()
+        pg.unroute("**/api/call/GetRecentCommits")
+
+        commits_no_tag = [
+            {"sha": f"def000{i}123456", "message": f"fix: commit {i}", "author": "Maxence", "date": "2026-12-10", "tag": ""}
+            for i in range(3)
+        ]
+        pg.route("**/api/call/GetRecentCommits", _fulfill_json({"result": {"success": True, "commits": commits_no_tag}}))
+        pg.locator("#rn-refresh-commits-btn").click()
+        pg.wait_for_timeout(200)
+        pg.locator("#rn-preset-last-tag").click()
+        pg.unroute("**/api/call/GetRecentCommits")
+
+        # Erreurs GetReleaseNotes (success=false + 500) + Markdown avec #### + Save vide + Save 500
+        pg.route("**/api/call/GetReleaseNotes", _fulfill_json({"result": {"success": False, "error": "plage invalide"}}))
+        pg.locator("#rn-generate-btn").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/GetReleaseNotes")
+        pg.route("**/api/call/GetReleaseNotes", _fulfill_500("rn 500"))
+        pg.locator("#rn-generate-btn").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/GetReleaseNotes")
+
+        pg.route(
+            "**/api/call/GetReleaseNotes",
+            _fulfill_json({"result": {"success": True, "content": "# Release\n#### Détails techniques\n- item 1"}}),
+        )
+        pg.locator("#rn-generate-btn").click()
+        pg.locator("#rn-result-area").wait_for(state="visible", timeout=5000)
+        pg.unroute("**/api/call/GetReleaseNotes")
+
+        pg.locator(".subtab-btn[data-subtab='rn-raw']").click()
+        pg.locator("#rn-raw-markdown").fill("")
+        pg.locator("#rn-save-file-btn").click()
+        pg.wait_for_timeout(150)
+        pg.locator("#rn-raw-markdown").fill("# Notes")
+        pg.route("**/api/call/SaveReleaseNotesMarkdown", _fulfill_500("save rn 500"))
+        pg.locator("#rn-save-file-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/SaveReleaseNotesMarkdown")
+
+        # 4. Conflits : 2 fichiers (clic sur le 2e), erreurs preview/resolve/apply/take-side/abort
+        pg.route(
+            "**/api/call/ListConflicts",
+            _fulfill_json({
+                "result": {
+                    "success": True,
+                    "operation": "merge",
+                    "in_progress": True,
+                    "conflicts": [
+                        {"path": "a.py", "conflict_type": "both_modified", "resolution_supported": True, "section_count": 1},
+                        {"path": "b.py", "conflict_type": "both_modified", "resolution_supported": True, "section_count": 1},
+                    ],
+                }
+            }),
+        )
+        pg.route("**/api/call/GetConflictFilePreview", _fulfill_json({"result": {"success": False, "error": "illisible"}}))
+        pg.locator(".nav-item[data-tab='conflicts']").click()
+        pg.wait_for_timeout(250)
+        pg.unroute("**/api/call/GetConflictFilePreview")
+        pg.route("**/api/call/GetConflictFilePreview", _fulfill_500("preview 500"))
+        pg.locator("#conflicts-files-container [data-conflict-path]").nth(1).click()
+        pg.wait_for_timeout(250)
+        pg.unroute("**/api/call/GetConflictFilePreview")
+
+        pg.route("**/api/call/ResolveConflict", _fulfill_json({"result": {"success": False, "error": "resolve ko"}}))
+        pg.locator("#conflicts-resolve-btn").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/ResolveConflict")
+
+        # Ouvre l'éditeur de résolution pour tester ApplyConflictResolution en échec + 500
+        pg.route(
+            "**/api/call/ResolveConflict",
+            _fulfill_json({"result": {"success": True, "file_path": "b.py", "resolved_full_content": "x = 1\n", "sections": []}}),
+        )
+        pg.locator("#conflicts-resolve-btn").click()
+        pg.locator("#conflicts-apply-btn").wait_for(state="visible", timeout=5000)
+        pg.unroute("**/api/call/ResolveConflict")
+
+        pg.route("**/api/call/ApplyConflictResolution", _fulfill_json({"result": {"success": False, "error": "apply ko"}}))
+        pg.locator("#conflicts-apply-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/ApplyConflictResolution")
+        pg.route("**/api/call/ApplyConflictResolution", _fulfill_500("apply 500"))
+        pg.locator("#conflicts-apply-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/ApplyConflictResolution")
+
+        pg.route("**/api/call/TakeSide", _fulfill_json({"result": {"success": False, "error": "take ko"}}))
+        pg.locator("#conflicts-take-ours-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/TakeSide")
+        pg.route("**/api/call/TakeSide", _fulfill_500("take 500"))
+        pg.locator("#conflicts-take-theirs-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/TakeSide")
+
+        pg.route("**/api/call/AbortOperation", _fulfill_json({"result": {"success": False, "error": "abort ko"}}))
+        pg.locator("#conflicts-abort-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/AbortOperation")
+        pg.route("**/api/call/AbortOperation", _fulfill_500("abort 500"))
+        pg.locator("#conflicts-abort-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/AbortOperation")
+        pg.unroute("**/api/call/ListConflicts")
+
+        # 5. Configuration : erreurs PingOllama, VerifyPythonCandidate, Docker health/logs/start/stop/restart
+        pg.locator(".nav-item[data-tab='config']").click()
+        pg.wait_for_timeout(250)
+
+        pg.route("**/api/call/PingOllama", _fulfill_500("ping 500"))
+        pg.locator("#cfg-refresh-models-btn").click()
+        pg.locator("#cfg-ping-btn").click()
+        pg.locator("#cfg-docker-ping-btn").click()
+        pg.wait_for_timeout(250)
+        pg.unroute("**/api/call/PingOllama")
+
+        pg.route("**/api/call/VerifyPythonCandidate", _fulfill_json({"result": {"success": False, "missing_deps": ["pydantic"], "app_load_error": "boom"}}))
+        pg.locator("#cfg-py-test-candidate").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/VerifyPythonCandidate")
+        pg.route("**/api/call/VerifyPythonCandidate", _fulfill_500("verify 500"))
+        pg.locator("#cfg-py-test-candidate").click()
+        pg.wait_for_timeout(200)
+        pg.unroute("**/api/call/VerifyPythonCandidate")
+
+        # Docker health = starting, unhealthy, success=false, HTTP 500
+        for docker_payload in (
+            {"result": {"success": True, "running": True, "health": "starting", "state": "running"}},
+            {"result": {"success": True, "running": True, "health": "unhealthy", "state": "running"}},
+            {"result": {"success": False, "error": "docker absent"}},
+        ):
+            pg.route("**/api/call/DockerOllamaStatus", _fulfill_json(docker_payload))
+            pg.locator("#cfg-docker-refresh-status-btn").click()
+            pg.wait_for_timeout(150)
+            pg.unroute("**/api/call/DockerOllamaStatus")
+
+        pg.route("**/api/call/DockerOllamaStatus", _fulfill_500("docker 500"))
+        pg.locator("#cfg-docker-refresh-status-btn").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/DockerOllamaStatus")
+
+        # Docker logs avec lignes pull/error, puis success=false, puis 500
+        pg.route(
+            "**/api/call/GetDockerLogs",
+            _fulfill_json({"result": {"success": True, "logs": "pulling manifest 50%\nERROR: failed to bind\ninfo ready"}}),
+        )
+        pg.locator("#cfg-docker-log-refresh").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/GetDockerLogs")
+        pg.route("**/api/call/GetDockerLogs", _fulfill_json({"result": {"success": False, "error": "no logs"}}))
+        pg.locator("#cfg-docker-log-refresh").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/GetDockerLogs")
+        pg.route("**/api/call/GetDockerLogs", _fulfill_500("logs 500"))
+        pg.locator("#cfg-docker-log-refresh").click()
+        pg.wait_for_timeout(150)
+        pg.unroute("**/api/call/GetDockerLogs")
+
+        # Start / Stop / Restart Docker (success=false puis 500)
+        for btn_id, rpc_name in (
+            ("#cfg-docker-start", "StartDockerOllama"),
+            ("#cfg-docker-stop", "StopDockerOllama"),
+            ("#cfg-docker-restart", "RestartDockerOllama"),
+        ):
+            pg.route(f"**/api/call/{rpc_name}", _fulfill_json({"result": {"success": False, "error": "docker ko"}}))
+            pg.locator(btn_id).click()
+            pg.wait_for_timeout(150)
+            pg.unroute(f"**/api/call/{rpc_name}")
+            pg.route(f"**/api/call/{rpc_name}", _fulfill_500("docker 500"))
+            pg.locator(btn_id).click()
+            pg.wait_for_timeout(150)
+            pg.unroute(f"**/api/call/{rpc_name}")
+
+        # 6. Polling Docker réel via horloge accélérée (startDockerPolling + startActiveDockerWatch)
+        pg.clock.install()
+        pg.locator("#cfg-docker-log-autorefresh").evaluate("el => { if (!el.checked) el.click(); }")
+        pg.clock.run_for(5500)
+        pg.locator("#cfg-docker-log-autorefresh").evaluate("el => { if (el.checked) el.click(); }")
+        pg.clock.run_for(5500)
+        pg.locator("#cfg-docker-start").click()
+        pg.clock.run_for(3500)
+
+        assert errors == [], f"Erreurs JS phase B : {errors}"
+    finally:
+        _close_page(context, cdp)

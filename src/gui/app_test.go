@@ -1,7 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	bridge "sae-git-bridge"
+	"sae-git-bridge/models"
 )
 
 func TestNewAppAndGetters(t *testing.T) {
@@ -338,5 +346,358 @@ func TestAppRealPythonEnvironment(t *testing.T) {
 	}
 	if proposal == nil {
 		t.Fatal("proposal nil")
+	}
+}
+
+func TestAppConflictPreviewRealAndSecurity(t *testing.T) {
+	tmpRepo := t.TempDir()
+	app := NewApp(tmpRepo, tmpRepo, true, false, true, false)
+
+	// Fichier texte normal
+	txtPath := filepath.Join(tmpRepo, "demo.py")
+	if err := os.WriteFile(txtPath, []byte("<<<<<<< HEAD\nx=1\n=======\nx=2\n>>>>>>> b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev, err := app.GetConflictFilePreview("demo.py")
+	if err != nil || prev == nil || !prev.Success || prev.IsBinary || !strings.Contains(prev.Content, "<<<<<<< HEAD") {
+		t.Fatalf("aperçu texte invalide : %+v (%v)", prev, err)
+	}
+
+	// Fichier binaire (octet nul)
+	binPath := filepath.Join(tmpRepo, "img.bin")
+	if err := os.WriteFile(binPath, []byte{0x89, 0x50, 0x4e, 0x47, 0x00, 0x01}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	binPrev, err := app.GetConflictFilePreview("img.bin")
+	if err != nil || binPrev == nil || !binPrev.Success || !binPrev.IsBinary {
+		t.Fatalf("aperçu binaire invalide : %+v (%v)", binPrev, err)
+	}
+
+	// Fichier volumineux tronqué (> 512 Ko)
+	bigPath := filepath.Join(tmpRepo, "big.txt")
+	if err := os.WriteFile(bigPath, []byte(strings.Repeat("a", 520*1024)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bigPrev, err := app.GetConflictFilePreview("big.txt")
+	if err != nil || bigPrev == nil || !bigPrev.Success || !bigPrev.Truncated {
+		t.Fatalf("aperçu tronqué attendu : %+v (%v)", bigPrev, err)
+	}
+
+	// Fichier inexistant
+	missPrev, err := app.GetConflictFilePreview("absent.py")
+	if err != nil || missPrev == nil || missPrev.Success {
+		t.Fatalf("attendu Success=false sur fichier absent : %+v (%v)", missPrev, err)
+	}
+
+	// Chemin vide et path traversal refusés
+	if _, err := app.GetConflictFilePreview(""); err == nil {
+		t.Error("chemin vide aurait dû échouer")
+	}
+	if _, err := app.GetConflictFilePreview("../../../etc/passwd"); err == nil {
+		t.Error("path traversal aurait dû être refusé")
+	}
+}
+
+func TestAppLifecycleProgressDesktopEntryAndNilClient(t *testing.T) {
+	// Test startup + subscribeProgress + emitProgress + GetGenerationProgress(nil)
+	app := NewApp(t.TempDir(), t.TempDir(), true, true, true, false)
+	if app.GetGenerationProgress() != nil {
+		t.Error("GetGenerationProgress devrait être nil au démarrage")
+	}
+	app.startup(context.Background())
+
+	ch, unsub := app.subscribeProgress()
+	app.emitProgress("commit", models.GenerationProgress{Phase: "generating", TotalTokens: 42})
+	select {
+	case ev := <-ch:
+		if ev.Kind != "commit" || ev.TotalTokens != 42 {
+			t.Errorf("événement SSE inattendu : %+v", ev)
+		}
+	default:
+		t.Error("aucun événement reçu sur le canal subscribeProgress")
+	}
+	unsub()
+
+	// ChooseDirectory sans contexte Wails -> erreur contrôlée
+	if _, err := app.ChooseDirectory(); err == nil {
+		t.Error("ChooseDirectory hors fenêtre Wails doit retourner une erreur")
+	}
+
+	// SavePythonBin avec exécutable invalide -> erreur propre
+	if _, err := app.SavePythonBin("/chemin/inexistant/python-introuvable", false); err == nil {
+		t.Error("SavePythonBin sur binaire inexistant doit échouer")
+	}
+
+	// Garde-fous client == nil
+	emptyApp := &App{}
+	if _, err := emptyApp.GetRepoStatus(); err == nil {
+		t.Error("GetRepoStatus avec client nil doit échouer")
+	}
+	if _, err := emptyApp.GetDiff(); err == nil {
+		t.Error("GetDiff avec client nil doit échouer")
+	}
+	if _, err := emptyApp.StageAll(); err == nil {
+		t.Error("StageAll avec client nil doit échouer")
+	}
+	if _, err := emptyApp.GenerateCommit(""); err == nil {
+		t.Error("GenerateCommit avec client nil doit échouer")
+	}
+	if _, err := emptyApp.ApplyCommit("msg"); err == nil {
+		t.Error("ApplyCommit avec client nil doit échouer")
+	}
+	if _, err := emptyApp.Push(); err == nil {
+		t.Error("Push avec client nil doit échouer")
+	}
+	if _, err := emptyApp.GetReleaseNotes("a", "b"); err == nil {
+		t.Error("GetReleaseNotes avec client nil doit échouer")
+	}
+	if _, err := emptyApp.GetRecentCommits(5); err == nil {
+		t.Error("GetRecentCommits avec client nil doit échouer")
+	}
+	if _, err := emptyApp.ListConflicts(); err == nil {
+		t.Error("ListConflicts avec client nil doit échouer")
+	}
+	if _, err := emptyApp.ResolveConflict("a.py"); err == nil {
+		t.Error("ResolveConflict avec client nil doit échouer")
+	}
+	if _, err := emptyApp.ApplyConflictResolution("a.py", "x"); err == nil {
+		t.Error("ApplyConflictResolution avec client nil doit échouer")
+	}
+	if _, err := emptyApp.TakeSide("a.py", "ours"); err == nil {
+		t.Error("TakeSide avec client nil doit échouer")
+	}
+	if _, err := emptyApp.AbortOperation(); err == nil {
+		t.Error("AbortOperation avec client nil doit échouer")
+	}
+	if _, err := emptyApp.GetConfig(); err == nil {
+		t.Error("GetConfig avec client nil doit échouer")
+	}
+	if _, err := emptyApp.SaveConfig("u", "m", 10, true, false, true); err == nil {
+		t.Error("SaveConfig avec client nil doit échouer")
+	}
+	if _, err := emptyApp.PingOllama(); err == nil {
+		t.Error("PingOllama avec client nil doit échouer")
+	}
+	if err := emptyApp.SaveReleaseNotesMarkdown("a.md", "#"); err == nil {
+		t.Error("SaveReleaseNotesMarkdown avec client nil doit échouer")
+	}
+	if _, err := emptyApp.DockerOllamaStatus(); err == nil {
+		t.Error("DockerOllamaStatus avec client nil doit échouer")
+	}
+	if _, err := emptyApp.StartDockerOllama(); err == nil {
+		t.Error("StartDockerOllama avec client nil doit échouer")
+	}
+	if _, err := emptyApp.StopDockerOllama(); err == nil {
+		t.Error("StopDockerOllama avec client nil doit échouer")
+	}
+	if _, err := emptyApp.RestartDockerOllama(); err == nil {
+		t.Error("RestartDockerOllama avec client nil doit échouer")
+	}
+	if _, err := emptyApp.GetDockerLogs(10); err == nil {
+		t.Error("GetDockerLogs avec client nil doit échouer")
+	}
+}
+
+// stubBackendClient embarque bridge.MockClient pour injecter des erreurs et callbacks déterministes.
+type stubBackendClient struct {
+	*bridge.MockClient
+	mockFlag      bool
+	repoStatus    *models.RepoStatus
+	repoStatusErr error
+	commitRes     *models.CommitProposal
+	commitErr     error
+	rnRes         *models.ReleaseNotesResponse
+	rnErr         error
+	resolveErr    error
+	takeSideErr   error
+	abortErr      error
+	getConfigErr  error
+	stagedCalled  bool
+}
+
+func (s *stubBackendClient) IsMock() bool { return s.mockFlag }
+
+func (s *stubBackendClient) GetRepoStatus() (*models.RepoStatus, error) {
+	if s.repoStatusErr != nil {
+		return nil, s.repoStatusErr
+	}
+	if s.repoStatus != nil {
+		return s.repoStatus, nil
+	}
+	return s.MockClient.GetRepoStatus()
+}
+
+func (s *stubBackendClient) StageAll() (*models.ActionResult, error) {
+	s.stagedCalled = true
+	return s.MockClient.StageAll()
+}
+
+func (s *stubBackendClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "generating", TotalTokens: 12})
+	}
+	if s.commitErr != nil {
+		return nil, s.commitErr
+	}
+	if s.commitRes != nil {
+		return s.commitRes, nil
+	}
+	return s.MockClient.GenerateCommitWithProgress(feedback, onProgress)
+}
+
+func (s *stubBackendClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "generating", TotalTokens: 25})
+	}
+	if s.rnErr != nil {
+		return nil, s.rnErr
+	}
+	if s.rnRes != nil {
+		return s.rnRes, nil
+	}
+	return s.MockClient.GetReleaseNotesWithProgress(fromTag, toTag, onProgress)
+}
+
+func (s *stubBackendClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Phase: "resolving", TotalTokens: 9})
+	}
+	if s.resolveErr != nil {
+		return nil, s.resolveErr
+	}
+	return s.MockClient.ResolveConflictWithProgress(filePath, onProgress)
+}
+
+func (s *stubBackendClient) TakeSide(filePath, side string) (*models.ActionResult, error) {
+	if s.takeSideErr != nil {
+		return nil, s.takeSideErr
+	}
+	return s.MockClient.TakeSide(filePath, side)
+}
+
+func (s *stubBackendClient) AbortOperation() (*models.ActionResult, error) {
+	if s.abortErr != nil {
+		return nil, s.abortErr
+	}
+	return s.MockClient.AbortOperation()
+}
+
+func (s *stubBackendClient) GetConfig() (*models.ConfigResponse, error) {
+	if s.getConfigErr != nil {
+		return nil, s.getConfigErr
+	}
+	return s.MockClient.GetConfig()
+}
+
+func TestAppErrorBranchesAndProgressCallbacks(t *testing.T) {
+	appDir := t.TempDir()
+	stub := &stubBackendClient{
+		MockClient: bridge.NewMockClient(appDir),
+		mockFlag:   false,
+	}
+	app := &App{
+		repoRoot:     "",
+		appRoot:      appDir,
+		devMode:      false,
+		client:       stub,
+		progressSubs: make(map[chan GenerationProgressEvent]struct{}),
+	}
+
+	// 1. GetConflictFilePreview sans repoRoot configuré (et client non-mock)
+	if _, err := app.GetConflictFilePreview("a.py"); err == nil {
+		t.Error("GetConflictFilePreview sans repoRoot doit échouer")
+	}
+
+	// 2. GenerateCommit : aucune modification (staged=0, unstaged=0)
+	stub.repoStatus = &models.RepoStatus{StagedCount: 0, UnstagedCount: 0}
+	if _, err := app.GenerateCommit(""); err == nil {
+		t.Error("GenerateCommit sur dépôt propre doit échouer")
+	}
+
+	// 3. GenerateCommit : auto-staging (staged=0, unstaged=2) + callback progression + Success=false
+	stub.repoStatus = &models.RepoStatus{StagedCount: 0, UnstagedCount: 2}
+	stub.commitRes = &models.CommitProposal{Success: false, Error: "échec IA"}
+	resFail, err := app.GenerateCommit("feedback")
+	if err != nil || resFail == nil || resFail.Success || !stub.stagedCalled {
+		t.Fatalf("auto-staging + proposal.Success=false inattendu : res=%+v err=%v staged=%v", resFail, err, stub.stagedCalled)
+	}
+
+	// 4. GenerateCommit : erreur backend
+	stub.commitRes = nil
+	stub.commitErr = errors.New("erreur ollama")
+	if _, err := app.GenerateCommit(""); err == nil {
+		t.Error("GenerateCommit avec erreur client doit échouer")
+	}
+
+	// 5. GetReleaseNotes : callback progression + Success=false + erreur backend
+	stub.rnRes = &models.ReleaseNotesResponse{Success: false, Error: "plage vide"}
+	if rn, err := app.GetReleaseNotes("v1", "v2"); err != nil || rn == nil || rn.Success {
+		t.Fatalf("GetReleaseNotes Success=false inattendu : %+v (%v)", rn, err)
+	}
+	stub.rnRes = nil
+	stub.rnErr = errors.New("erreur release notes")
+	if _, err := app.GetReleaseNotes("v1", "v2"); err == nil {
+		t.Error("GetReleaseNotes avec erreur client doit échouer")
+	}
+
+	// 6. ResolveConflict / TakeSide / AbortOperation en erreur
+	stub.resolveErr = errors.New("échec résolution")
+	if _, err := app.ResolveConflict("a.py"); err == nil {
+		t.Error("ResolveConflict en erreur doit retourner err")
+	}
+	stub.takeSideErr = errors.New("échec take-side")
+	if _, err := app.TakeSide("a.py", "ours"); err == nil {
+		t.Error("TakeSide en erreur doit retourner err")
+	}
+	stub.abortErr = errors.New("échec abort")
+	if _, err := app.AbortOperation(); err == nil {
+		t.Error("AbortOperation en erreur doit retourner err")
+	}
+
+	// 7. SaveConfig hors devMode : conservation des paramètres mock (succès GetConfig puis erreur GetConfig)
+	if res, err := app.SaveConfig("http://localhost:11434", "qwen2.5", 30, true, false, true); err != nil || res == nil || !res.Success {
+		t.Fatalf("SaveConfig hors devMode a échoué : %+v (%v)", res, err)
+	}
+	app.client = stub
+	stub.getConfigErr = errors.New("config illisible")
+	if res, err := app.SaveConfig("http://localhost:11434", "qwen2.5", 30, true, false, true); err != nil || res == nil || !res.Success {
+		t.Fatalf("SaveConfig avec GetConfig en erreur aurait dû replier sur false : %+v (%v)", res, err)
+	}
+
+	// 8. subscribeProgress : saturation du buffer de 32 événements (branche non-bloquante)
+	ch, unsub := app.subscribeProgress()
+	for i := 0; i < 40; i++ {
+		app.emitProgress("commit", models.GenerationProgress{Phase: "generating", TotalTokens: i})
+	}
+	unsub()
+	if _, open := <-ch; open {
+		// Vide le buffer jusqu'à fermeture
+		for range ch {
+		}
+	}
+
+	// 9. SaveNotifications quand appRoot est un fichier (impossible d'écrire appRoot/.env) -> erreur d'écriture
+	notADir := filepath.Join(appDir, "not-a-dir")
+	if err := os.WriteFile(notADir, []byte("x"), 0o644); err != nil {
+		t.Fatalf("création fichier factice: %v", err)
+	}
+	badApp := &App{appRoot: notADir}
+	if res, err := badApp.SaveNotifications(true); err == nil || res == nil || res.Success {
+		t.Errorf("SaveNotifications avec appRoot fichier aurait dû échouer : %+v (%v)", res, err)
+	}
+
+	// 10. SavePythonBin en mode auto=true avec une vraie racine applicative
+	realAppRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err == nil {
+		if _, statErr := os.Stat(filepath.Join(realAppRoot, ".venv")); statErr == nil {
+			// On teste SavePythonBin dans un appRoot isolé pointant sur le .venv réel via lien symbolique
+			isoRoot := t.TempDir()
+			_ = os.Symlink(filepath.Join(realAppRoot, ".venv"), filepath.Join(isoRoot, ".venv"))
+			_ = os.Symlink(filepath.Join(realAppRoot, "src"), filepath.Join(isoRoot, "src"))
+			pyApp := NewApp(isoRoot, isoRoot, true, true, true, false)
+			if res, errSave := pyApp.SavePythonBin("", true); errSave != nil || res == nil || !res.Success {
+				t.Errorf("SavePythonBin(auto=true) aurait dû réussir : %+v (%v)", res, errSave)
+			}
+		}
 	}
 }

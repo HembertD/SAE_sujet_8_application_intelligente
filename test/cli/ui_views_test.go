@@ -202,6 +202,14 @@ func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
 }
 func (f *fakeViewClient) CancelGeneration() bool { return false }
 
+func (f *fakeViewClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	return &models.DockerLogsResponse{Success: true}, nil
+}
+
+func (f *fakeViewClient) RestartDockerOllama() (*models.ActionResult, error) {
+	return &models.ActionResult{Success: true}, nil
+}
+
 func (f *fakeViewClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
 	return f.GetSprintReportSync(sprintNumber, since, until)
 }

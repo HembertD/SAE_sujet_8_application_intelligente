@@ -669,6 +669,82 @@ def action_abort_operation(repo_path: str = ".") -> dict:
     }
 
 
+def action_branches(repo_path: str = ".") -> dict:
+    """Liste les branches pouvant être intégrées dans la branche courante.
+
+    Format attendu côté Go :
+    {"success": bool, "current": str, "local": [str], "remote": [str]}
+    """
+    try:
+        return {"success": True, **GitWrapper(repo_path).list_branches()}
+    except Exception as e:
+        logger.error(f"action_branches error: {e}")
+        return {"success": False, "error": str(e)}
+
+
+def action_analyze_integration(repo_path: str = ".", target: str = "") -> dict:
+    """Analyse l'intégration de `target` dans la branche courante, sans rien modifier.
+
+    Format attendu côté Go :
+    {"success": bool, "current_branch": str, "target": str, "ahead": int, "behind": int,
+     "can_fast_forward": bool, "current_published": bool, "uses_merge_commits": bool,
+     "blockers": [str], "recommended": "merge" | "rebase" | "none", "reason": str}
+    """
+    if not target.strip():
+        return {"success": False, "error": "Le paramètre --target (branche à intégrer) est requis."}
+    try:
+        return {"success": True, **GitWrapper(repo_path).analyze_integration(target)}
+    except Exception as e:
+        logger.error(f"action_analyze_integration error: {e}")
+        return {"success": False, "error": str(e)}
+
+
+def action_integrate(repo_path: str = ".", target: str = "", strategy: str = "") -> dict:
+    """Intègre `target` dans la branche courante par merge ou rebase.
+
+    À n'appeler qu'après confirmation de l'utilisateur. En cas de conflit,
+    l'opération reste en cours pour l'écran de résolution des conflits.
+
+    Format attendu côté Go :
+    {"success": bool, "strategy": str, "status": "up_to_date" | "done" | "conflicts",
+     "sha": str, "conflict_count": int, "message": str}
+    """
+    if not target.strip():
+        return {"success": False, "error": "Le paramètre --target (branche à intégrer) est requis."}
+    try:
+        result = GitWrapper(repo_path).integrate_branch(target, strategy)
+    except Exception as e:
+        logger.error(f"action_integrate error: {e}")
+        return {"success": False, "error": str(e)}
+    return {"success": True, "strategy": strategy, **result, "message": _integration_message(result, strategy, target)}
+
+
+def action_continue_rebase(repo_path: str = ".") -> dict:
+    """Poursuit le rebase en cours une fois les conflits de l'étape courante résolus.
+
+    Format attendu côté Go : identique à `integrate` (strategy = "rebase").
+    """
+    try:
+        result = GitWrapper(repo_path).continue_rebase()
+    except Exception as e:
+        logger.error(f"action_continue_rebase error: {e}")
+        return {"success": False, "error": str(e)}
+    return {"success": True, "strategy": "rebase", **result, "message": _integration_message(result, "rebase", "")}
+
+
+def _integration_message(result: dict, strategy: str, target: str) -> str:
+    """Message lisible pour le résultat d'un merge / rebase."""
+    status = result.get("status")
+    if status == "up_to_date":
+        return f"Rien à intégrer : la branche contient déjà '{target}'."
+    if status == "conflicts":
+        return (f"{result.get('conflict_count', 0)} fichier(s) en conflit : le {strategy} est en pause "
+                "en attendant leur résolution.")
+    if result.get("fast_forward"):
+        return f"'{target}' intégrée par avance rapide ({result.get('sha', '')})."
+    return f"{strategy.capitalize()} terminé ({result.get('sha', '')})."
+
+
 def action_save_config(base_url: str = "", model: str = "", timeout: str = "", language: str = "") -> dict:
     """Action de notification de la sauvegarde de configuration.
 
@@ -736,6 +812,8 @@ def main() -> None:
     parser.add_argument("--file", default="", help="Chemin (relatif au dépôt) du fichier en conflit")
     parser.add_argument("--resolved-content-file", default="", help="Fichier contenant la résolution validée à écrire")
     parser.add_argument("--side", default="", help="Version à garder pour un conflit : ours ou theirs")
+    parser.add_argument("--target", default="", help="Branche à intégrer dans la branche courante")
+    parser.add_argument("--strategy", default="", help="Stratégie d'intégration : merge ou rebase")
 
     args = parser.parse_args()
 
@@ -764,6 +842,10 @@ def main() -> None:
         ),
         "take-side": lambda: action_take_side(args.repo, file_path=args.file, side=args.side),
         "abort-operation": lambda: action_abort_operation(args.repo),
+        "branches": lambda: action_branches(args.repo),
+        "analyze-integration": lambda: action_analyze_integration(args.repo, target=args.target),
+        "integrate": lambda: action_integrate(args.repo, target=args.target, strategy=args.strategy),
+        "continue-rebase": lambda: action_continue_rebase(args.repo),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,
         "check-env": action_check_env,

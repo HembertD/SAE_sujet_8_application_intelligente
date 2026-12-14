@@ -212,7 +212,7 @@ type commitAsyncResult struct {
 // progression tourne pendant que l'utilisateur peut annuler avec Ctrl+C. Le
 // select sur Context().Done() rend l'attente réellement asynchrone : la vue
 // n'est plus bloquée par l'appel Python (issue #83).
-func generateCommitAsync(run func() (*models.CommitProposal, error), progress *ui.LiveProgress) (*models.CommitProposal, error, bool) {
+func generateCommitAsync(client bridge.BackendClient, run func() (*models.CommitProposal, error), progress *ui.LiveProgress) (*models.CommitProposal, error, bool) {
 	progress.Start()
 	resultCh := make(chan commitAsyncResult, 1)
 	go func() {
@@ -224,8 +224,7 @@ func generateCommitAsync(run func() (*models.CommitProposal, error), progress *u
 	select {
 	case result = <-resultCh:
 	case <-progress.Context().Done():
-		// L'utilisateur a annulé : on attend la fin du sous-processus (tué
-		// par CommandContext) sans laisser de goroutine orpheline.
+		client.CancelGeneration()
 		result = <-resultCh
 	}
 	cancelled := progress.Cancelled()
@@ -246,6 +245,7 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 	progress := ui.NewLiveProgress(actionLabel)
 
 	proposal, errGen, cancelled := generateCommitAsync(
+		client,
 		func() (*models.CommitProposal, error) {
 			return client.GenerateCommitWithProgress(feedback, progress.Update)
 		},

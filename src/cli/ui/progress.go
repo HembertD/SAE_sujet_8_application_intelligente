@@ -112,8 +112,8 @@ func (lp *LiveProgress) Start() {
 			fmt.Print(HideCursor)
 		}
 
+		lp.watchCancel()
 		go lp.runLoop()
-		go lp.watchCancel()
 	})
 }
 

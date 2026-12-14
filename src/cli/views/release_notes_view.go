@@ -49,7 +49,7 @@ type releaseNotesAsyncResult struct {
 
 // generateReleaseNotesAsync lance l'inférence dans une goroutine tout en
 // laissant le panneau de progression animé et annulable (issue #83).
-func generateReleaseNotesAsync(run func() (*models.ReleaseNotesResponse, error), progress *ui.LiveProgress) (*models.ReleaseNotesResponse, error, bool) {
+func generateReleaseNotesAsync(client bridge.BackendClient, run func() (*models.ReleaseNotesResponse, error), progress *ui.LiveProgress) (*models.ReleaseNotesResponse, error, bool) {
 	progress.Start()
 	resultCh := make(chan releaseNotesAsyncResult, 1)
 	go func() {
@@ -61,6 +61,7 @@ func generateReleaseNotesAsync(run func() (*models.ReleaseNotesResponse, error),
 	select {
 	case result = <-resultCh:
 	case <-progress.Context().Done():
+		client.CancelGeneration()
 		result = <-resultCh
 	}
 	cancelled := progress.Cancelled()
@@ -138,7 +139,7 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	toRef := arrivalCommit.Sha
 
 	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
-	notes, err, wasCancelled := generateReleaseNotesAsync(func() (*models.ReleaseNotesResponse, error) {
+	notes, err, wasCancelled := generateReleaseNotesAsync(client, func() (*models.ReleaseNotesResponse, error) {
 		return client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
 	}, progress)
 	wasCancelled = wasCancelled || errors.Is(err, bridge.ErrGenerationCanceled)

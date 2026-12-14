@@ -78,12 +78,22 @@ def test_stream_reader_stops_when_cancelled():
     thread.join()
 
 
-def test_core_reports_cancelled_result(monkeypatch):
+def test_core_reports_cancelled_result(monkeypatch, capsys):
+    import json
+    import sys
     from git_commit_release_notes_generator.service import core
 
     monkeypatch.setattr(core, "install_signal_handlers", lambda: None)
-    monkeypatch.setattr(core, "generate_commit_message", lambda *_a, **_k: (_ for _ in ()).throw(llm.CancelledByUserError("annulé")))
+    monkeypatch.setattr(core, "action_generate_commit", lambda *args, **kwargs: (_ for _ in ()).throw(llm.CancelledByUserError("annulé")))
 
-    # Le handler convertit l'exception en résultat JSON explicite plutôt que
-    # de laisser le sous-processus mourir sans réponse lisible par Go.
-    assert hasattr(core, "main")
+    test_argv = ["core", "--action", "generate-commit", "--repo", "."]
+    monkeypatch.setattr(sys, "argv", test_argv)
+
+    core.main()
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out.strip().splitlines()[-1])
+
+    assert result.get("success") is False
+    assert result.get("cancelled") is True
+    assert "annulé" in result.get("error", "")

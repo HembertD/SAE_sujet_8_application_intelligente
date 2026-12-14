@@ -8,13 +8,13 @@ Vérifient l’annulation propre de bout en bout (issue #83) : `Ctrl+C` pendant 
 
 ## Tests Go
 
-1. **`TestPythonClientCommandContextCancellation`** : associe un contexte annulable à `PythonClient`, lance une commande puis annule. `exec.CommandContext` doit terminer le sous-processus dans les 3 secondes et `runPythonCommand` renvoyer `ErrCancelled`.
+1. **`TestPythonClientCommandContextCancellation`** : lance un faux interpréteur Python persistant, attend que la génération commence, appelle `client.CancelGeneration()`, puis vérifie que le processus se termine rapidement et renvoie `ErrGenerationCanceled` (enveloppant `context.Canceled`).
 2. **`TestLiveProgressCancelContext`** : le contexte d’un `LiveProgress` n’est pas fermé au départ, `Cancel()` le ferme immédiatement et marque la génération comme annulée, puis `Stop()` nettoie la goroutine de rendu.
 
 ## Tests Python
 
-1. **`test_request_cancellation_closes_active_http_response`** : une réponse HTTP simulée ouverte via `_urlopen` est fermée par `request_cancellation()` ; tout nouvel appel lève `CancelledByUserError`.
+1. **`test_request_cancellation_closes_active_http_response`** : une réponse HTTP simulée ouverte via `_urlopen` est fermée par `request_cancellation()` ; tout nouvel appel lève `CancelledByUserError`. Les réponses fermées sont nettoyées de `_active_responses`.
 2. **`test_stream_reader_stops_when_cancelled`** : un flux NDJSON lent est interrompu dès que l’indicateur d’annulation est positionné.
-3. **`test_core_reports_cancelled_result`** : le backend convertit `CancelledByUserError` en résultat JSON `cancelled: true`, lisible par le client Go.
+3. **`test_core_reports_cancelled_result`** : le backend invoque réellement `core.main()` avec `--action generate-commit`, simule une annulation via `CancelledByUserError` et vérifie que le JSON émis contient `{"success": false, "cancelled": true, "error": "..."}`.
 
 Le mock IA prend en charge le scénario `slow` (0,3 s de délai par chunk) pour reproduire une génération longue.

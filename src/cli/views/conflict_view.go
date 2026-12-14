@@ -258,7 +258,7 @@ type conflictAsyncResult struct {
 
 // resolveConflictAsync lance l'inférence dans une goroutine tout en laissant
 // le panneau de progression animé et annulable (issue #83).
-func resolveConflictAsync(run func() (*models.ConflictResolution, error), progress *ui.LiveProgress) (*models.ConflictResolution, error, bool) {
+func resolveConflictAsync(client bridge.BackendClient, run func() (*models.ConflictResolution, error), progress *ui.LiveProgress) (*models.ConflictResolution, error, bool) {
 	progress.Start()
 	resultCh := make(chan conflictAsyncResult, 1)
 	go func() {
@@ -270,6 +270,7 @@ func resolveConflictAsync(run func() (*models.ConflictResolution, error), progre
 	select {
 	case result = <-resultCh:
 	case <-progress.Context().Done():
+		client.CancelGeneration()
 		result = <-resultCh
 	}
 	cancelled := progress.Cancelled()
@@ -281,7 +282,7 @@ func resolveConflictAsync(run func() (*models.ConflictResolution, error), progre
 // (tokens, durée), comme pour un commit. Renvoie nil après avoir affiché l'erreur.
 func requestProposal(client bridge.BackendClient, file models.ConflictFile) *models.ConflictResolution {
 	progress := ui.NewLiveProgress(fmt.Sprintf("Résolution de %s (%d section(s))", file.Path, file.SectionCount))
-	proposal, err, cancelled := resolveConflictAsync(func() (*models.ConflictResolution, error) {
+	proposal, err, cancelled := resolveConflictAsync(client, func() (*models.ConflictResolution, error) {
 		return client.ResolveConflictWithProgress(file.Path, progress.Update)
 	}, progress)
 	cancelled = cancelled || errors.Is(err, bridge.ErrGenerationCanceled)

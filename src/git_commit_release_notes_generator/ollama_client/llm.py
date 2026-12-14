@@ -15,7 +15,6 @@ import json
 import logging
 import re
 import signal
-import sys
 import threading
 import time
 import urllib.error
@@ -533,6 +532,7 @@ def request_cancellation() -> None:
     _interrupted.set()
     with _active_responses_lock:
         responses = list(_active_responses)
+        _active_responses.clear()
     for response in responses:
         try:
             response.close()
@@ -542,15 +542,13 @@ def request_cancellation() -> None:
 
 def install_signal_handlers() -> None:
     """Installe SIGINT/SIGTERM pour transformer l'interruption en annulation propre."""
-    if not hasattr(signal, "SIGTERM"):
-        return
-
     def _handler(signum: int, _frame: Any) -> None:
         logger.info("Signal %s reçu : annulation de la génération", signum)
         request_cancellation()
 
     signal.signal(signal.SIGINT, _handler)
-    signal.signal(signal.SIGTERM, _handler)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _handler)
 
 
 def _urlopen(request: urllib.request.Request, timeout: float):

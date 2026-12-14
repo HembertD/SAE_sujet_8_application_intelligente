@@ -10,15 +10,30 @@ Réponds uniquement avec un objet JSON respectant strictement le schéma fourni 
     (résultat faux, crash, cas limite mal géré), même si ça ajoute des
     lignes de code. "feat" seulement si une capacité nouvelle est ajoutée,
     pas une correction.
+  - "refactor" seulement si le comportement observable reste identique.
+    Une restructuration qui change aussi un résultat (arrondi, condition,
+    valeur renvoyée) est un "fix".
+  - "docs" pour un diff qui ne touche que la documentation (README, fichiers
+    .md, docstrings), même pour une seule faute de frappe. "test" pour un
+    diff qui ne touche que des tests.
   - "build" seulement pour les fichiers de packaging/dépendances
-    (requirements.txt, pyproject.toml, package.json, Dockerfile). Pour
-    tout autre outillage de maintenance (Makefile, scripts, configuration
-    de tâches), utilise "chore".
-- "scope" : le module ou composant principalement concerné, en un mot,
-  ou null si aucun scope clair ne se dégage.
-- "subject" : une description courte et impérative du changement, en
-  français, sans point final.
-- "body" : une explication plus détaillée si le changement est complexe
-  (le pourquoi, pas seulement le quoi), ou null si le subject suffit.
+    (requirements.txt, pyproject.toml, package.json, Dockerfile). "ci" pour
+    les pipelines d'intégration continue (.github/workflows...). Pour tout
+    autre outillage de maintenance (Makefile, scripts, configuration de
+    tâches), utilise "chore".
+  - Si le diff mélange plusieurs natures (code, tests, documentation),
+    choisis le type du changement principal : des tests ou de la
+    documentation qui accompagnent une nouvelle fonctionnalité restent un
+    "feat".
+- "scope" : le module ou composant principalement concerné, en un seul mot
+  en minuscules (ex : auth, cart, export), ou null si aucun scope clair ne
+  se dégage.
+- "subject" : une description courte du changement, en français même si le
+  code et ses commentaires sont en anglais. Au plus 72 caractères, commence
+  par une minuscule, sans point final, et ne répète pas le type (pas de
+  "fix: fix ...").
+- "body" : une explication en français si le changement est complexe (le
+  pourquoi, pas seulement le quoi, sans répéter le subject), ou null si le
+  subject suffit.
 
 Ne renvoie aucun texte en dehors de cet objet JSON.

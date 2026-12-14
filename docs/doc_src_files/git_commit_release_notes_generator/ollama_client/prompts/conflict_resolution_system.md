@@ -20,3 +20,11 @@ Le prompt sert à guider le modèle vers une sortie stable avec :
 ## Rôle dans le flux
 
 Il est utilisé par le module [conflict_resolver.md](../conflict_resolver.md) comme contexte système avant l'envoi des deux côtés du conflit au modèle.
+
+## Révision #124
+
+Mesuré par [run_metrics.md](../../../../doc_scripts_files/run_metrics.md) avec les contrôles de [prompt_scenarios.md](../../../../doc_test_files/fixtures/prompt_scenarios.md). Consignes ajoutées :
+
+- quand la version `base` est fournie, comparer chaque côté à la base pour isoler ce que chaque branche a réellement changé ;
+- explication limitée à 2 à 4 phrases ;
+- incompatibilité signalée explicitement avec le mot « incompatibles », repérable par l'utilisateur et par les contrôles qualité.

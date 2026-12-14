@@ -84,7 +84,7 @@ nav:
                   - git_wrapper: doc_src_files/git_commit_release_notes_generator/service/git_wrapper.md
                   - utils: doc_src_files/git_commit_release_notes_generator/service/utils.md
           - Scripts:
-              - Métriques: doc_scripts_files/run_metrics.md
+              - Métriques des prompts: doc_scripts_files/run_metrics.md
               - Environnement Python: doc_scripts_files/setup_python_env.md
               - PDF: doc_scripts_files/generate_documentation_pdf.md
       - Docker:
@@ -107,6 +107,8 @@ nav:
           - Release notes: doc_test_files/test_release_notes.md
           - Vision (images): doc_test_files/test_vision.md
           - Golden diffs: doc_test_files/fixtures/golden_diffs.md
+          - Scénarios des prompts: doc_test_files/fixtures/prompt_scenarios.md
+          - Contrôles qualité des prompts: doc_test_files/test_prompt_scenarios.md
           - Golden diffs (slow, réseau réel): doc_test_files/test_golden_diffs_slow.md
           - Entrypoint Docker: doc_test_files/test_entrypoint.md
           - CLI Go:

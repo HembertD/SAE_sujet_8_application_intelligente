@@ -760,6 +760,69 @@ def action_abort_operation(repo_path: str = ".") -> dict:
     }
 
 
+def action_branches(repo_path: str = ".") -> dict:
+    """Liste les branches disponibles pour intégration."""
+    try:
+        return {"success": True, **GitWrapper(repo_path).list_branches()}
+    except Exception as e:
+        logger.error(f"action_branches error: {e}")
+        return {"success": False, "error": str(e)}
+
+
+def action_analyze_integration(repo_path: str = ".", target: str = "") -> dict:
+    """Analyse une intégration sans modifier le dépôt."""
+    if not target.strip():
+        return {"success": False, "error": "Le paramètre --target (branche à intégrer) est requis."}
+    try:
+        return {"success": True, **GitWrapper(repo_path).analyze_integration(target)}
+    except Exception as e:
+        logger.error(f"action_analyze_integration error: {e}")
+        return {"success": False, "error": str(e)}
+
+
+def action_integrate(repo_path: str = ".", target: str = "", strategy: str = "") -> dict:
+    """Intègre une branche par merge ou rebase."""
+    if not target.strip():
+        return {"success": False, "error": "Le paramètre --target (branche à intégrer) est requis."}
+    try:
+        result = GitWrapper(repo_path).integrate_branch(target, strategy)
+    except Exception as e:
+        logger.error(f"action_integrate error: {e}")
+        return {"success": False, "error": str(e)}
+    return {
+        "success": True,
+        "strategy": strategy,
+        **result,
+        "message": _integration_message(result, strategy, target),
+    }
+
+
+def action_continue_rebase(repo_path: str = ".") -> dict:
+    """Continue un rebase en cours après résolution des conflits."""
+    try:
+        result = GitWrapper(repo_path).continue_rebase()
+    except Exception as e:
+        logger.error(f"action_continue_rebase error: {e}")
+        return {"success": False, "error": str(e)}
+    return {
+        "success": True,
+        "strategy": "rebase",
+        **result,
+        "message": _integration_message(result, "rebase", ""),
+    }
+
+
+def _integration_message(result: dict, strategy: str, target: str) -> str:
+    status = result.get("status")
+    if status == "up_to_date":
+        return f"Rien à intégrer : la branche contient déjà '{target}'."
+    if status == "conflicts":
+        return f"{strategy.capitalize()} en pause : {result.get('conflict_count', 0)} conflit(s) à résoudre."
+    if result.get("fast_forward"):
+        return f"Intégration de '{target}' terminée par avance rapide."
+    return f"Intégration de '{target}' par {strategy} terminée."
+
+
 def action_save_config(base_url: str = "", model: str = "", timeout: str = "", language: str = "") -> dict:
     """Action de notification de la sauvegarde de configuration.
 
@@ -827,6 +890,8 @@ def main() -> None:
     parser.add_argument("--file", default="", help="Chemin (relatif au dépôt) du fichier en conflit")
     parser.add_argument("--resolved-content-file", default="", help="Fichier contenant la résolution validée à écrire")
     parser.add_argument("--side", default="", help="Version à garder pour un conflit : ours ou theirs")
+    parser.add_argument("--target", default="", help="Branche à intégrer dans la branche courante")
+    parser.add_argument("--strategy", default="", help="Stratégie d'intégration : merge ou rebase")
     # Sprint report args
     parser.add_argument("--sprint-number", type=int, default=0, help="Numéro du sprint (0 = auto)")
     parser.add_argument("--since", default="", help="Date de début (ex: 7 days ago, 2024-01-01)")
@@ -867,6 +932,10 @@ def main() -> None:
         ),
         "take-side": lambda: action_take_side(args.repo, file_path=args.file, side=args.side),
         "abort-operation": lambda: action_abort_operation(args.repo),
+        "branches": lambda: action_branches(args.repo),
+        "analyze-integration": lambda: action_analyze_integration(args.repo, target=args.target),
+        "integrate": lambda: action_integrate(args.repo, target=args.target, strategy=args.strategy),
+        "continue-rebase": lambda: action_continue_rebase(args.repo),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,
         "check-env": action_check_env,

@@ -232,3 +232,44 @@ type SprintReportResponse struct {
 	CommitCount  int                `json:"commit_count"`
 	Metrics      *GenerationMetrics `json:"metrics,omitempty"`
 }
+
+// BranchListResponse liste les branches pouvant être intégrées dans la branche courante (#135).
+type BranchListResponse struct {
+	Success bool     `json:"success"`
+	Error   string   `json:"error,omitempty"`
+	Current string   `json:"current"`
+	Local   []string `json:"local"`
+	Remote  []string `json:"remote"`
+}
+
+// IntegrationAnalysis décrit l'intégration d'une branche dans la branche courante,
+// avant toute modification : écarts de commits, blocages et stratégie recommandée.
+type IntegrationAnalysis struct {
+	Success       bool   `json:"success"`
+	Error         string `json:"error,omitempty"`
+	CurrentBranch string `json:"current_branch"`
+	Target        string `json:"target"`
+	// Ahead : commits propres à la branche courante. Behind : commits de la cible à intégrer.
+	Ahead            int      `json:"ahead"`
+	Behind           int      `json:"behind"`
+	CanFastForward   bool     `json:"can_fast_forward"`
+	CurrentPublished bool     `json:"current_published"`
+	UsesMergeCommits bool     `json:"uses_merge_commits"`
+	Blockers         []string `json:"blockers"`
+	// Recommended vaut "merge", "rebase" ou "none" (rien à intégrer ou intégration bloquée).
+	Recommended string `json:"recommended"`
+	Reason      string `json:"reason"`
+}
+
+// IntegrationResult est le résultat d'un merge / rebase ou de la poursuite d'un rebase.
+type IntegrationResult struct {
+	Success  bool   `json:"success"`
+	Error    string `json:"error,omitempty"`
+	Strategy string `json:"strategy"`
+	// Status vaut "up_to_date", "done" ou "conflicts" (opération en pause, à résoudre).
+	Status        string `json:"status"`
+	Sha           string `json:"sha,omitempty"`
+	FastForward   bool   `json:"fast_forward,omitempty"`
+	ConflictCount int    `json:"conflict_count,omitempty"`
+	Message       string `json:"message,omitempty"`
+}

@@ -311,7 +311,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("4\r")
 
         # [T] Ping Ollama mocké
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("T\r")
         child.expect("Connexion réussie")
         child.expect("gemma4:26b")
@@ -319,14 +319,14 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("\r")
 
         # [P] Vérification Python
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("P\r")
         child.expect("Environnement Python opérationnel")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
         # [M] Modification de paramètres (changement du modèle, le reste par défaut)
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("M\r")
         child.expect(r"URL Serveur \[")
         child.send("\r")
@@ -350,7 +350,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("\r")
 
         # [R] Retour au menu puis [5] Quitter
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
         child.send("5\r")
@@ -379,7 +379,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
         child.send("4\r")
 
         # [L] Liste des modèles installés : le modèle courant est signalé
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("L\r")
         child.expect("Modèles IA disponibles sur")
         child.expect("gemma4:26b")
@@ -395,12 +395,14 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
         child.expect(r"Modèle à utiliser")
         child.send("mistral\r")
         child.expect(r"Modèle mistral:latest enregistré dans le \.env")
+        child.expect(r"Effort / Réflexion")
+        child.send("\r")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
         # Le nouvel écran Configuration affiche le modèle choisi
         child.expect("mistral:latest")
-        child.expect(r"Votre choix \(T/L/P/M/D/R\)")
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
         child.send("5\r")
@@ -419,6 +421,64 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
     traces = read_trace_lines(trace_file)
     assert any(t["endpoint"] == "/api/tags" and t["method"] == "GET" for t in traces)
     assert not any(t["endpoint"] == "/api/chat" for t in traces)
+
+
+def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote `[4]` Configuration > `[F]` > `[2]` Par clé API dans un vrai PTY et vérifie que la clé n'est jamais affichée en clair."""
+    repo_dir = create_text_repo(tmp_path / "repo_tui_apikey", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+    secret_key = "sk-ant-pty-secret-never-echo-987654"
+    chunks: list[str] = []
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir)
+    try:
+        child.expect("Choisissez une option")
+        chunks.append(child.before or "")
+        child.send("4\r")
+
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        chunks.append(child.before or "")
+        child.send("F\r")
+
+        child.expect(r"Mode \(1/2 ou 0 pour annuler\)")
+        chunks.append(child.before or "")
+        child.send("2\r")
+
+        child.expect(r"Collez votre clé API")
+        chunks.append(child.before or "")
+        child.send(f"{secret_key}\r")
+
+        child.expect("Fournisseur détecté automatiquement : Anthropic")
+        chunks.append(child.before or "")
+        child.expect("Confidentialité : vos diffs")
+        chunks.append(child.before or "")
+        child.expect(r"Modèle \[")
+        chunks.append(child.before or "")
+        child.send("\r")
+
+        child.expect(r"Effort / Réflexion")
+        chunks.append(child.before or "")
+        child.send("\r")
+
+        child.expect("Appuyez sur Entrée pour continuer")
+        chunks.append(child.before or "")
+        child.send("\r")
+
+        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        chunks.append(child.before or "")
+        child.send("R\r")
+        child.expect("Choisissez une option")
+        chunks.append(child.before or "")
+        child.send("5\r")
+        child.expect(pexpect.EOF)
+        chunks.append(child.before or "")
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    full_output = "".join(chunks)
+    assert secret_key not in full_output, "La clé API ne doit jamais apparaître en clair dans la sortie du terminal PTY"
+    assert "Mode Par clé API activé (Anthropic" in full_output
 
 
 def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tmp_path: Path) -> None:

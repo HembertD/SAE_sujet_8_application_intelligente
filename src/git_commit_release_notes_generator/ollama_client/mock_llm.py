@@ -390,6 +390,155 @@ def _build_stream_chunks(
     return chunks
 
 
+class _MockSSEStreamHTTPResponse:
+    """Réponse HTTP SSE simulée pour le streaming OpenAI / Anthropic."""
+
+    def __init__(self, lines: list[str], delay: float = 0.0, status: int = 200) -> None:
+        self._lines = [(line + "\n").encode("utf-8") for line in lines]
+        self._delay = max(0.0, float(delay))
+        self._index = 0
+        self.status = status
+
+    def readline(self) -> bytes:
+        if self._index >= len(self._lines):
+            return b""
+        if self._delay > 0 and self._index < len(self._lines) - 1:
+            time.sleep(self._delay)
+        line = self._lines[self._index]
+        self._index += 1
+        return line
+
+    def read(self) -> bytes:
+        remaining = b"".join(self._lines[self._index:])
+        self._index = len(self._lines)
+        return remaining
+
+    def __enter__(self) -> _MockSSEStreamHTTPResponse:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+
+def _flatten_provider_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Normalise les messages OpenAI/Anthropic (content liste de blocs) vers le format interne."""
+    normalized: list[dict[str, Any]] = []
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content", "")
+        if isinstance(content, list):
+            text_parts = []
+            images = []
+            for block in content:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "text":
+                    text_parts.append(str(block.get("text", "")))
+                elif block.get("type") in ("image", "image_url"):
+                    images.append("mock_b64")
+            entry: dict[str, Any] = {"role": msg.get("role", "user"), "content": "\n".join(text_parts)}
+            if images:
+                entry["images"] = images
+            normalized.append(entry)
+        else:
+            normalized.append(msg)
+    return normalized
+
+
+def _mock_openai_chat(
+    parsed_payload: dict[str, Any],
+    contextual: bool,
+    stream_delay: float,
+) -> _MockHTTPResponse | _MockSSEStreamHTTPResponse:
+    """Construit une réponse OpenAI-compatible Chat Completions simulée (JSON ou SSE)."""
+    messages = _flatten_provider_messages(parsed_payload.get("messages") or [])
+    resp_fmt = parsed_payload.get("response_format") or {}
+    json_schema = (resp_fmt.get("json_schema") or {}).get("schema") or {}
+    if not json_schema:
+        # Pour les fournisseurs en mode json_object (DeepSeek, Groq, HF),
+        # déduire le schéma depuis les messages système.
+        combined_sys = "\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
+        if '"subject"' in combined_sys:
+            json_schema = {"properties": {"type": {}, "subject": {}}}
+        elif '"markdown"' in combined_sys:
+            json_schema = {"properties": {"markdown": {}}}
+        elif '"resolved_code"' in combined_sys:
+            json_schema = {"properties": {"resolved_code": {}, "explanation": {}}}
+        elif '"description"' in combined_sys:
+            json_schema = {"properties": {"description": {}}}
+    inner_content = _build_chat_content(messages, json_schema, contextual=contextual)
+    content_str = json.dumps(inner_content, ensure_ascii=False)
+    model_name = str(parsed_payload.get("model") or config.get_active_model())
+    prompt_text = "\n".join(str(m.get("content", "")) for m in messages)
+    metrics = mock_token_metrics(prompt_text, content_str)
+
+    if parsed_payload.get("stream"):
+        sse_lines = [
+            f"data: {json.dumps({'model': model_name, 'choices': [{'delta': {'content': content_str}, 'finish_reason': None}]})}",
+            f"data: {json.dumps({'model': model_name, 'choices': [{'delta': {}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': metrics['prompt_eval_count'], 'completion_tokens': metrics['eval_count']}})}",
+            "data: [DONE]",
+        ]
+        return _MockSSEStreamHTTPResponse(sse_lines, delay=stream_delay)
+
+    return _MockHTTPResponse({
+        "model": model_name,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": content_str},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {
+            "prompt_tokens": metrics["prompt_eval_count"],
+            "completion_tokens": metrics["eval_count"],
+        },
+    })
+
+
+def _mock_anthropic_messages(
+    parsed_payload: dict[str, Any],
+    contextual: bool,
+    stream_delay: float,
+) -> _MockHTTPResponse | _MockSSEStreamHTTPResponse:
+    """Construit une réponse Anthropic Messages simulée (JSON ou SSE)."""
+    messages = _flatten_provider_messages(parsed_payload.get("messages") or [])
+    tools = parsed_payload.get("tools") or []
+    json_schema = tools[0].get("input_schema") if tools and isinstance(tools[0], dict) else {}
+    inner_content = _build_chat_content(messages, json_schema or {}, contextual=contextual)
+    content_str = json.dumps(inner_content, ensure_ascii=False)
+    model_name = str(parsed_payload.get("model") or config.ANTHROPIC_MODEL)
+    prompt_text = "\n".join(str(m.get("content", "")) for m in messages)
+    metrics = mock_token_metrics(prompt_text, content_str)
+
+    if parsed_payload.get("stream"):
+        sse_lines = [
+            f"data: {json.dumps({'type': 'message_start', 'message': {'model': model_name, 'usage': {'input_tokens': metrics['prompt_eval_count']}}})}",
+            f"data: {json.dumps({'type': 'content_block_delta', 'delta': {'type': 'input_json_delta', 'partial_json': content_str}})}",
+            f"data: {json.dumps({'type': 'message_delta', 'delta': {'stop_reason': 'tool_use'}, 'usage': {'output_tokens': metrics['eval_count']}})}",
+            f"data: {json.dumps({'type': 'message_stop'})}",
+        ]
+        return _MockSSEStreamHTTPResponse(sse_lines, delay=stream_delay)
+
+    return _MockHTTPResponse({
+        "model": model_name,
+        "stop_reason": "tool_use",
+        "content": [
+            {
+                "type": "tool_use",
+                "id": "toolu_mock_01",
+                "name": "structured_output",
+                "input": inner_content,
+            }
+        ],
+        "usage": {
+            "input_tokens": metrics["prompt_eval_count"],
+            "output_tokens": metrics["eval_count"],
+        },
+    })
+
+
 def mock_ollama_urlopen(
     request: urllib.request.Request | str,
     timeout: float = 0,
@@ -534,6 +683,27 @@ def mock_ollama_urlopen(
                 "prompt_eval_duration": metrics["prompt_eval_duration"],
                 "eval_duration": metrics["eval_duration"],
             })
+
+        if path.endswith("/models") and method == "GET":
+            trace_entry["status"] = 200
+            active = config.get_active_provider()
+            active_model = config.get_active_model(active)
+            spec = config.PROVIDER_SPECS.get(active)
+            default_model = spec.default_model if spec else active_model
+            models = list(dict.fromkeys([m for m in (active_model, default_model) if m]))
+            return _MockHTTPResponse({"data": [{"id": m} for m in models]})
+
+        if path.endswith("/chat/completions") and method == "POST":
+            body_text = raw_data.decode("utf-8") if isinstance(raw_data, (bytes, bytearray)) else "{}"
+            payload_openai = json.loads(body_text)
+            trace_entry["status"] = 200
+            return _mock_openai_chat(payload_openai, contextual=contextual, stream_delay=stream_delay)
+
+        if path.endswith("/messages") and method == "POST":
+            body_text = raw_data.decode("utf-8") if isinstance(raw_data, (bytes, bytearray)) else "{}"
+            payload_anthropic = json.loads(body_text)
+            trace_entry["status"] = 200
+            return _mock_anthropic_messages(payload_anthropic, contextual=contextual, stream_delay=stream_delay)
 
         trace_entry["status"] = 404
         raise _http_error(url, 404, "Not Found", "endpoint not found")

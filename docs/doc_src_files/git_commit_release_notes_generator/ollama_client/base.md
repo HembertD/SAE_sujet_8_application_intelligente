@@ -1,17 +1,14 @@
-# Base Ollama client
+# Base client LLM (`LLMProvider`)
 
-Fichier source associé : src/git_commit_release_notes_generator/ollama_client/base.py
+Fichier source associé : `src/git_commit_release_notes_generator/ollama_client/base.py`
 
 ## Description
 
-Ce module sert de base commune au client Ollama. Il définit les contrats et les éléments de fondation pour les intégrations avec le modèle.
+Définit la classe abstraite `LLMProvider` (`abc.ABC`), contrat commun à tous les adaptateurs de fournisseurs LLM (`OllamaProvider`, `OpenAIProvider`, `AnthropicProvider` dans [providers.md](providers.md)).
 
-## Rôle attendu
+## Méthodes du contrat
 
-- centraliser les interfaces de communication ;
-- préparer les appels HTTP ;
-- exposer une structure cohérente pour les autres sous-modules.
-
-## Utilisation
-
-Les modules spécialisés reposent sur cette base pour éviter de dupliquer la logique de transport et de gestion des erreurs.
+- `get_model()` : retourne le nom du modèle configuré pour ce fournisseur.
+- `call_chat_json(messages, json_schema, tracker=None)` : envoie une conversation avec contrainte JSON structurée et renvoie le dictionnaire parsé.
+- `list_models(timeout=3.0)` : renvoie la liste des modèles disponibles auprès du fournisseur.
+- `check_reachable(timeout=3.0, fetch_models=False, validate_model=False)` : vérifie la joignabilité et la validité de la configuration du fournisseur (retourne un `PingResult`).

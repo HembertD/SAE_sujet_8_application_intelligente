@@ -37,8 +37,17 @@ from git_commit_release_notes_generator.ollama_client.exceptions import (
     OllamaCallError,
 )
 from git_commit_release_notes_generator.ollama_client.mock_llm import mock_ollama_urlopen
+from git_commit_release_notes_generator.ollama_client.providers import get_provider
 
 logger = logging.getLogger(__name__)
+
+
+def _active_model_name() -> str:
+    """Retourne le nom du modèle actif selon le fournisseur configuré."""
+    try:
+        return get_provider().get_model()
+    except OllamaCallError:
+        return OLLAMA_MODEL
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "commit_message_system.txt"
 
@@ -102,7 +111,7 @@ class GenerationTracker:
 
     def __post_init__(self) -> None:
         if not self.model:
-            self.model = OLLAMA_MODEL
+            self.model = _active_model_name()
 
     def set_phase(self, phase: str, detail: str = "", force: bool = True) -> None:
         self.phase = phase
@@ -275,7 +284,7 @@ def track_generation(
 ) -> Iterator[GenerationTracker]:
     """Ouvre une session de suivi de tokens et durée pour les appels Ollama imbriqués."""
     tracker = GenerationTracker(
-        model=model or OLLAMA_MODEL,
+        model=model or _active_model_name(),
         on_progress=on_progress,
         stream=stream,
     )
@@ -341,15 +350,16 @@ def _apply_forced_type(msg: CommitMessage, forced_type: str | None) -> CommitMes
 
 @dataclass
 class PingResult:
-    """Résultat de la vérification de joignabilité d'Ollama.
+    """Résultat de la vérification de joignabilité du fournisseur LLM actif.
 
-    Permet à la fois l'accès par attributs (.reachable, .latency_ms, .error, .installed_models)
+    Permet à la fois l'accès par attributs (.reachable, .latency_ms, .error, .installed_models, .provider)
     et le déballage direct en tuple (reachable, error) pour une compatibilité totale.
     """
     reachable: bool
     error: str | None = None
     latency_ms: int = 0
     installed_models: list[str] = field(default_factory=list)
+    provider: str = ""
 
     def __iter__(self):
         return iter((self.reachable, self.error))
@@ -370,127 +380,53 @@ class PingResult:
             "latency_ms": self.latency_ms,
             "installed_models": self.installed_models,
         }
+        if self.provider:
+            data["provider"] = self.provider
         if self.error:
             data["error"] = self.error
         return data
 
 
 def list_ollama_models(timeout: float = _PING_TIMEOUT_S) -> list[str]:
-    """Renvoie les noms des modèles installés sur le serveur Ollama (`GET /api/tags`).
+    """Renvoie les noms des modèles disponibles pour le fournisseur LLM actif.
 
-    L'ordre renvoyé par le serveur est conservé et les doublons sont retirés.
-    Une liste vide signifie que le serveur répond mais qu'aucun modèle n'est
-    installé. Lève `OllamaCallError` si le serveur est injoignable ou si la
-    réponse n'est pas exploitable : l'appelant distingue ainsi « aucun modèle »
-    de « liste impossible à obtenir ».
+    Conserve le nom historique `list_ollama_models` pour compatibilité ascendante
+    et délègue à l'adaptateur actif (Ollama, OpenAI ou Anthropic).
     """
-    tags_url = f"{OLLAMA_BASE_URL.rstrip('/')}/api/tags"
-    request = urllib.request.Request(tags_url, headers={"User-Agent": "SmartCommit/1.0"})
-    try:
-        with _urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise OllamaCallError(f"Serveur Ollama non joignable à {OLLAMA_BASE_URL} : {e}") from e
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise OllamaCallError(f"Réponse illisible de {tags_url} : {e}") from e
-
-    raw_models = data.get("models") if isinstance(data, dict) else None
-    if not isinstance(raw_models, list):
-        raise OllamaCallError(f"Réponse inattendue de {tags_url} : champ 'models' absent.")
-
-    # Seuls les noms texte non vides sont retenus : un nom numérique ou null
-    # deviendrait un « modèle » que l'utilisateur pourrait choisir sans qu'il existe.
-    names = [
-        m["name"].strip()
-        for m in raw_models
-        if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip()
-    ]
-    return list(dict.fromkeys(names))
+    return get_provider().list_models(timeout=timeout)
 
 
 def check_ollama_reachable(
     timeout: float = _PING_TIMEOUT_S, fetch_models: bool = False, validate_model: bool = False
 ) -> PingResult:
-    """Vérifie la joignabilité du serveur Ollama et optionnellement les modèles installés.
+    """Vérifie la joignabilité du fournisseur LLM actif et optionnellement les modèles disponibles.
 
     Mesure la latence en millisecondes et retourne un PingResult.
     Peut être déballé comme un tuple `reachable, error = check_ollama_reachable()`
     ou manipulé avec ses attributs (`res.reachable`, `res.latency_ms`, `res.error`, `res.installed_models`).
     Ne lève jamais d'exception.
-
-    `validate_model=True` (implique `fetch_models=True`) vérifie en plus que
-    `OLLAMA_MODEL` (configuré via `.env`) figure bien dans la liste des modèles
-    installés sur le serveur, et échoue explicitement si ce n'est pas le cas,
-    *avant* de tenter une génération (plutôt que de découvrir l'absence du
-    modèle après coup, via une erreur HTTP 404 réactive lors de l'appel réel).
-    Un serveur joignable mais sans aucun modèle échoue aussi. Seul un échec de
-    lecture de `/api/tags` laisse passer : on ne conclut pas à l'absence d'un
-    modèle à partir d'une liste qu'on n'a pas pu lire.
     """
-    if validate_model:
-        fetch_models = True
-
-    start = time.perf_counter()
     try:
-        req = urllib.request.Request(
-            f"{OLLAMA_BASE_URL.rstrip('/')}/api/version",
-            headers={"User-Agent": "SmartCommit/1.0"},
-        )
-        with _urlopen(req, timeout=timeout) as resp:
-            _ = resp.read()
-        latency_ms = int((time.perf_counter() - start) * 1000)
-
-        installed_models: list[str] = []
-        models_known = False  # True si /api/tags a été lu, même vide
-        if fetch_models:
-            try:
-                installed_models = list_ollama_models(timeout=timeout)
-                models_known = True
-            except OllamaCallError as e:
-                logger.debug(f"Impossible de récupérer les modèles Ollama : {e}")
-
-        if validate_model and models_known and not installed_models:
-            return PingResult(
-                reachable=False,
-                error=(
-                    f"Aucun modèle n'est installé sur le serveur Ollama ({OLLAMA_BASE_URL}). "
-                    f"Lancez `ollama pull {OLLAMA_MODEL}` puis réessayez."
-                ),
-                latency_ms=latency_ms,
-                installed_models=installed_models,
-            )
-
-        if validate_model and models_known and OLLAMA_MODEL not in installed_models:
-            return PingResult(
-                reachable=False,
-                error=(
-                    f"Le modèle '{OLLAMA_MODEL}' n'est pas installé sur le serveur Ollama "
-                    f"({OLLAMA_BASE_URL}). Modèles disponibles : {', '.join(installed_models) or 'aucun'}. "
-                    f"Lancez `ollama pull {OLLAMA_MODEL}` ou vérifiez la variable OLLAMA_MODEL."
-                ),
-                latency_ms=latency_ms,
-                installed_models=installed_models,
-            )
-
-        return PingResult(reachable=True, latency_ms=latency_ms, installed_models=installed_models)
-    except urllib.error.URLError as e:
+        provider = get_provider()
+    except OllamaCallError as e:
         return PingResult(
             reachable=False,
-            error=f"Serveur Ollama non joignable à {OLLAMA_BASE_URL} : {e}",
+            error=str(e),
             latency_ms=0,
             installed_models=[],
+            provider=config.get_active_provider(),
         )
-    except Exception as e:
-        return PingResult(
-            reachable=False,
-            error=f"Serveur Ollama non joignable à {OLLAMA_BASE_URL} : {e}",
-            latency_ms=0,
-            installed_models=[],
-        )
+    return provider.check_reachable(
+        timeout=timeout,
+        fetch_models=fetch_models,
+        validate_model=validate_model,
+    )
 
 
-# Alias sémantique
+# Alias sémantiques
 ping_ollama = check_ollama_reachable
+list_llm_models = list_ollama_models
+check_llm_reachable = check_ollama_reachable
 
 
 def generate_commit_message(diff_files: list[DiffFile], feedback: str = "") -> CommitMessage:
@@ -705,97 +641,20 @@ def _consume_chat_response(
 
 
 def call_chat_json(messages: list[dict], json_schema: dict) -> dict:
-    """Appelle /api/chat avec un `format` JSON contraint et renvoie le contenu parsé.
+    """Appelle le fournisseur LLM actif avec une contrainte JSON structurée et renvoie le dict parsé.
 
-    Socle d'appel réutilisable par d'autres sous-modules ollama_client (ex:
-    résolution de conflits de merge, release notes, vision) qui ont besoin de
-    la même robustesse réseau avec un schéma JSON différent. Le mode `MOCK_AI`
-    est géré de manière transparente au niveau du transport HTTP (`_urlopen`).
+    Socle d'appel réutilisable par tous les sous-modules `ollama_client`
+    (messages de commit, résolution de conflits de merge, release notes, vision)
+    qui ont besoin de la même robustesse réseau avec un schéma JSON différent.
+    Le fournisseur est sélectionné via `LLM_PROVIDER` (`ollama` par défaut,
+    `openai` ou `anthropic`). Le mode `MOCK_AI` est géré de manière transparente
+    au niveau du transport HTTP (`_urlopen`).
     """
-    tracker = get_active_tracker()
-    use_stream = bool(tracker is not None and tracker.stream)
-    if tracker is not None:
-        tracker.begin_call(messages)
-
-    body = {
-        "model": OLLAMA_MODEL,
-        "messages": messages,
-        "stream": use_stream,
-        "format": json_schema,
-        # Sans ça, Ollama utilise sa fenêtre de contexte par défaut (souvent
-        # bien plus petite que la fenêtre native du modèle) et tronque
-        # silencieusement le début du diff sur les cas volumineux.
-        "options": {"num_ctx": OLLAMA_NUM_CTX},
-    }
-    request = urllib.request.Request(
-        url=f"{OLLAMA_BASE_URL}/api/chat",
-        data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
+    return get_provider().call_chat_json(
+        messages,
+        json_schema,
+        tracker=get_active_tracker(),
     )
-
-    try:
-        with _urlopen(request, timeout=OLLAMA_TIMEOUT_S) as response:
-            final_payload, content = _consume_chat_response(response, use_stream, tracker)
-    except urllib.error.HTTPError as e:
-        if tracker is not None:
-            tracker.abort_active_call()
-        # HTTPError est une sous-classe d'OSError : ce handler doit passer avant.
-        raw_error = ""
-        try:
-            raw_error = e.read().decode("utf-8", errors="replace")
-        except Exception:
-            raw_error = ""
-
-        error_detail = raw_error.strip()
-        try:
-            error_payload = json.loads(raw_error)
-            error_detail = str(
-                error_payload.get("error")
-                or error_payload.get("message")
-                or error_detail
-            ).strip()
-        except (json.JSONDecodeError, AttributeError, TypeError):
-            pass
-
-        if e.code == 404 and "model" in error_detail.lower():
-            raise OllamaCallError(
-                f"Le modèle '{OLLAMA_MODEL}' n'est pas installé sur le serveur Ollama "
-                f"({OLLAMA_BASE_URL}). Lancez `ollama pull {OLLAMA_MODEL}` "
-                "ou vérifiez la variable OLLAMA_MODEL."
-            ) from e
-
-        raise OllamaCallError(
-            f"Erreur HTTP {e.code} du serveur Ollama à {OLLAMA_BASE_URL} : "
-            f"{error_detail or e.reason}"
-        ) from e
-    except OSError as e:
-        if tracker is not None:
-            tracker.abort_active_call()
-        # OSError (pas seulement urllib.error.URLError) : un timeout survenant
-        # pendant la lecture de la reponse (apres connexion etablie) peut
-        # remonter comme un TimeoutError brut, non enveloppe par urllib.
-        # URLError est lui-meme une sous-classe d'OSError, donc ce handler
-        # couvre les deux cas sous une seule erreur applicative.
-        raise OllamaCallError(f"Impossible de joindre Ollama à {OLLAMA_BASE_URL} : {e}") from e
-    except json.JSONDecodeError as e:
-        if tracker is not None:
-            tracker.abort_active_call()
-        raise OllamaCallError(f"Réponse non-JSON depuis Ollama : {e}") from e
-    except OllamaCallError:
-        if tracker is not None:
-            tracker.abort_active_call()
-        raise
-
-    if tracker is not None:
-        tracker.finish_call(final_payload)
-
-    try:
-        return json.loads(content)
-    except json.JSONDecodeError as e:
-        raise MalformedResponseError(
-            content, f"Contenu non-JSON malgré le format contraint : {content!r}"
-        ) from e
 
 
 def _validate(raw: dict) -> str | None:

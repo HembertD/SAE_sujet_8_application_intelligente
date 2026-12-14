@@ -57,5 +57,6 @@ Précisions issues des commentaires retirés de `mock_client.go` :
 - `MockClient.ApplyConflict()` : Simule l'écriture d'une résolution validée (refusée si elle contient des marqueurs).
 - `MockClient.TakeSide()` : Simule la conservation d'une version entière (`kept` ou `deleted`), refusée pendant un rebase.
 - `MockClient.AbortOperation()` : Simule l'annulation de l'opération en cours.
+- `MockClient.CancelGeneration()` : Interrompt la génération simulée en cours : l'attente de `simulateGenerationStream` est interruptible et la génération renvoie `ErrGenerationCanceled`.
 - `extractForcedType()` : Détecte un type forcé dans la consigne de feedback via regex d'intention explicite (aligné sur `_extract_forced_type` de `llm.py`).
 

@@ -200,6 +200,7 @@ func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
 	f.stopDockerCalls++
 	return f.stopDockerRes, f.stopDockerErr
 }
+func (f *fakeViewClient) CancelGeneration() bool { return false }
 
 // withNullStdout redirige stdout vers /dev/null pendant les tests de rendu TUI.
 func withNullStdout(t *testing.T, fn func()) {

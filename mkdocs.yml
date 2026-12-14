@@ -35,6 +35,7 @@ nav:
               - Environnement: doc_src_files/bridge/env.md
               - Mock: doc_src_files/bridge/mock_client.md
               - Client Python: doc_src_files/bridge/python_client.md
+              - Annulation des générations: doc_src_files/bridge/cancel.md
               - Modèles: doc_src_files/bridge/models/types.md
               - Notifications: doc_src_files/bridge/notifications/notification.md
           - CLI Go:
@@ -65,6 +66,7 @@ nav:
               - Ollama:
                   - __init__: doc_src_files/git_commit_release_notes_generator/ollama_client/__init__.md
                   - base: doc_src_files/git_commit_release_notes_generator/ollama_client/base.md
+                  - providers: doc_src_files/git_commit_release_notes_generator/ollama_client/providers.md
                   - embedding: doc_src_files/git_commit_release_notes_generator/ollama_client/embedding.md
                   - exceptions: doc_src_files/git_commit_release_notes_generator/ollama_client/exceptions.md
                   - llm: doc_src_files/git_commit_release_notes_generator/ollama_client/llm.md
@@ -98,6 +100,7 @@ nav:
           - Contexte de merge: doc_test_files/test_git_wrapper_merge.md
           - Intégration Git wrapper (slow): doc_test_files/test_integration_git_wrapper_slow.md
           - Ollama LLM: doc_test_files/test_ollama_llm.md
+          - Fournisseurs LLM (multi-providers): doc_test_files/test_llm_providers.md
           - Ollama LLM (slow, réseau réel): doc_test_files/test_ollama_llm_slow.md
           - Mock IA: doc_test_files/test_mock_ai.md
           - Résolution de conflits: doc_test_files/test_conflict_resolver.md
@@ -109,6 +112,7 @@ nav:
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
               - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
+              - Fournisseurs LLM & secrets: doc_test_files/cli/llm_providers_test.md
               - Notifications: doc_test_files/cli/notification_test.md
               - Vues & UI: doc_test_files/cli/ui_views_test.md
               - Annulation IA: doc_test_files/cli/cancel_test.md
@@ -116,6 +120,7 @@ nav:
               - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
               - Choix du modèle: doc_test_files/cli/model_view_test.md
               - Progression temps réel: doc_test_files/cli/progress_test.md
+              - Annulation des générations: doc_test_files/cli/cancel_generation_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
               - Module Go: doc_test_files/cli/go_mod.md

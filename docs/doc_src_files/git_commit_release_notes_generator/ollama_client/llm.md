@@ -4,7 +4,7 @@ Fichier source associé : src/git_commit_release_notes_generator/ollama_client/l
 
 ## Description
 
-Ce module gère la génération du message de commit via Ollama. Il construit le résumé du diff, envoie une requête structurée à l’API de chat, valide la réponse JSON et la transforme en objet métier.
+Ce module gère la génération du message de commit via la couche LLM multi-fournisseurs (Ollama par défaut, OpenAI/ChatGPT et Anthropic/Claude via `providers.get_provider()`). Il construit le résumé du diff, délègue l’appel structuré au fournisseur actif via `call_chat_json()`, valide la réponse JSON et la transforme en objet métier `CommitMessage`.
 
 ## Flux de travail
 

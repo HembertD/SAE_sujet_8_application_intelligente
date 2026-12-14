@@ -49,6 +49,9 @@ func (p *PythonClient) SetCancelContext(ctx context.Context, cancel context.Canc
 func (p *PythonClient) ClearCancelContext() {
 	p.activeContext = nil
 	p.activeCancel = nil
+	// gen garde la fonction d'annulation de la génération LLM en cours
+	// (commit, release notes, résolution de conflit) : voir CancelGeneration.
+	gen generationCanceller
 }
 
 // NewPythonClient instancie un client communiquant avec le backend Python réel.
@@ -321,6 +324,10 @@ func resolvePythonBin(appRoot string) (string, error) {
 	return ResolvePythonBin(appRoot)
 }
 
+// generationWaitDelay borne l'attente après l'arrêt forcé du processus Python :
+// si un sous-processus garde stdout ouvert, Wait rend la main malgré tout.
+const generationWaitDelay = 2 * time.Second
+
 // buildPythonCommand prépare la commande Python avec PYTHONPATH et variables d'environnement applicatives.
 func (p *PythonClient) commandContext() context.Context {
 	if p.activeContext != nil {
@@ -330,6 +337,13 @@ func (p *PythonClient) commandContext() context.Context {
 }
 
 func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
+	return p.buildPythonCommandContext(context.Background(), args...)
+}
+
+// buildPythonCommandContext prépare la commande Python liée à ctx : annuler ctx
+// tue le processus, ce qui ferme sa connexion HTTP vers Ollama et arrête
+// l'inférence côté serveur.
+func (p *PythonClient) buildPythonCommandContext(ctx context.Context, args ...string) (*exec.Cmd, error) {
 	if p.pythonBinErr != nil {
 		return nil, p.pythonBinErr
 	}
@@ -350,6 +364,10 @@ func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	ctx := p.commandContext()
 	cmd := exec.CommandContext(ctx, p.pythonBin, fullArgs...)
 	cmd.Dir = p.repoRoot
+	if ctx.Done() != nil {
+		// Commande annulable (génération) : borne l'attente après l'arrêt forcé.
+		cmd.WaitDelay = generationWaitDelay
+	}
 
 	env := os.Environ()
 
@@ -399,21 +417,49 @@ func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	// L'URL distante reste stockée dans le .env pour pouvoir y revenir lorsque
 	// l'option est désactivée.
 	env = append(env,
+		fmt.Sprintf("LLM_PROVIDER=%s", ActiveProvider(cfg)),
+		fmt.Sprintf("LLM_REASONING_EFFORT=%s", NormalizeReasoningEffort(cfg.LLMReasoningEffort)),
 		fmt.Sprintf("OLLAMA_BASE_URL=%s", EffectiveOllamaBaseURL(cfg)),
 		fmt.Sprintf("OLLAMA_MODEL=%s", cfg.OllamaModel),
 		fmt.Sprintf("OLLAMA_TIMEOUT_S=%.0f", cfg.TimeoutS),
+		fmt.Sprintf("OPENAI_MODEL=%s", cfg.OpenAIModel),
+		fmt.Sprintf("OPENAI_BASE_URL=%s", cfg.OpenAIBaseURL),
+		fmt.Sprintf("ANTHROPIC_MODEL=%s", cfg.AnthropicModel),
+		fmt.Sprintf("ANTHROPIC_BASE_URL=%s", cfg.AnthropicBaseURL),
 		fmt.Sprintf("MOCK_AI=%s", mockAIStr),
 		fmt.Sprintf("USE_DOCKER_LLM=%t", cfg.DockerLLM),
 		fmt.Sprintf("GITELLIGENCE_APP_ROOT=%s", p.appRoot),
 		fmt.Sprintf("SMART_COMMIT_APP_ROOT=%s", p.appRoot),
 	)
+	// Les clés API sont transmises uniquement par variable d'environnement du
+	// sous-processus (jamais en arguments CLI ni logguées).
+	if cfg.LLMAPIKey != "" {
+		env = append(env, fmt.Sprintf("LLM_API_KEY=%s", cfg.LLMAPIKey))
+	}
+	if cfg.LLMModel != "" {
+		env = append(env, fmt.Sprintf("LLM_MODEL=%s", cfg.LLMModel))
+	}
+	if cfg.LLMBaseURL != "" {
+		env = append(env, fmt.Sprintf("LLM_BASE_URL=%s", cfg.LLMBaseURL))
+	}
+	if cfg.OpenAIAPIKey != "" {
+		env = append(env, fmt.Sprintf("OPENAI_API_KEY=%s", cfg.OpenAIAPIKey))
+	}
+	if cfg.AnthropicAPIKey != "" {
+		env = append(env, fmt.Sprintf("ANTHROPIC_API_KEY=%s", cfg.AnthropicAPIKey))
+	}
 	cmd.Env = env
 	return cmd, nil
 }
 
 // runPythonCommand exécute la commande Python et récupère stdout
 func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
-	cmd, err := p.buildPythonCommand(args...)
+	return p.runPythonCommandContext(context.Background(), args...)
+}
+
+// runPythonCommandContext exécute la commande Python, interrompue si ctx est annulé.
+func (p *PythonClient) runPythonCommandContext(ctx context.Context, args ...string) ([]byte, error) {
+	cmd, err := p.buildPythonCommandContext(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -439,9 +485,9 @@ type pythonStreamEnvelope struct {
 }
 
 // runPythonStreamingCommand exécute le backend Python avec --stream et remonte les événements de progression en temps réel.
-func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.GenerationProgress), args ...string) ([]byte, error) {
+func (p *PythonClient) runPythonStreamingCommand(ctx context.Context, onProgress func(models.GenerationProgress), args ...string) ([]byte, error) {
 	streamArgs := append(append([]string(nil), args...), "--stream")
-	cmd, err := p.buildPythonCommand(streamArgs...)
+	cmd, err := p.buildPythonCommandContext(ctx, streamArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -494,6 +540,9 @@ func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.Generati
 
 	scanErr := scanner.Err()
 	waitErr := cmd.Wait()
+	if ctx.Err() == context.Canceled {
+		return nil, ErrGenerationCanceled
+	}
 	if waitErr != nil {
 		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(waitErr, context.Canceled) {
 			return nil, ErrCancelled
@@ -508,6 +557,14 @@ func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.Generati
 	}
 
 	return finalPayload, nil
+}
+
+// CancelGeneration interrompt la génération LLM en cours en tuant le
+// sous-processus Python. La méthode de génération concernée renvoie alors
+// ErrGenerationCanceled. Renvoie false si aucune génération n'était en cours.
+// Aucun risque pour le dépôt : les générations ne modifient jamais Git.
+func (p *PythonClient) CancelGeneration() bool {
+	return p.gen.cancelCurrent()
 }
 
 // IsMock indique si le client est en mode test.
@@ -567,6 +624,9 @@ func (p *PythonClient) GenerateCommit(feedback string) (*models.CommitProposal, 
 
 // GenerateCommitWithProgress interroge le backend Python en mode streaming lorsque onProgress est fourni.
 func (p *PythonClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
+	ctx, done := p.gen.begin()
+	defer done()
+
 	args := []string{"--action", "generate-commit"}
 	if strings.TrimSpace(feedback) != "" {
 		args = append(args, "--feedback", feedback)
@@ -575,9 +635,9 @@ func (p *PythonClient) GenerateCommitWithProgress(feedback string, onProgress fu
 	var out []byte
 	var err error
 	if onProgress != nil {
-		out, err = p.runPythonStreamingCommand(onProgress, args...)
+		out, err = p.runPythonStreamingCommand(ctx, onProgress, args...)
 	} else {
-		out, err = p.runPythonCommand(args...)
+		out, err = p.runPythonCommandContext(ctx, args...)
 	}
 	if err != nil {
 		return nil, err
@@ -632,13 +692,16 @@ func (p *PythonClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNo
 
 // GetReleaseNotesWithProgress génère les notes de version en remontant la progression en temps réel.
 func (p *PythonClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	ctx, done := p.gen.begin()
+	defer done()
+
 	args := []string{"--action", "release-notes", "--from", fromTag, "--to", toTag}
 	var out []byte
 	var err error
 	if onProgress != nil {
-		out, err = p.runPythonStreamingCommand(onProgress, args...)
+		out, err = p.runPythonStreamingCommand(ctx, onProgress, args...)
 	} else {
-		out, err = p.runPythonCommand(args...)
+		out, err = p.runPythonCommandContext(ctx, args...)
 	}
 	if err != nil {
 		return nil, err
@@ -917,13 +980,16 @@ func (p *PythonClient) ResolveConflict(filePath string) (*models.ConflictResolut
 // ResolveConflictWithProgress interroge l'IA en mode streaming lorsque onProgress
 // est fourni, pour afficher la progression comme la génération de commit.
 func (p *PythonClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	ctx, done := p.gen.begin()
+	defer done()
+
 	args := []string{"--action", "resolve-conflict", "--file", filePath}
 	var out []byte
 	var err error
 	if onProgress != nil {
-		out, err = p.runPythonStreamingCommand(onProgress, args...)
+		out, err = p.runPythonStreamingCommand(ctx, onProgress, args...)
 	} else {
-		out, err = p.runPythonCommand(args...)
+		out, err = p.runPythonCommandContext(ctx, args...)
 	}
 	if err != nil {
 		return nil, err

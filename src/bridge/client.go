@@ -59,6 +59,12 @@ type BackendClient interface {
 	StartDockerOllama() (*models.ActionResult, error)
 	StopDockerOllama() (*models.ActionResult, error)
 
+	// CancelGeneration interrompt la génération LLM en cours (commit, release
+	// notes ou résolution de conflit), appelée depuis un autre goroutine que
+	// celui de la génération. Celle-ci renvoie alors ErrGenerationCanceled.
+	// Renvoie false si aucune génération n'était en cours.
+	CancelGeneration() bool
+
 	// Résolution des conflits (merge, rebase, cherry-pick, revert).
 	// Seules ApplyConflict, TakeSide et AbortOperation modifient le dépôt :
 	// l'interface ne les appelle qu'après confirmation explicite.
@@ -151,6 +157,14 @@ func (b *BridgeClient) IsDockerLLM() bool {
 		return true
 	}
 	return b.isDockerLLM
+}
+
+// CancelGeneration interrompt la génération en cours. Les deux délégués sont
+// sollicités : le mode mock peut avoir été basculé pendant la génération.
+func (b *BridgeClient) CancelGeneration() bool {
+	realCanceled := b.realClient.CancelGeneration()
+	mockCanceled := b.mockClient.CancelGeneration()
+	return realCanceled || mockCanceled
 }
 
 // GetRepoStatus délègue la récupération de l'état du dépôt au client actif

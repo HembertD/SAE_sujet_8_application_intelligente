@@ -44,13 +44,21 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 @pytest.fixture(autouse=True)
 def _isolate_test_environment(request, monkeypatch):
     """Garantit que les tests non-`slow` s'exécutent avec une configuration
-    par défaut neutre, totalement indépendante du fichier `.env` local du
-    développeur ou des variables d'environnement du shell.
+    par défaut neutre (Ollama par défaut, MOCK_AI=False et aucune clé API cloud active),
+    totalement indépendante du fichier `.env` local du développeur ou des variables
+    d'environnement du shell.
 
     Les tests marqués `@pytest.mark.slow` conservent la configuration réelle du
     serveur Ollama (seul `MOCK_AI` est forcé à False).
     """
     monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_PROVIDER", config.DEFAULT_LLM_PROVIDER)
+    monkeypatch.setattr(config, "LLM_API_KEY", "")
+    monkeypatch.setattr(config, "LLM_MODEL", "")
+    monkeypatch.setattr(config, "LLM_BASE_URL", "")
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", config.DEFAULT_REASONING_EFFORT)
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
     monkeypatch.delenv("MOCK_AI_TRACE_FILE", raising=False)
     monkeypatch.delenv("MOCK_AI_SCENARIO", raising=False)
     monkeypatch.delenv("MOCK_AI_CONTEXTUAL_RESPONSES", raising=False)

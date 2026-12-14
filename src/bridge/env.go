@@ -444,12 +444,464 @@ func ReadModelFromEnvFile(appRoot string) string {
 	return model
 }
 
+// LLMProviderInfo décrit un fournisseur LLM cloud pris en charge en mode "Par clé API".
+type LLMProviderInfo struct {
+	ID             string
+	DisplayName    string
+	DefaultBaseURL string
+	DefaultModel   string
+}
+
+// CloudProviders liste les fournisseurs cloud pris en charge (dans l'ordre d'affichage).
+var CloudProviders = []LLMProviderInfo{
+	{ID: "openai", DisplayName: "OpenAI (ChatGPT)", DefaultBaseURL: "https://api.openai.com/v1", DefaultModel: "gpt-4o-mini"},
+	{ID: "anthropic", DisplayName: "Anthropic (Claude)", DefaultBaseURL: "https://api.anthropic.com", DefaultModel: "claude-sonnet-4-20250514"},
+	{ID: "gemini", DisplayName: "Google Gemini", DefaultBaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", DefaultModel: "gemini-2.5-flash"},
+	{ID: "groq", DisplayName: "Groq", DefaultBaseURL: "https://api.groq.com/openai/v1", DefaultModel: "llama-3.3-70b-versatile"},
+	{ID: "openrouter", DisplayName: "OpenRouter", DefaultBaseURL: "https://openrouter.ai/api/v1", DefaultModel: "openai/gpt-4o-mini"},
+	{ID: "xai", DisplayName: "xAI (Grok)", DefaultBaseURL: "https://api.x.ai/v1", DefaultModel: "grok-2-latest"},
+	{ID: "deepseek", DisplayName: "DeepSeek", DefaultBaseURL: "https://api.deepseek.com/v1", DefaultModel: "deepseek-chat"},
+	{ID: "mistral", DisplayName: "Mistral AI", DefaultBaseURL: "https://api.mistral.ai/v1", DefaultModel: "mistral-small-latest"},
+	{ID: "perplexity", DisplayName: "Perplexity", DefaultBaseURL: "https://api.perplexity.ai", DefaultModel: "sonar"},
+	{ID: "fireworks", DisplayName: "Fireworks AI", DefaultBaseURL: "https://api.fireworks.ai/inference/v1", DefaultModel: "accounts/fireworks/models/llama-v3p3-70b-instruct"},
+	{ID: "huggingface", DisplayName: "Hugging Face", DefaultBaseURL: "https://router.huggingface.co/v1", DefaultModel: "meta-llama/Llama-3.3-70B-Instruct"},
+}
+
+func isHex32(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// DetectProviderFromAPIKey détecte automatiquement le fournisseur LLM à partir
+// du préfixe de la clé API collée par l'utilisateur. Renvoie "" si le préfixe
+// n'est pas standard (ex: Mistral AI ou proxy personnalisé).
+func DetectProviderFromAPIKey(apiKey string) string {
+	key := strings.TrimSpace(apiKey)
+	if key == "" {
+		return ""
+	}
+	switch {
+	case strings.HasPrefix(key, "sk-ant-"):
+		return "anthropic"
+	case strings.HasPrefix(key, "sk-or-"):
+		return "openrouter"
+	case strings.HasPrefix(key, "AIza") || strings.HasPrefix(key, "AQ."):
+		return "gemini"
+	case strings.HasPrefix(key, "gsk_"):
+		return "groq"
+	case strings.HasPrefix(key, "xai-"):
+		return "xai"
+	case strings.HasPrefix(key, "pplx-"):
+		return "perplexity"
+	case strings.HasPrefix(key, "fw_"):
+		return "fireworks"
+	case strings.HasPrefix(key, "hf_"):
+		return "huggingface"
+	case strings.HasPrefix(key, "sk-proj-") || strings.HasPrefix(key, "sk-svcacct-") || strings.HasPrefix(key, "sk-admin-"):
+		return "openai"
+	case strings.HasPrefix(key, "sk-") && isHex32(key[3:]):
+		return "deepseek"
+	case strings.HasPrefix(key, "sk-"):
+		return "openai"
+	default:
+		return ""
+	}
+}
+
+// LookupCloudProvider renvoie les métadonnées d'un fournisseur cloud connu.
+func LookupCloudProvider(provider string) (LLMProviderInfo, bool) {
+	target := strings.ToLower(strings.TrimSpace(provider))
+	for _, info := range CloudProviders {
+		if info.ID == target {
+			return info, true
+		}
+	}
+	return LLMProviderInfo{}, false
+}
+
+// NormalizeReasoningEffort normalise le niveau d'effort / thinking vers
+// auto, off, low, medium, high ou max (accepte aussi min, ultra, none, true/false).
+func NormalizeReasoningEffort(val string) string {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "", "auto", "default":
+		return "auto"
+	case "off", "none", "false", "0", "non":
+		return "off"
+	case "low", "min", "minimal", "faible":
+		return "low"
+	case "medium", "med", "moyen", "on", "true", "1":
+		return "medium"
+	case "high", "eleve", "élevé":
+		return "high"
+	case "max", "ultra", "xhigh", "maximal":
+		return "max"
+	default:
+		return "auto"
+	}
+}
+
+// ReasoningEffortDisplayName renvoie un libellé lisible pour l'effort / thinking.
+func ReasoningEffortDisplayName(effort string) string {
+	switch NormalizeReasoningEffort(effort) {
+	case "off":
+		return "Désactivé (off)"
+	case "low":
+		return "Faible / Min (low)"
+	case "medium":
+		return "Moyen (medium)"
+	case "high":
+		return "Élevé (high)"
+	case "max":
+		return "Maximal / Ultra (max)"
+	default:
+		return "Auto (défaut du modèle)"
+	}
+}
+
+// WriteReasoningEffortSetting enregistre LLM_REASONING_EFFORT dans le fichier .env applicatif.
+func WriteReasoningEffortSetting(appRoot, effort string) error {
+	cleanPath := FindAppEnvPath(appRoot)
+	dir := filepath.Dir(cleanPath)
+
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+
+	normalized := NormalizeReasoningEffort(effort)
+	found := false
+	var newLines []string
+	if existing, errRead := os.ReadFile(cleanPath); errRead == nil {
+		scanner := bufio.NewScanner(bytes.NewReader(existing))
+		for scanner.Scan() {
+			line := scanner.Text()
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "LLM_REASONING_EFFORT=") {
+				newLines = append(newLines, fmt.Sprintf("LLM_REASONING_EFFORT=%s", normalized))
+				found = true
+			} else {
+				newLines = append(newLines, line)
+			}
+		}
+	}
+
+	if !found {
+		newLines = append(newLines, fmt.Sprintf("\n# Effort de raisonnement / thinking (auto, off, low, medium, high, max)\nLLM_REASONING_EFFORT=%s", normalized))
+	}
+
+	content := strings.Join(newLines, "\n")
+	if !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+
+	_ = os.Setenv("LLM_REASONING_EFFORT", normalized)
+	return os.WriteFile(cleanPath, []byte(content), 0644)
+}
+
+// MaskAPIKey masque une clé API pour l'affichage utilisateur (jamais en clair).
+func MaskAPIKey(key string) string {
+	cleaned := strings.TrimSpace(key)
+	if cleaned == "" {
+		return "(non configurée)"
+	}
+	if len(cleaned) <= 8 {
+		return "••••"
+	}
+	return cleaned[:4] + "••••" + cleaned[len(cleaned)-4:]
+}
+
+// ActiveProvider renvoie le nom normalisé du fournisseur LLM actif ("ollama" par défaut,
+// ou déduit automatiquement de LLM_API_KEY si LLM_PROVIDER est vide ou "auto").
+func ActiveProvider(cfg *models.ConfigResponse) string {
+	if cfg == nil {
+		return "ollama"
+	}
+	p := strings.ToLower(strings.TrimSpace(cfg.LLMProvider))
+	if p == "" || p == "auto" {
+		if detected := DetectProviderFromAPIKey(cfg.LLMAPIKey); detected != "" {
+			return detected
+		}
+		return "ollama"
+	}
+	return p
+}
+
+// ProviderDisplayName renvoie un libellé lisible pour le fournisseur LLM.
+func ProviderDisplayName(provider string) string {
+	p := strings.ToLower(strings.TrimSpace(provider))
+	if p == "" || p == "ollama" {
+		return "Ollama"
+	}
+	if info, ok := LookupCloudProvider(p); ok {
+		return info.DisplayName
+	}
+	return provider
+}
+
+// ActiveAPIKey renvoie la clé API active pour le fournisseur courant.
+func ActiveAPIKey(cfg *models.ConfigResponse) string {
+	if cfg == nil {
+		return ""
+	}
+	provider := ActiveProvider(cfg)
+	if provider == "openai" && strings.TrimSpace(cfg.OpenAIAPIKey) != "" {
+		return strings.TrimSpace(cfg.OpenAIAPIKey)
+	}
+	if provider == "anthropic" && strings.TrimSpace(cfg.AnthropicAPIKey) != "" {
+		return strings.TrimSpace(cfg.AnthropicAPIKey)
+	}
+	return strings.TrimSpace(cfg.LLMAPIKey)
+}
+
+// ActiveBaseURL renvoie l'URL effective du fournisseur LLM actif.
+func ActiveBaseURL(cfg *models.ConfigResponse) string {
+	if cfg == nil {
+		return ""
+	}
+	provider := ActiveProvider(cfg)
+	if provider == "ollama" {
+		return EffectiveOllamaBaseURL(cfg)
+	}
+	if strings.TrimSpace(cfg.LLMBaseURL) != "" {
+		return strings.TrimSpace(cfg.LLMBaseURL)
+	}
+	if provider == "openai" && strings.TrimSpace(cfg.OpenAIBaseURL) != "" {
+		return strings.TrimSpace(cfg.OpenAIBaseURL)
+	}
+	if provider == "anthropic" && strings.TrimSpace(cfg.AnthropicBaseURL) != "" {
+		return strings.TrimSpace(cfg.AnthropicBaseURL)
+	}
+	if info, ok := LookupCloudProvider(provider); ok {
+		return info.DefaultBaseURL
+	}
+	return ""
+}
+
+// ActiveModel renvoie le modèle configuré pour le fournisseur LLM actif.
+func ActiveModel(cfg *models.ConfigResponse) string {
+	if cfg == nil {
+		return ""
+	}
+	if sessionModel != "" {
+		return sessionModel
+	}
+	provider := ActiveProvider(cfg)
+	if provider == "ollama" {
+		return cfg.OllamaModel
+	}
+	if strings.TrimSpace(cfg.LLMModel) != "" {
+		return strings.TrimSpace(cfg.LLMModel)
+	}
+	if provider == "openai" && strings.TrimSpace(cfg.OpenAIModel) != "" {
+		return cfg.OpenAIModel
+	}
+	if provider == "anthropic" && strings.TrimSpace(cfg.AnthropicModel) != "" {
+		return cfg.AnthropicModel
+	}
+	if info, ok := LookupCloudProvider(provider); ok {
+		return info.DefaultModel
+	}
+	return cfg.OllamaModel
+}
+
+// WriteLLMKeyConfig enregistre la configuration en mode "Par clé API" (ou repasse en
+// mode "Par URL" / Ollama) dans le fichier .env applicatif.
+func WriteLLMKeyConfig(appRoot, provider, apiKey, model, baseURL string) error {
+	cleanPath := FindAppEnvPath(appRoot)
+	dir := filepath.Dir(cleanPath)
+
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+
+	updates := map[string]string{}
+	if p := strings.ToLower(strings.TrimSpace(provider)); p != "" {
+		updates["LLM_PROVIDER"] = p
+	}
+	if apiKey == "clear" {
+		updates["LLM_API_KEY"] = ""
+	} else if strings.TrimSpace(apiKey) != "" {
+		updates["LLM_API_KEY"] = strings.TrimSpace(apiKey)
+	}
+	if model == "clear" {
+		updates["LLM_MODEL"] = ""
+	} else if strings.TrimSpace(model) != "" {
+		updates["LLM_MODEL"] = strings.TrimSpace(model)
+	}
+	if baseURL == "clear" {
+		updates["LLM_BASE_URL"] = ""
+	} else if strings.TrimSpace(baseURL) != "" {
+		updates["LLM_BASE_URL"] = strings.TrimSpace(baseURL)
+	}
+
+	written := map[string]bool{}
+	var newLines []string
+	if existing, errRead := os.ReadFile(cleanPath); errRead == nil {
+		scanner := bufio.NewScanner(bytes.NewReader(existing))
+		for scanner.Scan() {
+			line := scanner.Text()
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") || !strings.Contains(trimmed, "=") {
+				newLines = append(newLines, line)
+				continue
+			}
+			parts := strings.SplitN(trimmed, "=", 2)
+			key := strings.TrimSpace(parts[0])
+			if newVal, ok := updates[key]; ok {
+				newLines = append(newLines, fmt.Sprintf("%s=%s", key, newVal))
+				written[key] = true
+			} else {
+				newLines = append(newLines, line)
+			}
+		}
+	}
+
+	orderedKeys := []string{"LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_BASE_URL"}
+	var added []string
+	for _, k := range orderedKeys {
+		if val, ok := updates[k]; ok && !written[k] {
+			added = append(added, fmt.Sprintf("%s=%s", k, val))
+		}
+	}
+	if len(added) > 0 {
+		newLines = append(newLines, "\n# Configuration fournisseur LLM (mode par clé API)")
+		newLines = append(newLines, added...)
+	}
+
+	content := strings.Join(newLines, "\n")
+	if !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+
+	for k, v := range updates {
+		if v == "" {
+			_ = os.Unsetenv(k)
+		} else {
+			_ = os.Setenv(k, v)
+		}
+	}
+	sessionModel = ""
+
+	return os.WriteFile(cleanPath, []byte(content), 0644)
+}
+
+// WriteLLMProviderSettings met à jour les paramètres de fournisseur LLM dans le .env applicatif
+// sans écraser les autres réglages. Un champ clé API vide conserve la valeur existante ;
+// passer "clear" pour la vider explicitement.
+func WriteLLMProviderSettings(appRoot, provider, openaiKey, openaiModel, openaiBaseURL, anthropicKey, anthropicModel, anthropicBaseURL string) error {
+	cleanPath := FindAppEnvPath(appRoot)
+	dir := filepath.Dir(cleanPath)
+
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+
+	updates := map[string]string{}
+	if p := strings.ToLower(strings.TrimSpace(provider)); p != "" {
+		updates["LLM_PROVIDER"] = p
+	}
+	if openaiKey == "clear" {
+		updates["OPENAI_API_KEY"] = ""
+	} else if strings.TrimSpace(openaiKey) != "" {
+		updates["OPENAI_API_KEY"] = strings.TrimSpace(openaiKey)
+	}
+	if strings.TrimSpace(openaiModel) != "" {
+		updates["OPENAI_MODEL"] = strings.TrimSpace(openaiModel)
+	}
+	if strings.TrimSpace(openaiBaseURL) != "" {
+		updates["OPENAI_BASE_URL"] = strings.TrimSpace(openaiBaseURL)
+	}
+	if anthropicKey == "clear" {
+		updates["ANTHROPIC_API_KEY"] = ""
+	} else if strings.TrimSpace(anthropicKey) != "" {
+		updates["ANTHROPIC_API_KEY"] = strings.TrimSpace(anthropicKey)
+	}
+	if strings.TrimSpace(anthropicModel) != "" {
+		updates["ANTHROPIC_MODEL"] = strings.TrimSpace(anthropicModel)
+	}
+	if strings.TrimSpace(anthropicBaseURL) != "" {
+		updates["ANTHROPIC_BASE_URL"] = strings.TrimSpace(anthropicBaseURL)
+	}
+
+	written := map[string]bool{}
+	var newLines []string
+	if existing, errRead := os.ReadFile(cleanPath); errRead == nil {
+		scanner := bufio.NewScanner(bytes.NewReader(existing))
+		for scanner.Scan() {
+			line := scanner.Text()
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") || !strings.Contains(trimmed, "=") {
+				newLines = append(newLines, line)
+				continue
+			}
+			parts := strings.SplitN(trimmed, "=", 2)
+			key := strings.TrimSpace(parts[0])
+			if newVal, ok := updates[key]; ok {
+				newLines = append(newLines, fmt.Sprintf("%s=%s", key, newVal))
+				written[key] = true
+			} else {
+				newLines = append(newLines, line)
+			}
+		}
+	}
+
+	orderedKeys := []string{
+		"LLM_PROVIDER",
+		"OPENAI_API_KEY",
+		"OPENAI_MODEL",
+		"OPENAI_BASE_URL",
+		"ANTHROPIC_API_KEY",
+		"ANTHROPIC_MODEL",
+		"ANTHROPIC_BASE_URL",
+	}
+	var added []string
+	for _, k := range orderedKeys {
+		if val, ok := updates[k]; ok && !written[k] {
+			added = append(added, fmt.Sprintf("%s=%s", k, val))
+		}
+	}
+	if len(added) > 0 {
+		newLines = append(newLines, "\n# Configuration fournisseur LLM")
+		newLines = append(newLines, added...)
+	}
+
+	content := strings.Join(newLines, "\n")
+	if !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+
+	// Synchroniser les variables d'environnement du processus courant
+	for k, v := range updates {
+		if v == "" {
+			_ = os.Unsetenv(k)
+		} else {
+			_ = os.Setenv(k, v)
+		}
+	}
+	sessionModel = ""
+
+	return os.WriteFile(cleanPath, []byte(content), 0644)
+}
+
 // LoadConfigFromEnv lit la configuration depuis le fichier .env applicatif et renvoie une structure ConfigResponse.
 func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse {
 	cfg := &models.ConfigResponse{
 		Success:             true,
+		LLMProvider:         "ollama",
+		LLMReasoningEffort:  "auto",
 		OllamaBaseURL:       "http://10.22.28.190:11434",
 		OllamaModel:         "gemma4:26b",
+		OpenAIModel:         "gpt-4o-mini",
+		OpenAIBaseURL:       "https://api.openai.com/v1",
+		AnthropicModel:      "claude-sonnet-4-20250514",
+		AnthropicBaseURL:    "https://api.anthropic.com",
 		TimeoutS:            300.0,
 		MockInterface:       isMockActive,
 		MockAI:              ReadMockAISettingFromEnv(appRoot),
@@ -466,6 +918,7 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 	_ = os.Remove(filepath.Join(filepath.Dir(envPath), "src", ".env"))
 	_ = os.Remove(filepath.Join(filepath.Dir(envPath), "src", ".env.exemple"))
 
+	hasExplicitProvider := false
 	data, err := readAppEnvFile(envPath)
 	if err == nil {
 		scanner := bufio.NewScanner(bytes.NewReader(data))
@@ -479,6 +932,27 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 				k := strings.TrimSpace(parts[0])
 				v := strings.Trim(strings.TrimSpace(parts[1]), "\"'")
 				switch k {
+				case "LLM_PROVIDER":
+					if v != "" {
+						cfg.LLMProvider = strings.ToLower(v)
+						hasExplicitProvider = true
+					}
+				case "LLM_API_KEY":
+					if v != "" {
+						cfg.LLMAPIKey = v
+					}
+				case "LLM_MODEL":
+					if v != "" {
+						cfg.LLMModel = v
+					}
+				case "LLM_BASE_URL":
+					if v != "" {
+						cfg.LLMBaseURL = v
+					}
+				case "LLM_REASONING_EFFORT":
+					if v != "" {
+						cfg.LLMReasoningEffort = NormalizeReasoningEffort(v)
+					}
 				case "OLLAMA_BASE_URL":
 					if v != "" {
 						cfg.OllamaBaseURL = v
@@ -486,6 +960,30 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 				case "OLLAMA_MODEL":
 					if v != "" {
 						cfg.OllamaModel = v
+					}
+				case "OPENAI_API_KEY":
+					if v != "" {
+						cfg.OpenAIAPIKey = v
+					}
+				case "OPENAI_MODEL":
+					if v != "" {
+						cfg.OpenAIModel = v
+					}
+				case "OPENAI_BASE_URL":
+					if v != "" {
+						cfg.OpenAIBaseURL = v
+					}
+				case "ANTHROPIC_API_KEY":
+					if v != "" {
+						cfg.AnthropicAPIKey = v
+					}
+				case "ANTHROPIC_MODEL":
+					if v != "" {
+						cfg.AnthropicModel = v
+					}
+				case "ANTHROPIC_BASE_URL":
+					if v != "" {
+						cfg.AnthropicBaseURL = v
 					}
 				case "OLLAMA_TIMEOUT_S":
 					var t float64
@@ -516,6 +1014,56 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 			}
 		}
 	}
+
+	// Surcharge optionnelle par l'environnement système (prioritaire sur .env)
+	if v := strings.TrimSpace(os.Getenv("LLM_PROVIDER")); v != "" {
+		cfg.LLMProvider = strings.ToLower(v)
+		hasExplicitProvider = true
+	}
+	if v := strings.TrimSpace(os.Getenv("LLM_API_KEY")); v != "" {
+		cfg.LLMAPIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("LLM_MODEL")); v != "" {
+		cfg.LLMModel = v
+	}
+	if v := strings.TrimSpace(os.Getenv("LLM_BASE_URL")); v != "" {
+		cfg.LLMBaseURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("LLM_REASONING_EFFORT")); v != "" {
+		cfg.LLMReasoningEffort = NormalizeReasoningEffort(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("OPENAI_API_KEY")); v != "" {
+		cfg.OpenAIAPIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("OPENAI_MODEL")); v != "" {
+		cfg.OpenAIModel = v
+	}
+	if v := strings.TrimSpace(os.Getenv("OPENAI_BASE_URL")); v != "" {
+		cfg.OpenAIBaseURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")); v != "" {
+		cfg.AnthropicAPIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ANTHROPIC_MODEL")); v != "" {
+		cfg.AnthropicModel = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ANTHROPIC_BASE_URL")); v != "" {
+		cfg.AnthropicBaseURL = v
+	}
+
+	// Si LLM_PROVIDER n'est pas explicite (ou vaut "auto") mais qu'une clé unique LLM_API_KEY
+	// est fournie, détecter automatiquement le fournisseur correspondant.
+	if (!hasExplicitProvider || cfg.LLMProvider == "auto") && strings.TrimSpace(cfg.LLMAPIKey) != "" {
+		if detected := DetectProviderFromAPIKey(cfg.LLMAPIKey); detected != "" {
+			cfg.LLMProvider = detected
+		} else if cfg.LLMProvider == "auto" {
+			cfg.LLMProvider = "ollama"
+		}
+	}
+
+	cfg.LLMAPIKeySet = strings.TrimSpace(cfg.LLMAPIKey) != ""
+	cfg.OpenAIAPIKeySet = strings.TrimSpace(cfg.OpenAIAPIKey) != ""
+	cfg.AnthropicAPIKeySet = strings.TrimSpace(cfg.AnthropicAPIKey) != ""
 
 	if sessionModel != "" {
 		cfg.OllamaModel = sessionModel

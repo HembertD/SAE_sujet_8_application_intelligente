@@ -202,6 +202,21 @@ func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
 }
 func (f *fakeViewClient) CancelGeneration() bool { return false }
 
+func (f *fakeViewClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
+	return f.GetSprintReportSync(sprintNumber, since, until)
+}
+
+func (f *fakeViewClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	return &models.SprintReportResponse{
+		Success:      true,
+		SprintNumber: sprintNumber,
+		Since:        since,
+		Until:        until,
+		Markdown:     "# Sprint #1\n\nMock sprint report",
+		CommitCount:  0,
+	}, nil
+}
+
 // withNullStdout redirige stdout vers /dev/null pendant les tests de rendu TUI.
 func withNullStdout(t *testing.T, fn func()) {
 	t.Helper()

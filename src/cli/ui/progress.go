@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/signal"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"gitelligence-bridge/models"
@@ -86,26 +84,10 @@ var activeProgress struct {
 	current *LiveProgress
 }
 
-var installSignalOnce sync.Once
-
-// watchCancel installe un gestionnaire SIGINT/SIGTERM qui annule la génération
-// en cours au lieu de terminer brutalement le CLI. Les touches 'q'/'Esc' sont
-// gérées par le sélecteur de menu ; pendant la génération, Ctrl+C suffit.
+// watchCancel enregistre le panneau comme génération active. La gestion des
+// signaux système est centralisée dans main.go : aucun abonnement ni goroutine
+// supplémentaire n'est créé ici.
 func (lp *LiveProgress) watchCancel() {
-	installSignalOnce.Do(func() {
-		ch := make(chan os.Signal, 1)
-		signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
-		go func() {
-			for range ch {
-				activeProgress.Lock()
-				current := activeProgress.current
-				activeProgress.Unlock()
-				if current != nil {
-					current.cancel()
-				}
-			}
-		}()
-	})
 	activeProgress.Lock()
 	activeProgress.current = lp
 	activeProgress.Unlock()

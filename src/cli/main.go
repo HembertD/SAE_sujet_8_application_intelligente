@@ -66,19 +66,13 @@ func main() {
 		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
 	}
 
-	// Gestion rigoureuse des signaux OS pour restaurer le terminal (Ctrl+C)
-	sigChan := make(chan os.Signal, 1)
+	// Gestion centralisée des signaux OS : un seul abonnement pour tout le
+	// programme. Le premier Ctrl+C annule une génération en cours, le second
+	// quitte normalement le CLI.
+	sigChan := make(chan os.Signal, 2)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-sigChan
-		// Si une génération IA est en cours, son contexte est annulé et la
-		// vue affiche « Génération annulée » avant de revenir au menu (issue #83).
-		if ui.CancelActiveGeneration() {
-			return
-		}
-		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
-		os.Exit(0)
-	}()
+	defer signal.Stop(sigChan)
+	go handleSystemSignals(sigChan)
 	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
 
 	forceMockInterface := *mockInterfaceFlag
@@ -172,5 +166,17 @@ func main() {
 		default:
 			// Option non reconnue, retour direct au menu
 		}
+	}
+}
+
+// handleSystemSignals annule une génération au premier signal puis quitte
+// proprement le CLI lorsqu'un signal survient sans génération active.
+func handleSystemSignals(signals <-chan os.Signal) {
+	for range signals {
+		if ui.CancelActiveGeneration() {
+			continue
+		}
+		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
+		os.Exit(0)
 	}
 }

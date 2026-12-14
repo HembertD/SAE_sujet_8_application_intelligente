@@ -73,6 +73,7 @@ nav:
         - Prompt système: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/commit_message_system.md
         - Prompt résolution de conflit: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/conflict_resolution_system.md
         - Prompt release notes: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/release_notes_system.md
+        - Prompt sprint report: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/sprint_report_system.md
         - Prompt description d'image: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/image_description_system.md
       - Services:
         - __init__: doc_src_files/git_commit_release_notes_generator/service/__init__.md

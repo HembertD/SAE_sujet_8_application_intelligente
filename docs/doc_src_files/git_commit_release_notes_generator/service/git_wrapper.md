@@ -43,6 +43,16 @@ Représente un commit de l'historique Git, avec son SHA, message, auteur, date e
 
 Récupère l'historique complet ou récent des commits avec leurs tags associés pour alimenter le sélecteur interactif TUI.
 
+### `get_commits_since`
+
+Récupère les commits sur une plage de dates avec stat (fichiers modifiés).
+
+`since` : date de début (ex: "2024-01-01" ou "7 days ago").
+`until` : date de fin optionnelle (ex: "2024-01-07" ou "now").
+`limit` : nombre maximum de commits (0 = illimité).
+
+Retourne une liste de `CommitInfo` avec un champ `stat` supplémentaire contenant la sortie de `git log --stat` pour chaque commit.
+
 ### Diff textuel des documents riches (`.docx`, `.pdf`)
 
 Pour que l'IA puisse "lire" les changements dans des formats que Git traite nativement comme des binaires opaques, `get_staged_diff()` tente une conversion en diff textuel avant de se rabattre sur une entrée binaire sans contenu :

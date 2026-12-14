@@ -67,6 +67,7 @@ func TestConfigAIWizardOllamaAndCloudFullFlow(t *testing.T) {
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
 	sendKey(app, "down")
 	sendKey(app, "enter")
+	sendKey(app, "ctrl+u")
 	for _, r := range "sk-testkey1234567890" {
 		sendKey(app, string(r))
 	}

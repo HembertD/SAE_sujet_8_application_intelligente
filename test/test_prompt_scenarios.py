@@ -175,6 +175,14 @@ def test_check_image_description_matches_whole_words():
     assert any("mot attendu absent" in issue for issue in issues), issues
 
 
+
+def test_check_image_description_requires_change_nature():
+    # Une image supprimée décrite sans dire qu'elle a été supprimée (cas réel sur gemma-4-26b-a4b-it).
+    scenario = _scenario(VISION_SCENARIOS, "deleted_square")
+    issues = check_image_description("Un carré jaune uni sur fond blanc.", scenario)
+    assert any("suppr" in issue for issue in issues), issues
+    assert check_image_description("Suppression d'un carré jaune sur fond blanc.", scenario) == []
+
 # --- Script de métriques -------------------------------------------------------------
 
 

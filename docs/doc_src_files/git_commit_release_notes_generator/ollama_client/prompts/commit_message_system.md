@@ -23,9 +23,9 @@ Il est utilisé par le module [llm.md](../llm.md) comme contexte système avant 
 
 Mesuré par [run_metrics.md](../../../../doc_scripts_files/run_metrics.md) avec les contrôles de [prompt_scenarios.md](../../../../doc_test_files/fixtures/prompt_scenarios.md). Consignes ajoutées :
 
-- distinction `refactor` / `fix` : une restructuration qui change un résultat (arrondi, condition) est un `fix` ;
-- `docs` pour un diff limité à la documentation (même une seule faute de frappe), `test` pour un diff limité aux tests, `ci` pour les pipelines d'intégration continue ;
-- diff mixte : type du changement principal (des tests ou de la doc qui accompagnent une fonctionnalité restent un `feat`) ;
+- choix du type en deux étapes ordonnées : d'abord les chemins des fichiers (documentation seule → `docs`, tests seuls → `test`, puis `ci`, `build`, `chore`), ensuite l'effet du code applicatif (`fix`, `refactor`, `perf`, `feat`). Ajouté après une mesure où le modèle choisissait `feat` dès que le diff « ajoutait » quelque chose, y compris pour une faute de frappe du README ou de nouveaux tests ;
+- `feat` n'est jamais le choix par défaut ; une restructuration qui change un résultat (arrondi, condition) est un `fix` ;
+- diff mixte : c'est le code applicatif qui décide (des tests qui accompagnent une fonctionnalité restent un `feat`) ;
 - scope en un seul mot en minuscules ;
 - subject en français même si le code est commenté en anglais, au plus 72 caractères (la limite que `_validate` impose déjà : la dire au modèle évite un retry), commençant par une minuscule, sans répéter le type ;
 - body en français, sans répéter le subject.

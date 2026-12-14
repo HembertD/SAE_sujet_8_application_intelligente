@@ -15,7 +15,7 @@ Chaque contrôle est une fonction pure qui renvoie la liste des problèmes const
 | Commit | `COMMIT_SCENARIOS` : faute de frappe d'un caractère (`docs`), correctif dans du code commenté en anglais (`fix`), gros diff de 12 fichiers (`feat`) | type attendu, subject en français et sans majuscule initiale, type non répété dans le subject, scope en un seul mot, body en français et différent du subject |
 | Release notes | `RELEASE_SCENARIOS` : commits mixtes, correctifs seuls, messages non conventionnels (merge, `WIP`) | titre exact avec les tags, seules les 3 sections prévues, aucune section vide, pas de bloc ```` ``` ````, aucun commit oublié ni inventé, chaque commit dans la bonne section, contenu en français |
 | Conflits | `CONFLICT_SCENARIOS` : deux imports indépendants, timeout contradictoire, corps de fonction indenté avec contexte, liste Markdown | intentions des deux côtés conservées, contexte non dupliqué, fichier Python valide après réinsertion (`ast.parse`), incompatibilité signalée, explication en français |
-| Images | `VISION_SCENARIOS` : disque rouge ajouté, carré bleu devenu vert, carré jaune supprimé | 2 phrases au plus, 300 caractères au plus, en français, couleurs et formes attendues présentes (comparaison mot à mot) |
+| Images | `VISION_SCENARIOS` : disque rouge ajouté, carré bleu devenu vert, carré jaune supprimé | 2 phrases au plus, 300 caractères au plus, en français, nature du changement (ajout / suppression) et couleurs et formes attendues présentes (comparaison mot à mot) |
 
 ## Points clés
 

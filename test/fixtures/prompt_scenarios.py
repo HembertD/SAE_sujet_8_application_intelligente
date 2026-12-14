@@ -414,7 +414,7 @@ VISION_SCENARIOS: list[VisionScenario] = [
         status="A",
         new_image=make_png(128, 128, _disc((220, 30, 30))),
         old_image=None,
-        expected_words=[("rouge",), ("cercle", "disque", "rond", "circulaire")],
+        expected_words=[("ajout", "nouveau", "nouvelle"), ("rouge",), ("cercle", "disque", "rond", "circulaire")],
     ),
     VisionScenario(
         name="square_blue_to_green",
@@ -430,6 +430,6 @@ VISION_SCENARIOS: list[VisionScenario] = [
         status="D",
         new_image=None,
         old_image=make_png(128, 128, _square((240, 200, 20))),
-        expected_words=[("jaune", "or", "doré"), ("carré", "rectangle")],
+        expected_words=[("suppr", "retir", "enlev"), ("jaune", "or", "doré"), ("carré", "rectangle")],
     ),
 ]

@@ -22,6 +22,6 @@ Il est utilisé par le module [vision.md](../vision.md) comme contexte système 
 
 Mesuré par [run_metrics.md](../../../../doc_scripts_files/run_metrics.md) avec les contrôles de [prompt_scenarios.md](../../../../doc_test_files/fixtures/prompt_scenarios.md). Consignes ajoutées :
 
-- une image seule peut être un ajout ou une suppression (la consigne utilisateur le précise déjà dans `vision.py`) ;
+- une image seule peut être un ajout ou une suppression (la consigne utilisateur le précise déjà dans `vision.py`), et la description commence par « Ajout d'un… » ou « Suppression d'un… » : sans cela, une image supprimée était décrite sans mention de la suppression ;
 - nommer les formes et couleurs principales ;
 - ne mentionner ni le nom du fichier ni des détails techniques (dimensions, format).

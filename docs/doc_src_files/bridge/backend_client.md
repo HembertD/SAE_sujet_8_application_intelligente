@@ -4,6 +4,7 @@ Fichiers sources associés :
 - `src/bridge/client.go` : Interface publique `BackendClient` et coordinateur `BridgeClient`
 - `src/bridge/python_client.go` : Implémentation réelle exécutant le sous-processus Python
 - `src/bridge/mock_client.go` : Implémentation de test et mode démo hors-ligne
+- `src/bridge/cancel.go` : Annulation des générations LLM en cours (`CancelGeneration`, `ErrGenerationCanceled`)
 - `src/bridge/env.go` : Gestionnaire isolé du fichier `.env` (lecture, écriture, parsing)
 - `test/cli/bridge_test.go` : Tests unitaires automatisés du module bridge (situés dans `test/cli/`)
 
@@ -14,12 +15,13 @@ Ce module implémente le pont de communication entre l'interface TUI Go et le ba
 ## Architecture & Responsabilités
 
 1. **`BackendClient` (Interface)** :
-   - Définit le contrat haut niveau et fortement typé (`GetRepoStatus`, `GetDiff`, `StageAll`, `GenerateCommit`, `ApplyCommit`, `Push`, `GetReleaseNotes`, `GetConfig`, `SaveConfig`, `SaveConfigWithDockerLLM`, `PingOllama`, `DockerOllamaStatus`, `StartDockerOllama`, `StopDockerOllama`, `SaveMarkdownFile`, `IsMock`, `IsDockerLLM`, et pour les conflits `ListConflicts`, `ResolveConflict`, `ApplyConflict`, `TakeSide`, `AbortOperation`).
+   - Définit le contrat haut niveau et fortement typé (`GetRepoStatus`, `GetDiff`, `StageAll`, `GenerateCommit`, `ApplyCommit`, `Push`, `GetReleaseNotes`, `GetConfig`, `SaveConfig`, `SaveConfigWithDockerLLM`, `PingOllama`, `DockerOllamaStatus`, `StartDockerOllama`, `StopDockerOllama`, `SaveMarkdownFile`, `IsMock`, `IsDockerLLM`, et pour les conflits `ListConflicts`, `ResolveConflict`, `ApplyConflict`, `TakeSide`, `AbortOperation`, et `CancelGeneration` pour interrompre une génération LLM en cours).
 
 2. **`PythonClient` (Mode Standard)** :
    - Exécute les commandes en sous-processus via `exec.Command` (`python3 -m git_commit_release_notes_generator.service.core`) ;
    - Capture `stdout` pour la désérialisation JSON stricte via `encoding/json` ;
-   - Isole les traces et logs sur `stderr` pour ne pas corrompre le flux de données.
+   - Isole les traces et logs sur `stderr` pour ne pas corrompre le flux de données ;
+   - Lance les générations LLM avec `exec.CommandContext` : `CancelGeneration` tue le sous-processus, ce qui coupe la connexion vers Ollama (voir `cancel.md`).
 
 3. **`MockClient` (Mode Démo & Tests)** :
    - Fournit les réponses conformes aux jeux d'essais du projet (secrets masqués dans `auth/token_vault.py`, exclusion des fichiers binaires, simulation de délai) ;

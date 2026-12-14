@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -37,6 +38,9 @@ type MockClient struct {
 	appRoot       string
 	SimulateDelay bool
 	dockerRunning bool
+
+	// gen permet d'interrompre une génération simulée, comme en mode réel.
+	gen generationCanceller
 
 	// Champs de surcharge pour les tests unitaires
 	CustomRepoStatus     *models.RepoStatus
@@ -136,6 +140,9 @@ func (m *MockClient) ResolveConflict(filePath string) (*models.ConflictResolutio
 
 // ResolveConflictWithProgress simule la proposition IA avec progression temps réel.
 func (m *MockClient) ResolveConflictWithProgress(filePath string, onProgress func(models.GenerationProgress)) (*models.ConflictResolution, error) {
+	ctx, done := m.gen.begin()
+	defer done()
+
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -147,7 +154,10 @@ func (m *MockClient) ResolveConflictWithProgress(filePath string, onProgress fun
 		if !f.ResolutionSupported {
 			return nil, fmt.Errorf("résolution assistée impossible pour '%s' : %s", filePath, f.Reason)
 		}
-		metrics := m.simulateGenerationStream("mock-ia", 420, 38, 96, 1200*time.Millisecond, onProgress)
+		metrics, err := m.simulateGenerationStream(ctx, "mock-ia", 420, 38, 96, 1200*time.Millisecond, onProgress)
+		if err != nil {
+			return nil, err
+		}
 		sections := mockConflictSections()
 		return &models.ConflictResolution{
 			Success:             true,
@@ -253,6 +263,12 @@ func (m *MockClient) sleep(d time.Duration) {
 	}
 }
 
+// CancelGeneration interrompt la génération simulée en cours, qui renvoie
+// alors ErrGenerationCanceled. Renvoie false si rien n'était en cours.
+func (m *MockClient) CancelGeneration() bool {
+	return m.gen.cancelCurrent()
+}
+
 // IsMock indique si le mode démo / test est actif.
 func (m *MockClient) IsMock() bool {
 	return true
@@ -341,13 +357,14 @@ func (m *MockClient) StageAll() (*models.ActionResult, error) {
 
 // simulateGenerationStream simule une inférence progressive avec tokens et chronomètre.
 func (m *MockClient) simulateGenerationStream(
+	ctx context.Context,
 	modelName string,
 	promptTokens int,
 	thinkingTokens int,
 	outputTokens int,
 	totalDelay time.Duration,
 	onProgress func(models.GenerationProgress),
-) *models.GenerationMetrics {
+) (*models.GenerationMetrics, error) {
 	start := time.Now()
 	type stepSpec struct {
 		phase     string
@@ -369,7 +386,13 @@ func (m *MockClient) simulateGenerationStream(
 	if m.SimulateDelay {
 		stepDelay := totalDelay / time.Duration(len(steps))
 		for _, s := range steps {
-			m.sleep(stepDelay)
+			// Attente interruptible : CancelGeneration doit répondre
+			// immédiatement, même au milieu d'une étape simulée.
+			select {
+			case <-ctx.Done():
+				return nil, ErrGenerationCanceled
+			case <-time.After(stepDelay):
+			}
 			if onProgress != nil {
 				elapsed := time.Since(start)
 				completion := s.thinking + s.output
@@ -427,7 +450,7 @@ func (m *MockClient) simulateGenerationStream(
 		DurationMs:       elapsedMs,
 		TokensPerSecond:  tps,
 		Attempts:         1,
-	}
+	}, nil
 }
 
 // GenerateCommit renvoie une proposition de commit au format Conventional Commits.
@@ -437,6 +460,9 @@ func (m *MockClient) GenerateCommit(feedback string) (*models.CommitProposal, er
 
 // GenerateCommitWithProgress simule la génération d'un commit avec remontée temps réel.
 func (m *MockClient) GenerateCommitWithProgress(feedback string, onProgress func(models.GenerationProgress)) (*models.CommitProposal, error) {
+	ctx, done := m.gen.begin()
+	defer done()
+
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -444,7 +470,10 @@ func (m *MockClient) GenerateCommitWithProgress(feedback string, onProgress func
 		return m.CustomCommitProposal, nil
 	}
 
-	metrics := m.simulateGenerationStream("mock-ia", 312, 42, 64, 1400*time.Millisecond, onProgress)
+	metrics, err := m.simulateGenerationStream(ctx, "mock-ia", 312, 42, 64, 1400*time.Millisecond, onProgress)
+	if err != nil {
+		return nil, err
+	}
 
 	commitType := "refactor"
 	if forced := extractForcedType(feedback); forced != "" {
@@ -517,6 +546,9 @@ func (m *MockClient) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNote
 
 // GetReleaseNotesWithProgress simule la génération de release notes avec progression temps réel.
 func (m *MockClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgress func(models.GenerationProgress)) (*models.ReleaseNotesResponse, error) {
+	ctx, done := m.gen.begin()
+	defer done()
+
 	if m.CustomError != nil {
 		return nil, m.CustomError
 	}
@@ -524,7 +556,10 @@ func (m *MockClient) GetReleaseNotesWithProgress(fromTag, toTag string, onProgre
 		return m.CustomReleaseNotes, nil
 	}
 
-	metrics := m.simulateGenerationStream("mock-ia", 540, 56, 148, 1600*time.Millisecond, onProgress)
+	metrics, err := m.simulateGenerationStream(ctx, "mock-ia", 540, 56, 148, 1600*time.Millisecond, onProgress)
+	if err != nil {
+		return nil, err
+	}
 	md := fmt.Sprintf(`# Release Notes (%s ➔ %s)
 Date : %s
 

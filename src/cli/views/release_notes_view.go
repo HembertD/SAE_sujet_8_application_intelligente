@@ -138,16 +138,10 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	toRef := arrivalCommit.Sha
 
 	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
-	if cancellable, ok := client.(bridge.CancellableClient); ok {
-		defer cancellable.ClearCancelContext()
-	}
 	notes, err, wasCancelled := generateReleaseNotesAsync(func() (*models.ReleaseNotesResponse, error) {
-		if cancellable, ok := client.(bridge.CancellableClient); ok {
-			cancellable.SetCancelContext(progress.Context(), progress.Cancel)
-		}
 		return client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
 	}, progress)
-	wasCancelled = wasCancelled || errors.Is(err, bridge.ErrCancelled) || (notes != nil && notes.Cancelled)
+	wasCancelled = wasCancelled || errors.Is(err, bridge.ErrGenerationCanceled)
 
 	if wasCancelled {
 		ui.PrintWarning("Génération annulée : aucune release note n'a été générée.")

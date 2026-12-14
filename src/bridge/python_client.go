@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -27,28 +26,6 @@ type PythonClient struct {
 	repoRoot     string
 	appRoot      string
 
-	// activeContext / activeCancel annulent le sous-processus Python en cours
-	// (issue #83). Ils sont installés par le CLI avant une génération.
-	activeContext context.Context
-	activeCancel  context.CancelFunc
-}
-
-// ErrCancelled est renvoyé lorsque l'utilisateur interrompt une génération IA.
-var ErrCancelled = errors.New("génération annulée par l'utilisateur")
-
-// SetCancelContext associe un contexte annulable à la génération en cours.
-// Le contexte est utilisé par exec.CommandContext : à l'annulation, le
-// sous-processus Python reçoit SIGKILL (ou TaskKill sous Windows) et le
-// serveur Ollama n'est pas laissé avec une requête orpheline.
-func (p *PythonClient) SetCancelContext(ctx context.Context, cancel context.CancelFunc) {
-	p.activeContext = ctx
-	p.activeCancel = cancel
-}
-
-// ClearCancelContext libère le contexte après la génération.
-func (p *PythonClient) ClearCancelContext() {
-	p.activeContext = nil
-	p.activeCancel = nil
 	// gen garde la fonction d'annulation de la génération LLM en cours
 	// (commit, release notes, résolution de conflit) : voir CancelGeneration.
 	gen generationCanceller
@@ -329,13 +306,6 @@ func resolvePythonBin(appRoot string) (string, error) {
 const generationWaitDelay = 2 * time.Second
 
 // buildPythonCommand prépare la commande Python avec PYTHONPATH et variables d'environnement applicatives.
-func (p *PythonClient) commandContext() context.Context {
-	if p.activeContext != nil {
-		return p.activeContext
-	}
-	return context.Background()
-}
-
 func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	return p.buildPythonCommandContext(context.Background(), args...)
 }
@@ -361,7 +331,6 @@ func (p *PythonClient) buildPythonCommandContext(ctx context.Context, args ...st
 		fullArgs = append(fullArgs, "--repo", p.repoRoot)
 	}
 
-	ctx := p.commandContext()
 	cmd := exec.CommandContext(ctx, p.pythonBin, fullArgs...)
 	cmd.Dir = p.repoRoot
 	if ctx.Done() != nil {
@@ -463,15 +432,14 @@ func (p *PythonClient) runPythonCommandContext(ctx context.Context, args ...stri
 	if err != nil {
 		return nil, err
 	}
-	ctx := p.commandContext()
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
-			return nil, ErrCancelled
+		if ctx.Err() == context.Canceled {
+			return nil, ErrGenerationCanceled
 		}
 		return nil, fmt.Errorf("%v (détail stderr : %s)", err, strings.TrimSpace(stderr.String()))
 	}
@@ -491,7 +459,6 @@ func (p *PythonClient) runPythonStreamingCommand(ctx context.Context, onProgress
 	if err != nil {
 		return nil, err
 	}
-	ctx := p.commandContext()
 
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -544,9 +511,6 @@ func (p *PythonClient) runPythonStreamingCommand(ctx context.Context, onProgress
 		return nil, ErrGenerationCanceled
 	}
 	if waitErr != nil {
-		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(waitErr, context.Canceled) {
-			return nil, ErrCancelled
-		}
 		return nil, fmt.Errorf("%v (détail stderr : %s)", waitErr, strings.TrimSpace(stderr.String()))
 	}
 	if scanErr != nil {

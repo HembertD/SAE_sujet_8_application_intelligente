@@ -55,7 +55,6 @@ type ConflictSection struct {
 // sur disque tant que l'utilisateur ne l'a pas validée (action apply-conflict).
 type ConflictResolution struct {
 	Success             bool               `json:"success"`
-	Cancelled           bool               `json:"cancelled,omitempty"`
 	Error               string             `json:"error,omitempty"`
 	FilePath            string             `json:"file_path"`
 	Sections            []ConflictSection  `json:"sections"`
@@ -119,7 +118,6 @@ type GenerationProgress struct {
 // CommitProposal représente la suggestion de commit au format Conventional Commits.
 type CommitProposal struct {
 	Success      bool               `json:"success"`
-	Cancelled    bool               `json:"cancelled,omitempty"`
 	Error        string             `json:"error,omitempty"`
 	Type         string             `json:"type"`
 	Scope        string             `json:"scope,omitempty"`
@@ -150,7 +148,6 @@ type DockerStatusResponse struct {
 // ReleaseNotesResponse contient le texte Markdown synthétisé par le LLM.
 type ReleaseNotesResponse struct {
 	Success     bool               `json:"success"`
-	Cancelled   bool               `json:"cancelled,omitempty"`
 	Error       string             `json:"error,omitempty"`
 	FromTag     string             `json:"from_tag"`
 	ToTag       string             `json:"to_tag"`

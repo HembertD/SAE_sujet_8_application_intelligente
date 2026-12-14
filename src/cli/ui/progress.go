@@ -51,7 +51,7 @@ func NewLiveProgress(title string) *LiveProgress {
 }
 
 // Context renvoie le contexte annulable de la génération, à transmettre au
-// backend via bridge.CancellableClient.
+// backend via CancelGeneration.
 func (lp *LiveProgress) Context() context.Context { return lp.ctx }
 
 // Cancelled indique si l'utilisateur a interrompu la génération.

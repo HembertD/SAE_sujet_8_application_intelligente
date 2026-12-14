@@ -241,25 +241,18 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 		actionLabel = "Régénération avec consigne"
 	}
 
-	if cancellable, ok := client.(bridge.CancellableClient); ok {
-		defer cancellable.ClearCancelContext()
-	}
-
 	// Le contexte annulable est créé avant de lancer la tâche : le gestionnaire
 	// SIGINT du panneau peut l'annuler pendant que la goroutine travaille.
 	progress := ui.NewLiveProgress(actionLabel)
 
 	proposal, errGen, cancelled := generateCommitAsync(
 		func() (*models.CommitProposal, error) {
-			if cancellable, ok := client.(bridge.CancellableClient); ok {
-				cancellable.SetCancelContext(progress.Context(), progress.Cancel)
-			}
 			return client.GenerateCommitWithProgress(feedback, progress.Update)
 		},
 		progress,
 	)
 
-	if cancelled || errors.Is(errGen, bridge.ErrCancelled) || (proposal != nil && proposal.Cancelled) {
+	if cancelled || errors.Is(errGen, bridge.ErrGenerationCanceled) {
 		ui.PrintWarning("Génération annulée : aucun commit n'a été créé.")
 		return nil, true
 	}

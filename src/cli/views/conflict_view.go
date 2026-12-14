@@ -281,16 +281,10 @@ func resolveConflictAsync(run func() (*models.ConflictResolution, error), progre
 // (tokens, durée), comme pour un commit. Renvoie nil après avoir affiché l'erreur.
 func requestProposal(client bridge.BackendClient, file models.ConflictFile) *models.ConflictResolution {
 	progress := ui.NewLiveProgress(fmt.Sprintf("Résolution de %s (%d section(s))", file.Path, file.SectionCount))
-	if cancellable, ok := client.(bridge.CancellableClient); ok {
-		defer cancellable.ClearCancelContext()
-	}
 	proposal, err, cancelled := resolveConflictAsync(func() (*models.ConflictResolution, error) {
-		if cancellable, ok := client.(bridge.CancellableClient); ok {
-			cancellable.SetCancelContext(progress.Context(), progress.Cancel)
-		}
 		return client.ResolveConflictWithProgress(file.Path, progress.Update)
 	}, progress)
-	cancelled = cancelled || errors.Is(err, bridge.ErrCancelled) || (proposal != nil && proposal.Cancelled)
+	cancelled = cancelled || errors.Is(err, bridge.ErrGenerationCanceled)
 
 	if cancelled {
 		ui.PrintWarning("Génération annulée : le fichier reste en conflit.")

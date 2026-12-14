@@ -185,7 +185,7 @@ Pour les tests unitaires automatisés situés dans le dossier `test/` (`test/cli
 
 #### La bascule dynamique sans recompilation
 La fonction factory `NewBackendClientWithAppRoot(repoRoot, appRoot, forceMockInterface, forceMockIA)` instancie le coordinateur `BridgeClient`.  
-Lorsque l'utilisateur modifie la configuration depuis l'écran `[4]` de la CLI (en mode développeur `--dev`) :
+Lorsque l'utilisateur modifie la configuration depuis l'écran `[5]` (Configuration) de la CLI (en mode développeur `--dev`) :
 1. `SaveConfig` met à jour le fichier `.env` à la racine de l'application via le module dédié `env.go`.
 2. Le `BridgeClient` bascule instantanément son délégué actif entre `MockClient` et `PythonClient` sans nécessiter **la moindre modification ni recompilation de code côté Go**.
 

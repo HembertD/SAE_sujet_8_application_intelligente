@@ -67,4 +67,6 @@ Précisions issues des commentaires retirés de `client.go` :
 - `BridgeClient.ApplyConflict()` : Délègue l'écriture d'une résolution validée au client actif.
 - `BridgeClient.TakeSide()` : Délègue la résolution « garder une version entière » au client actif.
 - `BridgeClient.AbortOperation()` : Délègue l'annulation de l'opération en cours au client actif.
+- `BridgeClient.ListBranches()` / `AnalyzeIntegration(target)` : Délèguent la liste des branches et l'analyse d'une intégration (sans modification) au client actif.
+- `BridgeClient.Integrate(target, strategy)` / `ContinueRebase()` : Délèguent le merge / rebase et la poursuite d'un rebase au client actif. Appelées seulement après confirmation explicite.
 - `BridgeClient.CancelGeneration()` : Interrompt la génération LLM en cours (commit, release notes, conflit). Les deux délégués sont sollicités, le mode mock ayant pu être basculé pendant la génération. Renvoie `false` si rien n'était en cours. À ne pas confondre avec `AbortOperation`, qui annule un merge ou un rebase Git.

@@ -20,8 +20,9 @@ func ShowMainMenu(reader *bufio.Reader, client bridge.BackendClient, status *mod
 	menuLines = append(menuLines, fmt.Sprintf("  %s[1]%s 📝 %sGénérer un message de commit%s  (IA Conventional Commits)", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
 	menuLines = append(menuLines, fmt.Sprintf("  %s[2]%s 📦 %sGénérer les Release Notes%s     (Synthèse entre tags)", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
 	menuLines = append(menuLines, fmt.Sprintf("  %s[3]%s ⚔️  %sRésoudre les conflits%s         (Merge, rebase, cherry-pick)", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
-	menuLines = append(menuLines, fmt.Sprintf("  %s[4]%s ⚙️  %sConfiguration%s                  (Modèle, URL Ollama, Timeout)", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
-	menuLines = append(menuLines, fmt.Sprintf("  %s[5]%s 🚪 %sQuitter%s", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
+	menuLines = append(menuLines, fmt.Sprintf("  %s[4]%s 🔀 %sIntégrer une branche%s          (Merge ou rebase guidé)", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
+	menuLines = append(menuLines, fmt.Sprintf("  %s[5]%s ⚙️  %sConfiguration%s                  (Modèle, URL Ollama, Timeout)", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
+	menuLines = append(menuLines, fmt.Sprintf("  %s[6]%s 🚪 %sQuitter%s", ui.Yellow+ui.Bold, ui.Reset, ui.Bold, ui.Reset))
 	menuLines = append(menuLines, "")
 	if status.HasOperationInProgress() {
 		menuLines = append(menuLines, fmt.Sprintf("  %s⚠ %s en cours : %d fichier(s) en conflit → option [3]%s",
@@ -43,7 +44,7 @@ func ShowMainMenu(reader *bufio.Reader, client bridge.BackendClient, status *mod
 	ui.PrintCard("Menu Principal", menuLines, width, ui.Cyan)
 
 	fmt.Println()
-	prompt := fmt.Sprintf("  %s👉 Choisissez une option (1-5 ou q) :%s ", ui.Bold+ui.Yellow, ui.Reset)
+	prompt := fmt.Sprintf("  %s👉 Choisissez une option (1-6 ou q) :%s ", ui.Bold+ui.Yellow, ui.Reset)
 	choice, err := ReadChoice(reader, prompt)
 	if err != nil {
 		return "q"

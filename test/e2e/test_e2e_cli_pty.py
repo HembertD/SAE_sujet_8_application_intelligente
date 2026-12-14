@@ -5,7 +5,7 @@ les frappes clavier d'un utilisateur sur tous les menus et boutons du TUI :
 - garde `--dev` ;
 - menu `[1]` Commit (stage-all auto, diff, feedback `[R]`, type forcé `[T]`, édition `[M]`, validation `[V]`, annulation `[A]`) sur texte/secrets, gros texte, PDF, DOCX, image PNG et archive ZIP ;
 - menu `[2]` Release Notes (navigation clavier dans `SelectCommit` en mode raw `stty`, génération et sauvegarde `[S]` dans `release-notes/*.md`) ;
-- menu `[4]` Configuration (ping `[T]`, choix du modèle `[L]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
+- menu `[5]` Configuration (ping `[T]`, choix du modèle `[L]`, check Python `[P]`, sauvegarde `.env` `[M]` dans un `--app-dir` isolé) ;
 - menu `[3]` Conflits sur un vrai merge en conflit (proposition IA `[I]`, validation `[V]`, fin du merge `[F]`, version entrante `[T]`, annulation `[X]`) ;
 - gestion d'erreurs CLI (`MOCK_AI_SCENARIO=unreachable` et `malformed_once`).
 """
@@ -194,9 +194,9 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # Quitter proprement avec [5]
+        # Quitter proprement avec [6]
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -283,7 +283,7 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -302,14 +302,14 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
 
 
 def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_path: Path) -> None:
-    """Pilote `[4]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
+    """Pilote `[5]` Configuration : `[T]` Ping Ollama, `[P]` Vérif Python, `[M]` Sauvegarde `.env`."""
     repo_dir = create_text_repo(tmp_path / "repo_tui_cfg", staged=True)
     app_dir = _make_isolated_app_dir(tmp_path)
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
 
         # [T] Ping Ollama mocké
         child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
@@ -350,11 +350,11 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        # [R] Retour au menu puis [5] Quitter
+        # [R] Retour au menu puis [6] Quitter
         child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -365,7 +365,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
 
 
 def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path: Path) -> None:
-    """Pilote `[4]` Configuration > `[L]` : liste des modèles du serveur, puis choix enregistré dans le `.env`.
+    """Pilote `[5]` Configuration > `[L]` : liste des modèles du serveur, puis choix enregistré dans le `.env`.
 
     Le backend Python réel interroge `/api/tags` (transport simulé par `MOCK_AI`) :
     la liste affichée vient donc bien du serveur, pas du client Go.
@@ -377,7 +377,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
     child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file)
     try:
         child.expect("Choisissez une option")
-        child.send("4\r")
+        child.send("5\r")
 
         # [L] Liste des modèles installés : le modèle courant est signalé
         child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
@@ -406,7 +406,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
         child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         child.send("R\r")
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -425,7 +425,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
 
 
 def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) -> None:
-    """Pilote `[4]` Configuration > `[F]` > `[2]` Par clé API dans un vrai PTY et vérifie que la clé n'est jamais affichée en clair."""
+    """Pilote `[5]` Configuration > `[F]` > `[2]` Par clé API dans un vrai PTY et vérifie que la clé n'est jamais affichée en clair."""
     repo_dir = create_text_repo(tmp_path / "repo_tui_apikey", staged=True)
     app_dir = _make_isolated_app_dir(tmp_path)
     secret_key = "sk-ant-pty-secret-never-echo-987654"
@@ -435,7 +435,7 @@ def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) ->
     try:
         child.expect("Choisissez une option")
         chunks.append(child.before or "")
-        child.send("4\r")
+        child.send("5\r")
 
         child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
         chunks.append(child.before or "")
@@ -470,7 +470,7 @@ def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) ->
         child.send("R\r")
         child.expect("Choisissez une option")
         chunks.append(child.before or "")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
         chunks.append(child.before or "")
     finally:
@@ -498,7 +498,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_err.expect("Appuyez sur Entrée pour continuer")
         child_err.send("\r")
         child_err.expect("Choisissez une option")
-        child_err.send("5\r")
+        child_err.send("6\r")
         child_err.expect(pexpect.EOF)
     finally:
         child_err.close()
@@ -524,7 +524,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_ok.expect("Appuyez sur Entrée pour continuer")
         child_ok.send("\r")
         child_ok.expect("Choisissez une option")
-        child_ok.send("5\r")
+        child_ok.send("6\r")
         child_ok.expect(pexpect.EOF)
     finally:
         child_ok.close()
@@ -561,7 +561,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child1.expect("Appuyez sur Entrée pour continuer")
         child1.send("\r")
         child1.expect("Choisissez une option")
-        child1.send("5\r")
+        child1.send("6\r")
         child1.expect(pexpect.EOF)
     finally:
         child1.close()
@@ -603,7 +603,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child2.send("\r")
 
         child2.expect("Choisissez une option")
-        child2.send("5\r")
+        child2.send("6\r")
         child2.expect(pexpect.EOF)
     finally:
         child2.close()
@@ -688,7 +688,7 @@ def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_pa
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -719,7 +719,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -747,7 +747,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         mock_child.expect("Appuyez sur Entrée pour continuer")
         mock_child.send("\r")
         mock_child.expect("Choisissez une option")
-        mock_child.send("5\r")
+        mock_child.send("6\r")
         mock_child.expect(pexpect.EOF)
     finally:
         mock_child.close()
@@ -806,7 +806,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -900,7 +900,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -963,7 +963,7 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
         child.send("\r")
 
         child.expect("Choisissez une option")
-        child.send("5\r")
+        child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()

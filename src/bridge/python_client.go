@@ -750,12 +750,31 @@ func (p *PythonClient) SaveMarkdownFile(relPath, content string) error {
 // writeFileInRepo écrit content dans <racine Git>/relPath et crée les dossiers
 // manquants (ex: release-notes/). La racine est recherchée depuis repoRoot :
 // --repo peut désigner un sous-dossier du dépôt, que le backend Python accepte.
+// Refuse tout chemin absolu ou sortant de la racine du dépôt (anti path-traversal).
 func writeFileInRepo(repoRoot, relPath, content string) error {
-	path := filepath.Join(FindGitRoot(repoRoot), relPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	cleanRel := strings.TrimSpace(relPath)
+	if cleanRel == "" {
+		return fmt.Errorf("chemin de fichier vide")
+	}
+	if filepath.IsAbs(cleanRel) {
+		return fmt.Errorf("chemin absolu refusé : %s", cleanRel)
+	}
+	absRoot, err := filepath.Abs(FindGitRoot(repoRoot))
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0644)
+	absTarget, err := filepath.Abs(filepath.Join(absRoot, filepath.FromSlash(cleanRel)))
+	if err != nil {
+		return err
+	}
+	relCheck, err := filepath.Rel(absRoot, absTarget)
+	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("chemin hors du dépôt refusé : %s", cleanRel)
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(absTarget, []byte(content), 0644)
 }
 
 // FindGitRoot remonte depuis dir jusqu'au dossier contenant ".git" (dossier,
@@ -1007,6 +1026,72 @@ func (p *PythonClient) AbortOperation() (*models.ActionResult, error) {
 	return p.runActionResult("--action", "abort-operation")
 }
 
+// ListBranches demande au backend la branche courante et les branches intégrables.
+func (p *PythonClient) ListBranches() (*models.BranchListResponse, error) {
+	var res models.BranchListResponse
+	if err := p.runDecoded(&res, "--action", "branches"); err != nil {
+		return nil, err
+	}
+	if !res.Success {
+		return &res, backendRefusal(res.Error)
+	}
+	return &res, nil
+}
+
+// AnalyzeIntegration analyse l'intégration de target, sans rien modifier.
+func (p *PythonClient) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
+	var res models.IntegrationAnalysis
+	if err := p.runDecoded(&res, "--action", "analyze-integration", "--target", target); err != nil {
+		return nil, err
+	}
+	if !res.Success {
+		return &res, backendRefusal(res.Error)
+	}
+	return &res, nil
+}
+
+// Integrate lance le merge ou le rebase de target dans la branche courante.
+// Un conflit n'est pas une erreur : Status vaut alors "conflicts".
+func (p *PythonClient) Integrate(target, strategy string) (*models.IntegrationResult, error) {
+	return p.runIntegration("--action", "integrate", "--target", target, "--strategy", strategy)
+}
+
+// ContinueRebase poursuit le rebase en cours après la résolution des conflits.
+func (p *PythonClient) ContinueRebase() (*models.IntegrationResult, error) {
+	return p.runIntegration("--action", "continue-rebase")
+}
+
+func (p *PythonClient) runIntegration(args ...string) (*models.IntegrationResult, error) {
+	var res models.IntegrationResult
+	if err := p.runDecoded(&res, args...); err != nil {
+		return nil, err
+	}
+	if !res.Success {
+		return &res, backendRefusal(res.Error)
+	}
+	return &res, nil
+}
+
+// runDecoded exécute une action Python et décode son objet JSON dans out.
+func (p *PythonClient) runDecoded(out interface{}, args ...string) error {
+	raw, err := p.runPythonCommand(args...)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("réponse inattendue du backend Python : %w", err)
+	}
+	return nil
+}
+
+// backendRefusal convertit un refus métier (success=false) en erreur lisible.
+func backendRefusal(msg string) error {
+	if msg == "" {
+		msg = "le backend a refusé l'opération sans préciser la raison"
+	}
+	return fmt.Errorf("%s", msg)
+}
+
 // SaveConfigWithDockerLLM persiste la configuration avec l'option USE_DOCKER_LLM explicite.
 func (p *PythonClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	envPath := FindAppEnvPath(p.appRoot)
@@ -1024,5 +1109,46 @@ func (p *PythonClient) SaveConfigWithDockerLLM(baseURL, model string, timeout fl
 	return &models.ActionResult{
 		Success: true,
 		Message: fmt.Sprintf("Configuration sauvegardée dans %s (USE_DOCKER_LLM=%t).", filepath.Base(envPath), dockerLLM),
+	}, nil
+}
+
+// RestartDockerOllama redémarre le conteneur Ollama via docker compose.
+func (p *PythonClient) RestartDockerOllama() (*models.ActionResult, error) {
+	return p.runDockerCompose("restart", "ollama")
+}
+
+// GetDockerLogs extrait les dernières lignes de journaux d'exécution du conteneur Ollama.
+func (p *PythonClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	if tailLines <= 0 {
+		tailLines = 100
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	cmd, err := p.dockerComposeCommand(ctx, "logs", fmt.Sprintf("--tail=%d", tailLines), "--timestamps", "--no-log-prefix", "ollama")
+	if err != nil {
+		return &models.DockerLogsResponse{
+			Success: false,
+			Error:   err.Error(),
+		}, nil
+	}
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail == "" {
+			detail = err.Error()
+		}
+		return &models.DockerLogsResponse{
+			Success: false,
+			Logs:    detail,
+			Error:   detail,
+		}, nil
+	}
+
+	return &models.DockerLogsResponse{
+		Success:   true,
+		Logs:      string(out),
+		TailLines: tailLines,
 	}, nil
 }

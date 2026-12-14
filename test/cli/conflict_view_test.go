@@ -401,8 +401,8 @@ func TestMainMenuShowsConflictEntry(t *testing.T) {
 		t.Errorf("ShowMainMenu = %q, attendu 3", choice)
 	}
 	plain := stripANSI(out)
-	assertContains(t, plain, "[3] ⚔️  Résoudre les conflits", "[4] ⚙️  Configuration", "[5] 🚪 Quitter",
-		"Votre choix (1-5)", "Le merge en cours : 3 fichier(s) en conflit → option [3]", "Opération en cours : merge")
+	assertContains(t, plain, "[3] ⚔️  Résoudre les conflits", "[4] 🔀 Intégrer une branche", "[5] ⚙️  Configuration", "[6] 🚪 Quitter",
+		"Votre choix (1-6)", "Le merge en cours : 3 fichier(s) en conflit → option [3]", "Opération en cours : merge")
 }
 
 func TestEditorCommandPriorityAndQuotes(t *testing.T) {
@@ -491,7 +491,7 @@ func TestConflictProposalFailureReportsMetricsBeforeFailure(t *testing.T) {
 
 	out := stripANSI(runConflictFlow(t, fc, "1\nI\nR\nR\n"))
 
-	assertContains(t, flatText(out), "Proposition IA Indisponible", "réponse invalide après retry", "Tokens consommés : 77", "menu [4] Configuration")
+	assertContains(t, flatText(out), "Proposition IA Indisponible", "réponse invalide après retry", "Tokens consommés : 77", "menu [5] Configuration")
 	if strings.Contains(out, "Que faire") || fc.applyConflictCalls != 0 {
 		t.Error("une proposition en échec ne doit jamais être proposée à l'application")
 	}

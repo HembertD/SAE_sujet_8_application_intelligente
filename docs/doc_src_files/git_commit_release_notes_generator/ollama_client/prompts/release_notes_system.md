@@ -18,3 +18,13 @@ Le prompt sert à guider le modèle vers une sortie stable avec :
 ## Rôle dans le flux
 
 Il est utilisé par le module [release_notes.md](../release_notes.md) comme contexte système avant l'envoi du résumé des commits au modèle.
+
+## Révision #124
+
+Mesuré par [run_metrics.md](../../../../doc_scripts_files/run_metrics.md) avec les contrôles de [prompt_scenarios.md](../../../../doc_test_files/fixtures/prompt_scenarios.md). Consignes ajoutées :
+
+- première ligne exacte `# Release Notes (<from_tag> ➔ <to_tag>)` et seulement les trois sections prévues, dans l'ordre ;
+- table de classement explicite : `feat` → Nouveautés, `fix` → Corrections, tous les autres types → Documentation & Maintenance ;
+- messages non conventionnels classés d'après leur sens ; commits de merge et messages vides de sens (`WIP`) ignorés ;
+- une puce par commit, scope en gras en tête de puce, sans rien inventer ni oublier ;
+- ni date, ni introduction, ni conclusion.

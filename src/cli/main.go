@@ -67,15 +67,13 @@ func main() {
 		_ = os.Setenv("PYTHON_BIN", *pythonBinFlag)
 	}
 
-	// Gestion rigoureuse des signaux OS pour restaurer le terminal (Ctrl+C, SIGTERM)
-	sigChan := make(chan os.Signal, 1)
+	// Gestion centralisée des signaux OS : un seul abonnement pour tout le
+	// programme. Le premier Ctrl+C annule une génération en cours, le second
+	// quitte normalement le CLI.
+	sigChan := make(chan os.Signal, 2)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-sigChan
-		ui.RestoreTerminal()
-		fmt.Print("\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
-		os.Exit(0)
-	}()
+	defer signal.Stop(sigChan)
+	go handleSystemSignals(sigChan)
 	defer func() {
 		ui.RestoreTerminal()
 		fmt.Print("\n")
@@ -180,11 +178,25 @@ func main() {
 		case "3":
 			views.ShowConflictFlow(reader, client, status)
 		case "4":
+			views.ShowIntegrationFlow(reader, client, status)
+		case "5":
 			views.ShowConfigFlow(reader, client, status, *devFlag)
-		case "5", "q", "Q":
+		case "6", "q", "Q":
 			ui.ClearTerminal()
 			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Gitelligence ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 			return
 		}
+	}
+}
+
+// handleSystemSignals annule une génération au premier signal puis quitte
+// proprement le CLI lorsqu'un signal survient sans génération active.
+func handleSystemSignals(signals <-chan os.Signal) {
+	for range signals {
+		if ui.CancelActiveGeneration() {
+			continue
+		}
+		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
+		os.Exit(0)
 	}
 }

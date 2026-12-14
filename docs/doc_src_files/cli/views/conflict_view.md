@@ -14,7 +14,8 @@ Chaque étape présente ses actions avec `ui.SelectMenuItem` (voir `ui/menu_sele
 
 1. **Liste des fichiers en conflit** (`ShowConflictFlow`) : une carte « Conflits Git » avec l'opération en cours et, pour chaque fichier, son type de conflit (modifié des deux côtés, supprimé d'un côté…) et la résolution possible.
    - `[1-N]` ouvrir un fichier ;
-   - `[F]` terminer l'opération, proposé seulement quand il ne reste aucun conflit ;
+   - `[F]` terminer l'opération, proposé seulement quand il ne reste aucun conflit (merge, cherry-pick, revert) ;
+   - `[C]` continuer le rebase (`git rebase --continue`), proposé seulement pendant un rebase sans conflit restant, après confirmation. Si le commit suivant est à son tour en conflit, l'écran affiche les nouveaux fichiers ; sinon le rebase est terminé ;
    - `[X]` annuler l'opération (`git <op> --abort`), après confirmation ;
    - `[R]` retour au menu principal.
    Sans opération en cours, l'écran l'indique et revient au menu.
@@ -55,6 +56,7 @@ Vue de la résolution assistée des conflits (issue #84, cartes Trello #69/#70).
 - `printProposal()` / `printCodeBlock()` : Affichent chaque section (ma version, version entrante, proposition, explication).
 - `takeSide()` : Garde une version entière après confirmation.
 - `finishOperation()` : Crée le commit qui termine le merge, cherry-pick ou revert.
+- `continueRebase()` : Poursuit le rebase après confirmation. Renvoie true s'il est terminé ; false s'il est refusé ou si l'étape suivante est à son tour en conflit.
 - `abortOperation()` : Annule l'opération en cours après confirmation.
 - `actionFailure()` : Ramène tout échec d'une action (erreur Go, résultat absent, `Success == false` sans erreur Go) à une erreur : une action d'écriture n'est jamais annoncée comme réussie sur la seule absence d'erreur Go.
 - `confirm()` : Pose une question fermée dont la réponse par défaut est non.

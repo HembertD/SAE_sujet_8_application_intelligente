@@ -2,6 +2,7 @@ package views
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -37,6 +38,34 @@ func releaseRefLabel(c models.CommitItem) string {
 		return "inconnu"
 	}
 	return label
+}
+
+// releaseNotesAsyncResult transporte le résultat d'une génération en tâche de fond.
+type releaseNotesAsyncResult struct {
+	notes *models.ReleaseNotesResponse
+	err   error
+}
+
+// generateReleaseNotesAsync lance l'inférence dans une goroutine tout en
+// laissant le panneau de progression animé et annulable (issue #83).
+func generateReleaseNotesAsync(client bridge.BackendClient, run func() (*models.ReleaseNotesResponse, error), progress *ui.LiveProgress) (*models.ReleaseNotesResponse, error, bool) {
+	progress.Start()
+	resultCh := make(chan releaseNotesAsyncResult, 1)
+	go func() {
+		notes, err := run()
+		resultCh <- releaseNotesAsyncResult{notes: notes, err: err}
+	}()
+
+	var result releaseNotesAsyncResult
+	select {
+	case result = <-resultCh:
+	case <-progress.Context().Done():
+		client.CancelGeneration()
+		result = <-resultCh
+	}
+	cancelled := progress.Cancelled()
+	progress.Stop()
+	return result.notes, result.err, cancelled
 }
 
 // ShowReleaseNotesFlow orchestre l'écran modernisé de génération de Release Notes
@@ -109,9 +138,15 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	toRef := arrivalCommit.Sha
 
 	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
-	progress.Start()
-	notes, err := client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
-	progress.Stop()
+	notes, err, wasCancelled := generateReleaseNotesAsync(client, func() (*models.ReleaseNotesResponse, error) {
+		return client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
+	}, progress)
+	wasCancelled = wasCancelled || errors.Is(err, bridge.ErrGenerationCanceled)
+
+	if wasCancelled {
+		ui.PrintWarning("Génération annulée : aucune release note n'a été générée.")
+		return
+	}
 
 	isError := (err != nil) || (notes != nil && (!notes.Success || notes.Markdown == ""))
 	if isError {
@@ -123,7 +158,7 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 		}
 
 		ui.PrintErrorCard("Erreur de Génération des Release Notes", errMsg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [5] Configuration)",
 			fmt.Sprintf("Vérifiez la validité de l'intervalle '%s ➔ %s'", fromRef, toRef),
 			"Vous pouvez retourner au menu principal avec [R]",
 		)

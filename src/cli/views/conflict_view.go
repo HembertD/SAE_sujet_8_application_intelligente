@@ -2,6 +2,7 @@ package views
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -55,6 +56,7 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 		printConflictList(list)
 		isRebase := list.Operation == "rebase"
 		canFinish := len(list.Conflicts) == 0 && !isRebase
+		canContinue := len(list.Conflicts) == 0 && isRebase
 
 		var items []ui.MenuItem
 		for i, f := range list.Conflicts {
@@ -68,6 +70,10 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 		if canFinish {
 			items = append(items, ui.MenuItem{Key: "F", Label: fmt.Sprintf("✅ Terminer %s (créer le commit)", operationLabel(list.Operation)),
 				Detail: "Crée le commit qui clôt l'opération, après confirmation.", Color: ui.Green})
+		}
+		if canContinue {
+			items = append(items, ui.MenuItem{Key: "C", Label: "▶️  Continuer le rebase (git rebase --continue)",
+				Detail: "Rejoue le commit suivant, après confirmation ; ses éventuels conflits s'afficheront ici.", Color: ui.Green})
 		}
 		items = append(items,
 			ui.MenuItem{Key: "X", Label: fmt.Sprintf("🛑 Annuler %s (revenir à l'état d'avant)", operationLabel(list.Operation)),
@@ -88,6 +94,10 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 		switch choice {
 		case "F":
 			if finishOperation(reader, client, list) {
+				return
+			}
+		case "C":
+			if continueRebase(reader, client) {
 				return
 			}
 		case "X":
@@ -118,7 +128,7 @@ func printConflictList(list *models.ConflictListResponse) {
 	}
 	ui.PrintCard("Conflits Git", lines, 0, ui.Magenta)
 	if list.Operation == "rebase" {
-		ui.PrintWarning("Pendant un rebase, Git inverse « ma version » et « la version entrante » : seule la proposition de l'IA est disponible ici, et le rebase se termine avec « git rebase --continue ».")
+		ui.PrintWarning("Pendant un rebase, Git inverse « ma version » et « la version entrante » : seule la proposition de l'IA est disponible ici. Une fois les conflits résolus, [C] poursuit le rebase (git rebase --continue).")
 	}
 	fmt.Println()
 }
@@ -245,13 +255,47 @@ func takeSideItems(file models.ConflictFile) []ui.MenuItem {
 	}
 }
 
+// conflictAsyncResult transporte le résultat d'une proposition en tâche de fond.
+type conflictAsyncResult struct {
+	proposal *models.ConflictResolution
+	err      error
+}
+
+// resolveConflictAsync lance l'inférence dans une goroutine tout en laissant
+// le panneau de progression animé et annulable (issue #83).
+func resolveConflictAsync(client bridge.BackendClient, run func() (*models.ConflictResolution, error), progress *ui.LiveProgress) (*models.ConflictResolution, error, bool) {
+	progress.Start()
+	resultCh := make(chan conflictAsyncResult, 1)
+	go func() {
+		proposal, err := run()
+		resultCh <- conflictAsyncResult{proposal: proposal, err: err}
+	}()
+
+	var result conflictAsyncResult
+	select {
+	case result = <-resultCh:
+	case <-progress.Context().Done():
+		client.CancelGeneration()
+		result = <-resultCh
+	}
+	cancelled := progress.Cancelled()
+	progress.Stop()
+	return result.proposal, result.err, cancelled
+}
+
 // requestProposal interroge l'IA en affichant la progression en temps réel
 // (tokens, durée), comme pour un commit. Renvoie nil après avoir affiché l'erreur.
 func requestProposal(client bridge.BackendClient, file models.ConflictFile) *models.ConflictResolution {
 	progress := ui.NewLiveProgress(fmt.Sprintf("Résolution de %s (%d section(s))", file.Path, file.SectionCount))
-	progress.Start()
-	proposal, err := client.ResolveConflictWithProgress(file.Path, progress.Update)
-	progress.Stop()
+	proposal, err, cancelled := resolveConflictAsync(client, func() (*models.ConflictResolution, error) {
+		return client.ResolveConflictWithProgress(file.Path, progress.Update)
+	}, progress)
+	cancelled = cancelled || errors.Is(err, bridge.ErrGenerationCanceled)
+
+	if cancelled {
+		ui.PrintWarning("Génération annulée : le fichier reste en conflit.")
+		return nil
+	}
 
 	if err != nil || proposal == nil || !proposal.Success {
 		msg := "aucune réponse du backend"
@@ -261,7 +305,7 @@ func requestProposal(client bridge.BackendClient, file models.ConflictFile) *mod
 			msg = proposal.Error
 		}
 		ui.PrintErrorCard("Proposition IA Indisponible", msg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [5] Configuration)",
 			"Vous pouvez aussi garder une des deux versions [O] / [T]",
 		)
 		if proposal != nil && proposal.Metrics != nil && (proposal.Metrics.DurationMs > 0 || proposal.Metrics.TotalTokens > 0) {
@@ -437,6 +481,39 @@ func finishOperation(reader *bufio.Reader, client bridge.BackendClient, list *mo
 	}
 	ui.PrintSuccess(fmt.Sprintf("%s terminé ! [SHA: %s%s%s]", capitalize(operationLabel(list.Operation)), ui.Bold+ui.Green, res.Sha, ui.Reset))
 	ui.NotifySuccess(fmt.Sprintf("%s terminé.", capitalize(operationLabel(list.Operation))))
+	waitForEnter(reader)
+	return true
+}
+
+// continueRebase poursuit le rebase après confirmation. Renvoie true s'il est
+// terminé ; false s'il est refusé ou si l'étape suivante est à son tour en
+// conflit (l'écran des conflits affiche alors les nouveaux fichiers).
+func continueRebase(reader *bufio.Reader, client bridge.BackendClient) bool {
+	if !confirm(reader, "Poursuivre le rebase avec le commit suivant ?") {
+		ui.PrintInfo("Le rebase reste en pause.")
+		waitForEnter(reader)
+		return false
+	}
+	spinner := ui.NewSpinner("Poursuite du rebase...")
+	spinner.Start()
+	res, err := client.ContinueRebase()
+	spinner.Stop("")
+	if err != nil || res == nil {
+		msg := "réponse vide du backend"
+		if err != nil {
+			msg = err.Error()
+		}
+		ui.PrintErrorCard("Échec du Rebase", fmt.Sprintf("Impossible de poursuivre le rebase : %s", msg))
+		waitForEnter(reader)
+		return false
+	}
+	if res.Status == "conflicts" {
+		ui.PrintWarning(res.Message)
+		waitForEnter(reader)
+		return false
+	}
+	ui.PrintSuccess(fmt.Sprintf("Rebase terminé ! [SHA: %s%s%s]", ui.Bold+ui.Green, res.Sha, ui.Reset))
+	ui.NotifySuccess("Rebase terminé.")
 	waitForEnter(reader)
 	return true
 }

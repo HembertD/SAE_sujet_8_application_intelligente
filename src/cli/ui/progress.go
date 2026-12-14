@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -26,10 +27,14 @@ type LiveProgress struct {
 	startOnce  sync.Once
 	startTime  time.Time
 	isTTY      bool
+
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // NewLiveProgress initialise un afficheur de progression temps réel pour l'inférence IA.
 func NewLiveProgress(title string) *LiveProgress {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &LiveProgress{
 		title:      title,
 		width:      LayoutWidth(),
@@ -37,9 +42,55 @@ func NewLiveProgress(title string) *LiveProgress {
 		stopCh:     make(chan struct{}),
 		doneCh:     make(chan struct{}),
 		isTTY:      IsInteractiveStdout(),
+		ctx:        ctx,
+		cancel:     cancel,
 	}
 }
 
+// Context renvoie le contexte annulable de la génération, à transmettre au
+// backend via CancelGeneration.
+func (lp *LiveProgress) Context() context.Context { return lp.ctx }
+
+// Cancelled indique si l'utilisateur a interrompu la génération.
+func (lp *LiveProgress) Cancelled() bool {
+	select {
+	case <-lp.ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// Cancel interrompt immédiatement la génération en cours.
+func (lp *LiveProgress) Cancel() { lp.cancel() }
+
+// CancelActiveGeneration annule la génération en cours, s'il y en a une.
+func CancelActiveGeneration() bool {
+	activeProgress.Lock()
+	current := activeProgress.current
+	activeProgress.Unlock()
+	if current == nil {
+		return false
+	}
+	current.cancel()
+	return true
+}
+
+// activeProgress est le panneau de génération courant, utilisé par le
+// gestionnaire SIGINT pour annuler l'inférence sans tuer le CLI.
+var activeProgress struct {
+	sync.Mutex
+	current *LiveProgress
+}
+
+// watchCancel enregistre le panneau comme génération active. La gestion des
+// signaux système est centralisée dans main.go : aucun abonnement ni goroutine
+// supplémentaire n'est créé ici.
+func (lp *LiveProgress) watchCancel() {
+	activeProgress.Lock()
+	activeProgress.current = lp
+	activeProgress.Unlock()
+}
 // Start lance la goroutine de rendu temps réel pilotée par un Ticker à 80ms.
 func (lp *LiveProgress) Start() {
 	lp.startOnce.Do(func() {
@@ -51,6 +102,7 @@ func (lp *LiveProgress) Start() {
 			fmt.Print(HideCursor)
 		}
 
+		lp.watchCancel()
 		go lp.runLoop()
 	})
 }
@@ -128,8 +180,14 @@ func (lp *LiveProgress) Update(prog models.GenerationProgress) {
 
 // Stop arrête proprement l'animation et efface le panneau temporaire.
 func (lp *LiveProgress) Stop() {
+	activeProgress.Lock()
+	if activeProgress.current == lp {
+		activeProgress.current = nil
+	}
+	activeProgress.Unlock()
 	lp.stopOnce.Do(func() {
 		close(lp.stopCh)
+		lp.cancel()
 	})
 	<-lp.doneCh
 }

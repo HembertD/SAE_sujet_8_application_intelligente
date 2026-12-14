@@ -10,7 +10,8 @@ Ce fichier définit l'interface maîtresse `BackendClient` et le coordinateur ad
 
 - Définir le contrat d'interface haut niveau `BackendClient` regroupant les actions du domaine Git, Ollama et configuration.
 - Instancier le coordinateur via `NewBackendClientWithAppRoot(repoRoot, appRoot, forceMockInterface, forceMockIA, forceDockerLLM...)`.
-- Gérer le cycle de vie du conteneur Ollama Docker (`DockerOllamaStatus`, `StartDockerOllama`, `StopDockerOllama`), en **déléguant au client actif** : le mode mock n'exécute jamais de commande Docker réelle.
+- Gérer le cycle de vie du conteneur Ollama Docker (`DockerOllamaStatus`, `StartDockerOllama`, `StopDockerOllama`, `RestartDockerOllama`, `GetDockerLogs`), en **déléguant au client actif** : le mode mock n'exécute jamais de commande Docker réelle.
+- Construire la consigne de type imposé via `BuildForcedTypeFeedback(chosenType, comment)` partagée entre CLI et GUI.
 - **Adresse effective du LLM** : `EffectiveOllamaBaseURL(cfg)` renvoie `http://localhost:11434` (`DockerOllamaBaseURL`) lorsque `USE_DOCKER_LLM` est actif, sinon l'URL distante du `.env` ; cette dernière reste conservée pour revenir au serveur de l'IUT après désactivation.
 - Maintenir la référence vers le dépôt cible (`repoRoot`) et la racine de l'application (`appRoot`).
 - Assurer le routage dynamique vers le délégué actif en fonction du drapeau `--mockInterface` ou du paramètre `MOCK_INTERFACE` du `.env`.
@@ -66,4 +67,6 @@ Précisions issues des commentaires retirés de `client.go` :
 - `BridgeClient.ApplyConflict()` : Délègue l'écriture d'une résolution validée au client actif.
 - `BridgeClient.TakeSide()` : Délègue la résolution « garder une version entière » au client actif.
 - `BridgeClient.AbortOperation()` : Délègue l'annulation de l'opération en cours au client actif.
+- `BridgeClient.ListBranches()` / `AnalyzeIntegration(target)` : Délèguent la liste des branches et l'analyse d'une intégration (sans modification) au client actif.
+- `BridgeClient.Integrate(target, strategy)` / `ContinueRebase()` : Délèguent le merge / rebase et la poursuite d'un rebase au client actif. Appelées seulement après confirmation explicite.
 - `BridgeClient.CancelGeneration()` : Interrompt la génération LLM en cours (commit, release notes, conflit). Les deux délégués sont sollicités, le mode mock ayant pu être basculé pendant la génération. Renvoie `false` si rien n'était en cours. À ne pas confondre avec `AbortOperation`, qui annule un merge ou un rebase Git.

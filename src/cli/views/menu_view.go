@@ -83,20 +83,26 @@ func ShowMainMenu(reader *bufio.Reader, client bridge.BackendClient, status *mod
 		},
 		{
 			Key:    "4",
+			Label:  "🔀 Intégrer une branche",
+			Detail: "Intégration guidée d'une branche via merge ou rebase avec gestion des conflits.",
+			Color:  ui.Blue,
+		},
+		{
+			Key:    "5",
 			Label:  "⚙️  Configuration",
 			Detail: "Serveur Ollama, modèle IA, conteneur Docker, Python et notifications.",
 			Color:  ui.Cyan,
 			Badge:  configBadge,
 		},
 		{
-			Key:    "5",
+			Key:    "6",
 			Label:  "🚪 Quitter",
 			Detail: "Fermer Gitelligence proprement (raccourci : q ou Échap).",
 			Color:  ui.Red,
 		},
 	}
 
-	choice, selErr := ui.SelectMenuItem(reader, "Menu Principal", items, 0, "5")
+	choice, selErr := ui.SelectMenuItem(reader, "Menu Principal", items, 0, "6")
 	if selErr != nil {
 		return "q"
 	}

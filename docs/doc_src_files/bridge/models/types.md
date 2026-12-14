@@ -28,6 +28,12 @@ Structures des actions `list-conflicts` et `resolve-conflict` du backend (voir `
 - `ConflictSection` : une zone `<<<<<<<` / `>>>>>>>` avec ses versions (`Base`, `Ours`, `Theirs`), la proposition de l'IA (`ResolvedCode`) et son explication (`Explanation`) ;
 - `ConflictResolution` : la proposition complète pour un fichier (`Sections` et `ResolvedFullContent`, le fichier entier reconstruit), et les métriques de génération (`Metrics`, `*GenerationMetrics`, absent si le backend n'en fournit pas). Rien n'est écrit sur disque tant que l'utilisateur ne l'a pas validée.
 
+### Intégration de branches : BranchListResponse, IntegrationAnalysis & IntegrationResult
+Structures des actions `branches`, `analyze-integration`, `integrate` et `continue-rebase` (voir `core.md`, #135) :
+- `BranchListResponse` : branche courante (`Current`), branches locales (`Local`) et distantes (`Remote`) ;
+- `IntegrationAnalysis` : écarts (`Ahead` = commits propres, `Behind` = commits à intégrer), `CanFastForward`, `CurrentPublished`, `UsesMergeCommits`, les blocages (`Blockers`) et la stratégie recommandée (`Recommended` : `merge`, `rebase` ou `none`) avec sa raison (`Reason`) ;
+- `IntegrationResult` : `Status` (`up_to_date`, `done` ou `conflicts`), `Strategy`, `Sha`, `FastForward`, `ConflictCount` et `Message`.
+
 ### DiffFile
 Détail d'un fichier extrait du diff Git par le backend :
 - `Path` (`string`) : chemin relatif du fichier modifié ;

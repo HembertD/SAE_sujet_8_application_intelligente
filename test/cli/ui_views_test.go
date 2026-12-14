@@ -89,6 +89,22 @@ type fakeViewClient struct {
 	lastAppliedContent string
 	lastSidePath       string
 	lastSide           string
+
+	// Intégration de branches (merge_view_test.go)
+	branchesResp        *models.BranchListResponse
+	branchesErr         error
+	analysis            *models.IntegrationAnalysis
+	analysisErr         error
+	integrateRes        *models.IntegrationResult
+	integrateErr        error
+	continueRes         *models.IntegrationResult
+	continueErr         error
+	listBranchesCalls   int
+	analyzeCalls        int
+	integrateCalls      int
+	continueCalls       int
+	lastIntegrateTarget string
+	lastStrategy        string
 }
 
 func (f *fakeViewClient) GetRepoStatus() (*models.RepoStatus, error) {
@@ -213,6 +229,32 @@ func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
 }
 func (f *fakeViewClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
 	return f.StopDockerOllama()
+}
+
+func (f *fakeViewClient) ListBranches() (*models.BranchListResponse, error) {
+	f.listBranchesCalls++
+	return f.branchesResp, f.branchesErr
+}
+func (f *fakeViewClient) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
+	f.analyzeCalls++
+	return f.analysis, f.analysisErr
+}
+func (f *fakeViewClient) Integrate(target, strategy string) (*models.IntegrationResult, error) {
+	f.integrateCalls++
+	f.lastIntegrateTarget, f.lastStrategy = target, strategy
+	return f.integrateRes, f.integrateErr
+}
+func (f *fakeViewClient) ContinueRebase() (*models.IntegrationResult, error) {
+	f.continueCalls++
+	return f.continueRes, f.continueErr
+}
+
+func (f *fakeViewClient) RestartDockerOllama() (*models.ActionResult, error) {
+	return &models.ActionResult{Success: true}, nil
+}
+
+func (f *fakeViewClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	return &models.DockerLogsResponse{Success: true}, nil
 }
 
 // withNullStdout redirige stdout vers /dev/null pendant les tests de rendu TUI.

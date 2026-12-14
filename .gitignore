@@ -58,7 +58,16 @@ docs/documentation.pdf
 *.p12
 *.pfx
 
+# Node / Frontend GUI (Wails + Vite)
+node_modules/
+src/gui/frontend/dist/
+!src/gui/build/
+!src/gui/build/**
+src/gui/build/bin/
+
 # Binaires compilés Go
 src/cli/git-generator
 git-generator
+git-gui
 *.exe
+site/

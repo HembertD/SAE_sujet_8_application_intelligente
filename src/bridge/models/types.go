@@ -145,6 +145,16 @@ type DockerStatusResponse struct {
 	Error       string `json:"error,omitempty"`
 }
 
+// DockerLogsResponse contient les dernières lignes de logs du conteneur Ollama.
+type DockerLogsResponse struct {
+	Success     bool   `json:"success"`
+	Logs        string `json:"logs"`
+	TailLines   int    `json:"tail_lines"`
+	Running     bool   `json:"running"`
+	ContainerID string `json:"container_id,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
 // ReleaseNotesResponse contient le texte Markdown synthétisé par le LLM.
 type ReleaseNotesResponse struct {
 	Success     bool               `json:"success"`
@@ -209,4 +219,45 @@ type PingResponse struct {
 	InstalledModels []string `json:"installed_models"`
 	Provider        string   `json:"provider,omitempty"`
 	Error           string   `json:"error,omitempty"`
+}
+
+// BranchListResponse liste les branches pouvant être intégrées dans la branche courante (#135).
+type BranchListResponse struct {
+	Success bool     `json:"success"`
+	Error   string   `json:"error,omitempty"`
+	Current string   `json:"current"`
+	Local   []string `json:"local"`
+	Remote  []string `json:"remote"`
+}
+
+// IntegrationAnalysis décrit l'intégration d'une branche dans la branche courante,
+// avant toute modification : écarts de commits, blocages et stratégie recommandée.
+type IntegrationAnalysis struct {
+	Success       bool   `json:"success"`
+	Error         string `json:"error,omitempty"`
+	CurrentBranch string `json:"current_branch"`
+	Target        string `json:"target"`
+	// Ahead : commits propres à la branche courante. Behind : commits de la cible à intégrer.
+	Ahead            int      `json:"ahead"`
+	Behind           int      `json:"behind"`
+	CanFastForward   bool     `json:"can_fast_forward"`
+	CurrentPublished bool     `json:"current_published"`
+	UsesMergeCommits bool     `json:"uses_merge_commits"`
+	Blockers         []string `json:"blockers"`
+	// Recommended vaut "merge", "rebase" ou "none" (rien à intégrer ou intégration bloquée).
+	Recommended string `json:"recommended"`
+	Reason      string `json:"reason"`
+}
+
+// IntegrationResult est le résultat d'un merge / rebase ou de la poursuite d'un rebase.
+type IntegrationResult struct {
+	Success  bool   `json:"success"`
+	Error    string `json:"error,omitempty"`
+	Strategy string `json:"strategy"`
+	// Status vaut "up_to_date", "done" ou "conflicts" (opération en pause, à résoudre).
+	Status        string `json:"status"`
+	Sha           string `json:"sha,omitempty"`
+	FastForward   bool   `json:"fast_forward,omitempty"`
+	ConflictCount int    `json:"conflict_count,omitempty"`
+	Message       string `json:"message,omitempty"`
 }

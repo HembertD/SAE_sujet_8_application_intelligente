@@ -69,7 +69,7 @@ Retourne un objet `GitState` décrivant le contexte courant :
 
 - `branch` : branche active, ou `HEAD` si le dépôt est détaché ;
 - `head` : SHA court du commit courant ;
-- `operation` : `none`, `merge`, `rebase`, `cherry-pick` ou `revert` ;
+- `operation` : `none`, `merge`, `rebase`, `cherry-pick` ou `revert`. Un rebase est détecté par les dossiers `rebase-merge/` ou `rebase-apply/` uniquement : Git laisse `REBASE_HEAD` en place après un `rebase --continue` réussi, et ce fichier faisait croire à un rebase toujours en cours ;
 - `in_progress` : indique qu'une opération Git est en cours ;
 - `has_conflicts` : indique la présence de chemins non fusionnés ;
 - `merge_head` / `merge_heads` : SHA court(s) de la ou des branches entrantes ;
@@ -107,6 +107,13 @@ Ces deux méthodes servent à appliquer une résolution, toujours après validat
 - `get_merge_message()` : première ligne utile de `MERGE_MSG` (ex : `Merge branch 'feature'`), vide hors merge. C'est le message à proposer pour terminer le merge.
 - `resolve_with_side(file_path, side)` : garde entièrement `ours` (branche courante) ou `theirs` (version entrante), avec `git checkout --ours/--theirs` puis `git add`. Si le côté choisi a supprimé le fichier, il fait `git rm`. Renvoie `"kept"` ou `"deleted"`. C'est la seule résolution possible pour un conflit binaire ou de suppression. Refusé hors conflit, et pendant un rebase, où Git inverse `ours` et `theirs`.
 - `abort_operation()` : `git merge|rebase|cherry-pick|revert --abort` selon l'opération en cours, et renvoie son nom. Lève `GitWrapperError` s'il n'y a rien à annuler.
+
+### Intégration de branches (merge / rebase), #135
+
+- `list_branches()` : branche courante, branches locales et branches distantes (sans `origin/HEAD`).
+- `analyze_integration(target)` : analyse **sans modification**. Pré-vérifications bloquantes : opération déjà en cours, HEAD détaché, modifications non commitées (les fichiers non suivis ne bloquent pas), branche inexistante, branche courante. Écarts : `ahead` (commits propres) et `behind` (commits à intégrer) via `git rev-list --left-right --count HEAD...target`. Recommandation, dans cet ordre : rien à intégrer si `behind == 0` ; merge en avance rapide si `ahead == 0` ; merge si la branche est publiée (upstream ou branche distante du même nom), car un rebase réécrirait un historique partagé ; merge si les 50 derniers commits de la cible contiennent des commits de merge (le projet intègre par merge) ; rebase sinon (branche locale, historique linéaire).
+- `integrate_branch(target, strategy)` : refait les pré-vérifications (le backend ne fait pas confiance à l'interface), puis `git merge --no-edit` ou `git rebase`, avec `GIT_EDITOR=true` pour qu'aucun éditeur ne s'ouvre dans un sous-processus sans terminal. En cas de conflit, l'opération reste en cours et `status` vaut `conflicts`.
+- `continue_rebase()` : `git rebase --continue` une fois les conflits de l'étape résolus. Renvoie `done`, ou `conflicts` si l'étape suivante est à son tour en conflit.
 
 ### `get_merge_payload()` et `get_llm_payload()`
 

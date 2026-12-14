@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -604,9 +605,8 @@ func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) 
 	}
 
 	existingKey := bridge.ActiveAPIKey(cfg)
-	fmt.Printf("\n  🔑 Collez votre clé API (laisser vide pour conserver %s) : ", bridge.MaskAPIKey(existingKey))
-	rawKey, _ := reader.ReadString('\n')
-	apiKey := strings.TrimSpace(rawKey)
+	fmt.Printf("\n  🔑 Collez votre clé API (saisie masquée, laisser vide pour conserver %s) : ", bridge.MaskAPIKey(existingKey))
+	apiKey := ReadSecretLine(reader)
 	if apiKey == "" {
 		if existingKey == "" {
 			ui.PrintWarning("Aucune clé API saisie : configuration inchangée.")
@@ -639,6 +639,8 @@ func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) 
 		detected = bridge.CloudProviders[idx-1].ID
 	}
 
+	ui.PrintWarning(fmt.Sprintf("Confidentialité : vos diffs (filtrés des secrets) seront envoyés à %s. Ne partagez pas votre fichier .env.", bridge.ProviderDisplayName(detected)))
+
 	defaultModel := ""
 	if info, ok := bridge.LookupCloudProvider(detected); ok {
 		defaultModel = info.DefaultModel
@@ -658,6 +660,43 @@ func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) 
 	}
 	_ = bridge.WriteReasoningEffortSetting("", effort)
 	ui.PrintSuccess(fmt.Sprintf("Mode Par clé API activé (%s — modèle %s, effort : %s). Utilisez [L] pour changer de modèle.", bridge.ProviderDisplayName(detected), chosenModel, bridge.ReasoningEffortDisplayName(effort)))
+}
+
+// disableEcho désactive l'écho du terminal (stty -echo) pendant la saisie
+// d'un secret afin qu'il n'apparaisse pas en clair à l'écran ni dans
+// l'historique du terminal. Retourne un no-op et false hors terminal ou si
+// stty échoue (repli transparent).
+func disableEcho() (func(), bool) {
+	info, err := os.Stdin.Stat()
+	if err != nil || (info.Mode()&os.ModeCharDevice) == 0 {
+		return func() {}, false
+	}
+	cmd := exec.Command("stty", "-echo")
+	cmd.Stdin = os.Stdin
+	if err := cmd.Run(); err != nil {
+		return func() {}, false
+	}
+	return func() {
+		restoreCmd := exec.Command("stty", "echo")
+		restoreCmd.Stdin = os.Stdin
+		_ = restoreCmd.Run()
+	}, true
+}
+
+// ReadSecretLine lit une ligne depuis reader en désactivant l'écho terminal
+// lorsque stdin est un terminal interactif, puis restaure l'écho et affiche
+// un saut de ligne. Hors terminal (tests, redirection), bascule sur une
+// lecture normale sans échec.
+func ReadSecretLine(reader *bufio.Reader) string {
+	restore, muted := disableEcho()
+	defer func() {
+		restore()
+		if muted {
+			fmt.Println()
+		}
+	}()
+	raw, _ := reader.ReadString('\n')
+	return strings.TrimSpace(raw)
 }
 
 // dockerErrorDetail extrait le message d'erreur le plus utile d'une action Docker.

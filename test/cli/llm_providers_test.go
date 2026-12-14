@@ -197,6 +197,9 @@ func TestConfigViewProviderFlowMasksSecrets(t *testing.T) {
 	if !strings.Contains(outSwitch, "Fournisseur détecté automatiquement : Anthropic (Claude)") {
 		t.Errorf("la détection automatique d'Anthropic aurait dû s'afficher, obtenu :\n%s", outSwitch)
 	}
+	if !strings.Contains(outSwitch, "Confidentialité : vos diffs") {
+		t.Errorf("l'avertissement de confidentialité cloud aurait dû s'afficher, obtenu :\n%s", outSwitch)
+	}
 	cfgAfter := bridge.LoadConfigFromEnv(tmpDir, false)
 	if cfgAfter.LLMProvider != "anthropic" || cfgAfter.LLMModel != "claude-3-5-haiku-20241022" || !cfgAfter.LLMAPIKeySet || cfgAfter.LLMReasoningEffort != "high" {
 		t.Errorf("configuration Anthropic non persistée après [F] : %+v", cfgAfter)
@@ -224,5 +227,12 @@ func TestConfigViewProviderFlowMasksSecrets(t *testing.T) {
 	cfgMistral := bridge.LoadConfigFromEnv(tmpDir, false)
 	if cfgMistral.LLMProvider != "mistral" || cfgMistral.LLMModel != "mistral-small-latest" || cfgMistral.LLMReasoningEffort != "off" {
 		t.Errorf("configuration Mistral attendue, obtenu : %+v", cfgMistral)
+	}
+}
+
+func TestReadSecretLineFallbackNonTTY(t *testing.T) {
+	got := views.ReadSecretLine(bufio.NewReader(strings.NewReader("  sk-ant-fallback-test-1234  \n")))
+	if got != "sk-ant-fallback-test-1234" {
+		t.Fatalf("ReadSecretLine hors terminal attendu %q, obtenu %q", "sk-ant-fallback-test-1234", got)
 	}
 }

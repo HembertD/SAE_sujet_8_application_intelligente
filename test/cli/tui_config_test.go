@@ -202,7 +202,7 @@ func TestConfigAIWizardCloudAndValidationBranches(t *testing.T) {
 	}
 	sendKey(app, "tab") // 1: URL API
 	sendKey(app, "ctrl+u")
-	for _, r := range "not-a-valid-url" {
+	for _, r := range "ftp://invalide" {
 		sendKey(app, string(r))
 	}
 	sendKey(app, "tab")   // 2: Timeout
@@ -285,5 +285,55 @@ func TestConfigAIWizardOllamaNavigationAndBack(t *testing.T) {
 	sendKey(app, "tab")
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
 	sendKey(app, "backspace")
+	sendKey(app, "esc")
+}
+
+func TestConfigModelPickerManualInputAndDockerKeyboard(t *testing.T) {
+	app := newReadyConfigApp(t, true, 120, 36)
+
+	// 1. Model picker [L] : descendre jusqu'à "Saisir manuellement", tester vide puis valide
+	runCmdDepth(t, app, sendKey(app, "l"), 0)
+	for i := 0; i < 15; i++ {
+		sendKey(app, "down")
+	}
+	sendKey(app, "enter") // ouvre saisie manuelle
+	sendKey(app, "ctrl+u")
+	sendKey(app, "enter") // modèle vide -> erreur
+	for _, r := range "llama3.2:3b" {
+		sendKey(app, string(r))
+	}
+	runCmdDepth(t, app, sendKey(app, "enter"), 0)
+
+	// 2. Docker modal [D] : navigation boutons (left/right/tab) + terminal [T] + retour
+	runCmdDepth(t, app, sendKey(app, "d"), 0)
+	for _, k := range []string{"tab", "right", "left", "down", "up"} {
+		sendKey(app, k)
+	}
+	runCmdDepth(t, app, sendKey(app, "t"), 0)
+	_ = app.View()
+	sendKey(app, "esc")
+	sendKey(app, "esc")
+
+	// 3. Python [P] : chemin inexistant -> erreur, puis chemin vide -> auto .venv
+	runCmdDepth(t, app, sendKey(app, "p"), 0)
+	sendKey(app, "ctrl+u")
+	for _, r := range "/chemin/inexistant/python999" {
+		sendKey(app, string(r))
+	}
+	runCmdDepth(t, app, sendKey(app, "ctrl+s"), 0)
+	sendKey(app, "ctrl+u")
+	runCmdDepth(t, app, sendKey(app, "ctrl+s"), 0)
+	sendKey(app, "esc")
+
+	// 4. Préférences : navigation jusqu'au bouton Annuler puis Enregistrer via Entrée
+	sendKey(app, "down")
+	sendKey(app, "down")
+	sendKey(app, "down")
+	sendKey(app, "enter")
+	for i := 0; i < 5; i++ {
+		sendKey(app, "tab")
+	}
+	sendKey(app, "right")
+	sendKey(app, "enter") // Annuler ou Enregistrer
 	sendKey(app, "esc")
 }

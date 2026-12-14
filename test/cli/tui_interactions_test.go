@@ -650,3 +650,103 @@ func TestConfigPingNoModelsAndProviderSaveError(t *testing.T) {
 	runCmdAll(t, app, sendKey(app, "ctrl+s"), 2)
 	sendKey(app, "esc")
 }
+
+func TestCommitStudioActionsButtonsAndNarrowWide(t *testing.T) {
+	app := tui.NewAppWithAppRoot(bridge.NewBackendClient(".", true, true), true, t.TempDir())
+	// Largeurs extrêmes (étroit puis très large) pour couvrir leftPaneWidth sur les 3 studios
+	for _, w := range []int{52, 190, 120} {
+		app.Update(tea.WindowSizeMsg{Width: w, Height: 36})
+		runCmdDepth(t, app, app.Init(), 0)
+		for _, tab := range []string{"1", "2", "3"} {
+			runCmdDepth(t, app, sendKey(app, tab), 0)
+			_ = app.View()
+		}
+	}
+
+	// Commit studio : diff + souris, génération, navigation boutons d'action, commit direct [C]
+	runCmdDepth(t, app, sendKey(app, "1"), 0)
+	sendKey(app, "d")
+	app.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	sendKey(app, "esc")
+
+	runCmdAll(t, app, sendKey(app, "g"), 3)
+	for _, k := range []string{"right", "right", "left", "tab", "l", "h"} {
+		sendKey(app, k)
+	}
+	app.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	// Commit direct [C] -> cmSuccess -> Entrée pour quitter
+	runCmdAll(t, app, sendKey(app, "c"), 2)
+	_ = app.View()
+	sendKey(app, "enter")
+}
+
+type rebaseAndFinishConflictStubClient struct {
+	bridge.BackendClient
+	op        string
+	conflicts []models.ConflictFile
+}
+
+func (r *rebaseAndFinishConflictStubClient) ListConflicts() (*models.ConflictListResponse, error) {
+	return &models.ConflictListResponse{
+		Success:      true,
+		InProgress:   true,
+		Operation:    r.op,
+		MergeMessage: "Merge branch 'dev'",
+		Conflicts:    r.conflicts,
+	}, nil
+}
+
+func TestConflictRebaseBinaryAndFinishMergeModal(t *testing.T) {
+	// 1. Mode rebase avec fichier binaire et fichier non supporté
+	stub := &rebaseAndFinishConflictStubClient{
+		BackendClient: bridge.NewBackendClient(".", true, true),
+		op:            "rebase",
+		conflicts: []models.ConflictFile{
+			{Path: "logo.png", ConflictType: "both_modified", IsBinary: true, ResolutionSupported: false, Reason: "fichier binaire"},
+			{Path: "deleted.go", ConflictType: "deleted_by_us", IsBinary: false, ResolutionSupported: false, Reason: "supprimé localement"},
+		},
+	}
+	app := tui.NewAppWithAppRoot(stub, true, t.TempDir())
+	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	runCmdDepth(t, app, app.Init(), 0)
+	runCmdDepth(t, app, sendKey(app, "3"), 0)
+	_ = app.View()
+	sendKey(app, "enter") // ouvre actions du fichier binaire
+	_ = app.View()
+	sendKey(app, "esc")
+	sendKey(app, "down")
+	sendKey(app, "enter") // ouvre actions du fichier non supporté
+	_ = app.View()
+	sendKey(app, "esc")
+
+	// 2. Mode merge avec 0 conflit restant -> [F] ouvre la modale de finalisation du merge
+	stub.op = "merge"
+	stub.conflicts = nil
+	app2 := tui.NewAppWithAppRoot(stub, true, t.TempDir())
+	app2.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	runCmdDepth(t, app2, app2.Init(), 0)
+	runCmdDepth(t, app2, sendKey(app2, "3"), 0)
+	_ = app2.View()
+	sendKey(app2, "f")
+	_ = app2.View()
+	sendKey(app2, "esc")
+}
+
+func TestAppResolveDirectoryAndRepoPickerModal(t *testing.T) {
+	for _, p := range []string{"", ".", "~", t.TempDir()} {
+		_, _ = tui.ResolveDirectoryPath(p)
+	}
+	app := tui.NewAppWithAppRoot(bridge.NewBackendClient(".", true, true), true, t.TempDir())
+	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	runCmdDepth(t, app, app.Init(), 0)
+
+	// Ctrl+O : ouvrir le sélecteur de dépôt, tester chemin inexistant puis chemin valide
+	sendKey(app, "ctrl+o")
+	sendKey(app, "ctrl+u")
+	for _, r := range "/dossier/inexistant/xyz" {
+		sendKey(app, string(r))
+	}
+	sendKey(app, "enter")
+	_ = app.View()
+	sendKey(app, "esc")
+}

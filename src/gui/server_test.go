@@ -152,6 +152,8 @@ func TestHTTPHandlerSSEEvents(t *testing.T) {
 }
 
 func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
+	// Isole le test de la variable PYTHON_BIN (définie en CI) pour un comportement déterministe.
+	t.Setenv("PYTHON_BIN", "")
 	_, handler := newTestHTTPServerHandler(t)
 	newRepo := t.TempDir()
 

@@ -1,0 +1,21 @@
+# Orchestrateur d'application GUI (`src/gui/app.go`)
+
+Fichier source associé : `src/gui/app.go`
+
+## Description
+
+Définit la structure centrale `App` exposée au frontend (via bindings Wails v2 ou RPC HTTP) ainsi que `GenerationProgressEvent` pour la remontée de progression LLM en temps réel.
+
+## Responsabilités
+
+- **Cycle de vie & dépôt cible** : `NewApp`, `startup`, `ChooseDirectory`, `SetTargetRepo`, `GetTargetRepo`, `GetAppRoot`, `IsDevMode`, `GetSystemSpecs`.
+- **Workflow Git & Commits** : `GetRepoStatus`, `GetDiff`, `StageAll`, `GenerateCommit` (avec auto-staging si aucun fichier n'est indexé et remontée temps réel via `GenerateCommitWithProgress`), `ImposeCommitType`, `ApplyCommit`, `Push`.
+- **Release Notes & Historique** : `GetReleaseNotes` (via `GetReleaseNotesWithProgress`), `GetRecentCommits`, `SaveReleaseNotesMarkdown`.
+- **Résolution de conflits Git** : `ListConflicts`, `GetConflictFilePreview` (lecture sécurisée du fichier brut pour la visionneuse façon VS Code), `ResolveConflict` (via `ResolveConflictWithProgress`), `ApplyConflictResolution` (délègue à `BackendClient.ApplyConflict`), `TakeSide` (`ours` / `theirs`), `AbortOperation`.
+- **Configuration, Python & Docker Ollama** : `GetConfig`, `SaveConfig`, `SaveNotifications`, `VerifyPythonEnvironment`, `VerifyPythonCandidate`, `SavePythonBin`, `PingOllama`, `DockerOllamaStatus`, `StartDockerOllama`, `StopDockerOllama`, `RestartDockerOllama`, `GetDockerLogs`.
+- **Progression temps réel** : `emitProgress`, `subscribeProgress`, `GetGenerationProgress` — diffuse simultanément sur les événements Wails (`generation:progress`) et sur les abonnés SSE du mode `--serve`.
+
+## Sécurité & concurrence
+
+- Accès au client et aux chemins protégés par `sync.RWMutex` (`mu`).
+- Diffusion de progression isolée sur un mutex dédié (`progressMu`) pour éviter tout interblocage pendant les appels LLM.

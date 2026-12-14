@@ -789,12 +789,31 @@ func (p *PythonClient) SaveMarkdownFile(relPath, content string) error {
 // writeFileInRepo écrit content dans <racine Git>/relPath et crée les dossiers
 // manquants (ex: release-notes/). La racine est recherchée depuis repoRoot :
 // --repo peut désigner un sous-dossier du dépôt, que le backend Python accepte.
+// Refuse tout chemin absolu ou sortant de la racine du dépôt (anti path-traversal).
 func writeFileInRepo(repoRoot, relPath, content string) error {
-	path := filepath.Join(FindGitRoot(repoRoot), relPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	cleanRel := strings.TrimSpace(relPath)
+	if cleanRel == "" {
+		return fmt.Errorf("chemin de fichier vide")
+	}
+	if filepath.IsAbs(cleanRel) {
+		return fmt.Errorf("chemin absolu refusé : %s", cleanRel)
+	}
+	absRoot, err := filepath.Abs(FindGitRoot(repoRoot))
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0644)
+	absTarget, err := filepath.Abs(filepath.Join(absRoot, filepath.FromSlash(cleanRel)))
+	if err != nil {
+		return err
+	}
+	relCheck, err := filepath.Rel(absRoot, absTarget)
+	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("chemin hors du dépôt refusé : %s", cleanRel)
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(absTarget, []byte(content), 0644)
 }
 
 // FindGitRoot remonte depuis dir jusqu'au dossier contenant ".git" (dossier,
@@ -1054,5 +1073,46 @@ func (p *PythonClient) SaveConfigWithDockerLLM(baseURL, model string, timeout fl
 	return &models.ActionResult{
 		Success: true,
 		Message: fmt.Sprintf("Configuration sauvegardée dans %s (USE_DOCKER_LLM=%t).", filepath.Base(envPath), dockerLLM),
+	}, nil
+}
+
+// RestartDockerOllama redémarre le conteneur Ollama via docker compose.
+func (p *PythonClient) RestartDockerOllama() (*models.ActionResult, error) {
+	return p.runDockerCompose("restart", "ollama")
+}
+
+// GetDockerLogs extrait les dernières lignes de journaux d'exécution du conteneur Ollama.
+func (p *PythonClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	if tailLines <= 0 {
+		tailLines = 100
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	cmd, err := p.dockerComposeCommand(ctx, "logs", fmt.Sprintf("--tail=%d", tailLines), "--timestamps", "--no-log-prefix", "ollama")
+	if err != nil {
+		return &models.DockerLogsResponse{
+			Success: false,
+			Error:   err.Error(),
+		}, nil
+	}
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail == "" {
+			detail = err.Error()
+		}
+		return &models.DockerLogsResponse{
+			Success: false,
+			Logs:    detail,
+			Error:   detail,
+		}, nil
+	}
+
+	return &models.DockerLogsResponse{
+		Success:   true,
+		Logs:      string(out),
+		TailLines: tailLines,
 	}, nil
 }

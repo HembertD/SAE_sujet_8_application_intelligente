@@ -89,12 +89,14 @@ def _build_commits_prompt(commits: list[Any], sprint_number: int, since: str, un
         stat = getattr(c, "stat", "").strip()
         stat_summary = ""
         if stat:
-            # Extrait les lignes de stat (ex: " file.py | 10 ++++------")
+            # Extrait toutes les lignes de stat (ex: " file.py | 10 ++++------")
             for line in stat.splitlines():
                 if "|" in line and ("+" in line or "-" in line):
                     stat_summary += f"  {line.strip()}\n"
-                    break  # On ne prend que la première ligne de stat par commit
-        lines.append(f"- [{c.sha}] {c.message} ({c.author}, {c.date}){stat_summary}")
+        if stat_summary:
+            lines.append(f"- [{c.sha}] {c.message} ({c.author}, {c.date})\n{stat_summary}")
+        else:
+            lines.append(f"- [{c.sha}] {c.message} ({c.author}, {c.date})")
     return "\n".join(lines)
 
 

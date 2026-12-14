@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"strings"
 	"testing"
 
 	"gitelligence-bridge"
@@ -42,7 +43,7 @@ func TestMockSprintReport(t *testing.T) {
 		"Métriques",
 	}
 	for _, section := range expectedSections {
-		if !contains(res.Markdown, section) {
+		if !strings.Contains(res.Markdown, section) {
 			t.Errorf("Section manquante dans le markdown : %s", section)
 		}
 	}
@@ -124,13 +125,4 @@ func TestSprintReportEmptyPeriod(t *testing.T) {
 	if !res.Success {
 		t.Fatalf("Résultat non succès : %s", res.Error)
 	}
-}
-
-// Helper
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && (s[:len(substr)] == substr || contains(s[1:], substr)))
-}
-
-func init() {
-	// Nécessaire pour que le mock fonctionne
 }

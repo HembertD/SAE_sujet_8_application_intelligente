@@ -78,13 +78,14 @@ class ImageChange:
     new_bytes: bytes | None
 
 
-@dataclass(frozen=True)
+@dataclass
 class CommitInfo:
     sha: str
     message: str
     author: str
     date: str
     tag: str = ""
+    stat: str = ""
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -93,6 +94,7 @@ class CommitInfo:
             "author": self.author,
             "date": self.date,
             "tag": self.tag,
+            "stat": self.stat,
         }
 
 
@@ -1084,10 +1086,15 @@ class GitWrapper:
             since_dt = self._parse_date(since, "since")
             if until:
                 until_dt = self._parse_date(until, "until")
-                if since_dt > until_dt:
-                    raise GitWrapperError("La date 'since' doit être antérieure à 'until'.")
             else:
                 until_dt = None
+
+            # On ne compare lexicographiquement que si les deux sont au format ISO YYYY-MM-DD.
+            # Pour les formats relatifs ("7 days ago", "yesterday", "now"), on laisse Git
+            # gérer l'ordre via --since/--until.
+            if self._is_iso_date(since) and until and self._is_iso_date(until):
+                if since > until:
+                    raise GitWrapperError("La date 'since' doit être antérieure à 'until'.")
 
             kwargs: dict[str, object] = {
                 "since": since_dt,
@@ -1111,9 +1118,8 @@ class GitWrapper:
                     message=c.message.splitlines()[0].strip() if c.message else "",
                     author=c.author.name,
                     date=c.committed_datetime.strftime("%Y-%m-%d"),
+                    stat=stat_output.strip(),
                 )
-                # On ajoute le stat comme attribut dynamique
-                ci.stat = stat_output.strip()
                 result.append(ci)
             return result
         except Exception as exc:
@@ -1123,6 +1129,11 @@ class GitWrapper:
         """Parse une date flexible (YYYY-MM-DD, '7 days ago', 'yesterday', etc.)."""
         # Formats supportés par git log --since/--until
         return date_str
+
+    def _is_iso_date(self, date_str: str) -> bool:
+        """Vérifie si la chaîne est au format ISO YYYY-MM-DD."""
+        import re
+        return bool(re.match(r"^\d{4}-\d{2}-\d{2}$", date_str))
 
     def commit(self, message: str) -> str:
         """Applique le commit sur les modifications actuellement indexées.

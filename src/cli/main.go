@@ -158,8 +158,10 @@ func main() {
 		case "3":
 			views.ShowConflictFlow(reader, client, status)
 		case "4":
+			views.ShowIntegrationFlow(reader, client, status)
+		case "5":
 			views.ShowConfigFlow(reader, client, status, *devFlag)
-		case "5", "q", "Q":
+		case "6", "q", "Q":
 			ui.ClearTerminal()
 			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Gitelligence ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 			return

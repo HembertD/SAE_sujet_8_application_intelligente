@@ -34,6 +34,7 @@ nav:
               - Backend: doc_src_files/bridge/backend_client.md
               - Environnement: doc_src_files/bridge/env.md
               - Mock: doc_src_files/bridge/mock_client.md
+              - Mock de l'intégration de branches: doc_src_files/bridge/mock_integration.md
               - Client Python: doc_src_files/bridge/python_client.md
               - Annulation des générations: doc_src_files/bridge/cancel.md
               - Modèles: doc_src_files/bridge/models/types.md
@@ -59,6 +60,7 @@ nav:
                   - Choix du modèle: doc_src_files/cli/views/model_view.md
                   - Release notes: doc_src_files/cli/views/release_notes_view.md
                   - Conflits: doc_src_files/cli/views/conflict_view.md
+                  - Intégration de branches: doc_src_files/cli/views/merge_view.md
           - GUI Go (Wails v2):
               - Module Go: doc_src_files/gui/go_mod.md
               - Point d'entrée: doc_src_files/gui/main.md
@@ -114,6 +116,7 @@ nav:
           - Configuration: doc_test_files/test_config.md
           - Git wrapper: doc_test_files/test_git_wrapper.md
           - Contexte de merge: doc_test_files/test_git_wrapper_merge.md
+          - Intégration de branches: doc_test_files/test_branch_integration.md
           - Intégration Git wrapper (slow): doc_test_files/test_integration_git_wrapper_slow.md
           - Ollama LLM: doc_test_files/test_ollama_llm.md
           - Fournisseurs LLM (multi-providers): doc_test_files/test_llm_providers.md
@@ -136,6 +139,7 @@ nav:
               - Annulation IA: doc_test_files/cli/cancel_test.md
               - Écran des conflits: doc_test_files/cli/conflict_view_test.md
               - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
+              - Intégration de branches: doc_test_files/cli/merge_view_test.md
               - Choix du modèle: doc_test_files/cli/model_view_test.md
               - Progression temps réel: doc_test_files/cli/progress_test.md
               - Annulation des générations: doc_test_files/cli/cancel_generation_test.md

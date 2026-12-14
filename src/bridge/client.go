@@ -68,6 +68,15 @@ type BackendClient interface {
 	ApplyConflict(filePath, resolvedContent string) (*models.ActionResult, error)
 	TakeSide(filePath, side string) (*models.ActionResult, error)
 	AbortOperation() (*models.ActionResult, error)
+
+	// Intégration de branches (merge / rebase), #135. ListBranches et
+	// AnalyzeIntegration ne modifient rien ; Integrate et ContinueRebase
+	// modifient le dépôt et ne sont appelées qu'après confirmation explicite.
+	// En cas de conflit, l'opération reste en cours pour l'écran des conflits.
+	ListBranches() (*models.BranchListResponse, error)
+	AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error)
+	Integrate(target, strategy string) (*models.IntegrationResult, error)
+	ContinueRebase() (*models.IntegrationResult, error)
 }
 
 // BridgeClient coordonne l'accès au backend en déléguant à PythonClient ou MockClient.
@@ -342,4 +351,24 @@ func (b *BridgeClient) TakeSide(filePath, side string) (*models.ActionResult, er
 // AbortOperation délègue l'annulation de l'opération en cours au client actif.
 func (b *BridgeClient) AbortOperation() (*models.ActionResult, error) {
 	return b.activeDelegate().AbortOperation()
+}
+
+// ListBranches délègue la liste des branches intégrables au client actif.
+func (b *BridgeClient) ListBranches() (*models.BranchListResponse, error) {
+	return b.activeDelegate().ListBranches()
+}
+
+// AnalyzeIntegration délègue l'analyse (sans modification) d'une intégration au client actif.
+func (b *BridgeClient) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
+	return b.activeDelegate().AnalyzeIntegration(target)
+}
+
+// Integrate délègue le merge / rebase de target dans la branche courante au client actif.
+func (b *BridgeClient) Integrate(target, strategy string) (*models.IntegrationResult, error) {
+	return b.activeDelegate().Integrate(target, strategy)
+}
+
+// ContinueRebase délègue la poursuite du rebase en cours au client actif.
+func (b *BridgeClient) ContinueRebase() (*models.IntegrationResult, error) {
+	return b.activeDelegate().ContinueRebase()
 }

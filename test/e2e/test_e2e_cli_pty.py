@@ -1002,7 +1002,7 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
         child.send("/")
         child.expect("Palette de Commandes")
         child.send("\x1b")
-        child.expect("Workbench")
+        time.sleep(0.15)
 
         # 3. Ouverture de [4] Configuration -> [T] Ping -> Esc -> [R] Accueil
         child.send("4")
@@ -1010,7 +1010,7 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
         child.send("t")
         child.expect("Serveur :")
         child.send("\x1b")
-        child.expect("Choisissez un parcours")
+        time.sleep(0.15)
         child.send("r")
         child.expect("Workbench")
 

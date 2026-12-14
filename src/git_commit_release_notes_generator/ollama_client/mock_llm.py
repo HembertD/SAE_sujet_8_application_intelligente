@@ -51,6 +51,7 @@ _VALID_SCENARIOS = {
     "malformed_always",
     "invalid_schema_once",
     "incomplete_done",
+    "slow",
 }
 
 
@@ -660,7 +661,10 @@ def mock_ollama_urlopen(
             trace_entry["status"] = 200
             if use_stream:
                 chunks = _build_stream_chunks(content_str, metrics, done, done_reason)
-                return _MockStreamHTTPResponse(chunks, delay=stream_delay)
+                # Le scénario slow laisse le temps d'envoyer Ctrl+C pendant la
+                # génération (issue #83) sans dépendre d'un vrai serveur Ollama.
+                delay = max(stream_delay, 0.3 if scenario == "slow" else 0.0)
+                return _MockStreamHTTPResponse(chunks, delay=delay)
 
             return _MockHTTPResponse({
                 "model": metrics["model"],

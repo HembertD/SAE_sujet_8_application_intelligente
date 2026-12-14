@@ -16,6 +16,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pexpect
@@ -829,6 +830,25 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
     finally:
         sig_child.close()
     assert sig_child.exitstatus == 0
+
+    # 5. Signal SIGINT (Ctrl+C) au menu principal : doit quitter proprement (pas de génération active).
+    sigint_child = pexpect.spawn(
+        str(cli_binary),
+        ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
+        cwd=str(ROOT),
+        env=env,
+        encoding="utf-8",
+        timeout=25,
+        dimensions=(40, 120),
+    )
+    try:
+        sigint_child.expect("Choisissez une option")
+        sigint_child.kill(signal.SIGINT)
+        sigint_child.expect("Arrêt de Gitelligence")
+        sigint_child.expect(pexpect.EOF)
+    finally:
+        sigint_child.close()
+    assert sigint_child.exitstatus == 0
 
 
 def _merge_parents(repo_dir: Path) -> list[str]:

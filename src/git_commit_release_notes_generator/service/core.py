@@ -28,8 +28,11 @@ from git_commit_release_notes_generator.ollama_client.exceptions import (
     OllamaCallError,
 )
 from git_commit_release_notes_generator.ollama_client.llm import (
+    CancelledByUserError,
     check_ollama_reachable,
     generate_commit_message,
+    install_signal_handlers,
+    is_interrupted,
     ping_ollama,
     track_generation,
 )
@@ -709,6 +712,10 @@ def main() -> None:
     # Go, qui lit de l'UTF-8, afficherait alors "�" à la place des accents.
     sys.stdout.reconfigure(encoding="utf-8")
 
+    # Issue #83 : un SIGINT/SIGTERM reçu pendant une génération coupe la
+    # requête Ollama en cours au lieu de tuer brutalement le sous-processus.
+    install_signal_handlers()
+
     parser = argparse.ArgumentParser(description="Service Core CLI pour Gitelligence")
     parser.add_argument("--action", required=True, help="Action à exécuter")
     parser.add_argument("--repo", default=".", help="Chemin vers le dépôt Git cible")
@@ -774,9 +781,16 @@ def main() -> None:
 
     try:
         result = handler()
+    except (CancelledByUserError, KeyboardInterrupt) as e:
+        result = {"success": False, "cancelled": True, "error": str(e) or "génération annulée par l'utilisateur"}
     except Exception as e:
         logger.exception(f"Erreur non rattrapée dans le handler {args.action}: {e}")
         result = {"success": False, "error": str(e)}
+
+    if is_interrupted() and not result.get("cancelled"):
+        result["cancelled"] = True
+        result["success"] = False
+        result.setdefault("error", "génération annulée par l'utilisateur")
 
     payload = {"event": "result", "data": result} if args.stream else result
     print(json.dumps(payload, ensure_ascii=False), flush=True)

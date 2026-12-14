@@ -69,3 +69,4 @@ Précisions issues des commentaires retirés de `python_client.go` :
 - `PythonClient.ApplyConflict()` : Écrit la résolution validée via un fichier temporaire (`apply-conflict --resolved-content-file`).
 - `PythonClient.TakeSide()` : Garde entièrement une version, `ours` ou `theirs` (`take-side`).
 - `PythonClient.AbortOperation()` : Annule le merge, rebase, cherry-pick ou revert en cours (`abort-operation`).
+- `PythonClient.CancelGeneration()` : Interrompt la génération LLM en cours en tuant le sous-processus Python (`exec.CommandContext`), ce qui ferme la connexion HTTP vers Ollama. La génération renvoie `ErrGenerationCanceled` au lieu de l'erreur technique produite par l'arrêt forcé. Les commandes de génération passent par `buildPythonCommandContext`, `runPythonCommandContext` et `runPythonStreamingCommand(ctx, ...)`.

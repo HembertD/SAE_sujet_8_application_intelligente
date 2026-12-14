@@ -341,10 +341,10 @@ func TestAppRealPythonEnvironment(t *testing.T) {
 
 	// Test d'imposer un type Conventional Commit [T]
 	proposal, errProp := app.ImposeCommitType("fix", "correction du bug d'indexation")
-	if status != nil && status.StagedCount == 0 && status.UnstagedCount == 0 {
-		// Sur un dépôt propre (ex. CI après checkout), GenerateCommit refuse légitimement.
+	if status != nil && status.StagedCount == 0 {
+		// Sans fichier indexé (ex. CI après checkout ou dépôt avec seulement des fichiers non stagés), GenerateCommit refuse.
 		if errProp == nil {
-			t.Fatalf("ImposeCommitType sur dépôt propre aurait dû retourner une erreur")
+			t.Fatalf("ImposeCommitType sans fichier indexé aurait dû retourner une erreur")
 		}
 	} else {
 		if errProp != nil {
@@ -396,12 +396,24 @@ func TestAppConflictPreviewRealAndSecurity(t *testing.T) {
 		t.Fatalf("attendu Success=false sur fichier absent : %+v (%v)", missPrev, err)
 	}
 
-	// Chemin vide et path traversal refusés
+	// Chemin vide et path traversal refusés, mais nom légitime commençant par '..' accepté
 	if _, err := app.GetConflictFilePreview(""); err == nil {
 		t.Error("chemin vide aurait dû échouer")
 	}
 	if _, err := app.GetConflictFilePreview("../../../etc/passwd"); err == nil {
 		t.Error("path traversal aurait dû être refusé")
+	}
+	dotdotPath := filepath.Join(tmpRepo, "..env.example")
+	if err := os.WriteFile(dotdotPath, []byte("KEY=VAL\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ddPrev, err := app.GetConflictFilePreview("..env.example"); err != nil || ddPrev == nil || !ddPrev.Success {
+		t.Fatalf("fichier légitime '..env.example' aurait dû être accepté : %+v (%v)", ddPrev, err)
+	}
+
+	// SaveReleaseNotesMarkdown refuse toute écriture hors du dépôt
+	if err := app.SaveReleaseNotesMarkdown("../ECRIT_HORS_DEPOT.md", "contenu"); err == nil {
+		t.Error("SaveReleaseNotesMarkdown avec '..' hors du dépôt aurait dû être refusé")
 	}
 }
 
@@ -621,12 +633,18 @@ func TestAppErrorBranchesAndProgressCallbacks(t *testing.T) {
 		t.Error("GenerateCommit sur dépôt propre doit échouer")
 	}
 
-	// 3. GenerateCommit : auto-staging (staged=0, unstaged=2) + callback progression + Success=false
+	// 3. GenerateCommit : aucune modification indexée (staged=0, unstaged=2) -> refus sans auto-staging silencieux
 	stub.repoStatus = &models.RepoStatus{StagedCount: 0, UnstagedCount: 2}
+	if _, err := app.GenerateCommit("feedback"); err == nil || stub.stagedCalled {
+		t.Fatalf("GenerateCommit sans fichier indexé doit refuser sans appeler StageAll (err=%v, stagedCalled=%v)", err, stub.stagedCalled)
+	}
+
+	// 3b. GenerateCommit : fichiers indexés (staged=1) + callback progression + Success=false
+	stub.repoStatus = &models.RepoStatus{StagedCount: 1, UnstagedCount: 0}
 	stub.commitRes = &models.CommitProposal{Success: false, Error: "échec IA"}
 	resFail, err := app.GenerateCommit("feedback")
-	if err != nil || resFail == nil || resFail.Success || !stub.stagedCalled {
-		t.Fatalf("auto-staging + proposal.Success=false inattendu : res=%+v err=%v staged=%v", resFail, err, stub.stagedCalled)
+	if err != nil || resFail == nil || resFail.Success {
+		t.Fatalf("proposal.Success=false inattendu : res=%+v err=%v", resFail, err)
 	}
 
 	// 4. GenerateCommit : erreur backend

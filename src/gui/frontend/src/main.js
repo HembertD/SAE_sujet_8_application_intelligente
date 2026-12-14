@@ -571,7 +571,7 @@ function initEventListeners() {
     // Actions rapides Python
     document.getElementById('cfg-py-quick-monenv')?.addEventListener('click', () => {
         const input = document.getElementById('cfg-python-bin');
-        if (input) input.value = '/home/maxence/monenv/bin/python';
+        if (input) input.value = '/usr/bin/python3';
     });
     document.getElementById('cfg-py-quick-auto')?.addEventListener('click', () => {
         const input = document.getElementById('cfg-python-bin');
@@ -2650,18 +2650,18 @@ function renderMarkdownBasic(md) {
 function setupFallbackApi() {
     let mockStagedCount = 1;
     let mockUnstagedCount = 2;
-    let mockCurrentRepo = "/home/maxence/Documents/DATA/Ecole/but3_info/sae_applicationIntelligente/SAE_gui";
-    let mockPythonBin = "/home/maxence/monenv/bin/python";
+    let mockCurrentRepo = "/workspace/gitelligence-demo";
+    let mockPythonBin = "/usr/bin/python3";
 
     let mockCommits = [
-        { sha: "f7a3b1c8d9e01234", message: "feat(gui): interface graphique Wails v2 avec mode Mock IA", author: "Maxence Laurence", tag: "v1.0.0", date: "2026-11-24" },
-        { sha: "e6b2c0a7d8e90123", message: "refactor(bridge): synchronisation des variables d'environnement", author: "Maxence Laurence", tag: "", date: "2026-11-23" },
-        { sha: "d5a1b9f6c7d89012", message: "docs(architecture): mise à jour de la documentation miroir", author: "Enzo Ciuffa", tag: "", date: "2026-11-22" },
-        { sha: "c4f0a8e5b6c78901", message: "test(mock): ajout des suites de tests unitaires mock IA", author: "Dorian Hembert", tag: "v0.9.0", date: "2026-11-21" },
-        { sha: "b3e9f7d4a5b67890", message: "feat(commit): support du forçage de type Conventional Commits", author: "Maxence Laurence", tag: "", date: "2026-11-20" },
-        { sha: "a2d8e6c3f4a56789", message: "fix(service): élimination des sorties parasites sur stdout", author: "Enzo Ciuffa", tag: "", date: "2026-11-19" },
-        { sha: "91c7d5b2e3f45678", message: "chore(docker): configuration ollama docker compose", author: "Dorian Hembert", tag: "", date: "2026-11-18" },
-        { sha: "80b6c4a1d2e34567", message: "feat(core): initialisation du générateur intelligent", author: "Maxence Laurence", tag: "v0.1.0", date: "2026-11-17" },
+        { sha: "f7a3b1c8d9e01234", message: "feat(gui): interface graphique Wails v2 avec mode Mock IA", author: "Alice Dev", tag: "v1.0.0", date: "2026-11-24" },
+        { sha: "e6b2c0a7d8e90123", message: "refactor(bridge): synchronisation des variables d'environnement", author: "Alice Dev", tag: "", date: "2026-11-23" },
+        { sha: "d5a1b9f6c7d89012", message: "docs(architecture): mise à jour de la documentation miroir", author: "Bob Ops", tag: "", date: "2026-11-22" },
+        { sha: "c4f0a8e5b6c78901", message: "test(mock): ajout des suites de tests unitaires mock IA", author: "Clara QA", tag: "v0.9.0", date: "2026-11-21" },
+        { sha: "b3e9f7d4a5b67890", message: "feat(commit): support du forçage de type Conventional Commits", author: "Alice Dev", tag: "", date: "2026-11-20" },
+        { sha: "a2d8e6c3f4a56789", message: "fix(service): élimination des sorties parasites sur stdout", author: "Bob Ops", tag: "", date: "2026-11-19" },
+        { sha: "91c7d5b2e3f45678", message: "chore(docker): configuration ollama docker compose", author: "Clara QA", tag: "", date: "2026-11-18" },
+        { sha: "80b6c4a1d2e34567", message: "feat(core): initialisation du générateur intelligent", author: "Alice Dev", tag: "v0.1.0", date: "2026-11-17" },
     ];
 
     let mockDiffFiles = [
@@ -2739,7 +2739,7 @@ function setupFallbackApi() {
             mockCommits.unshift({
                 sha: newSha + "a1b2c3d4",
                 message: firstLine,
-                author: "Maxence Laurence",
+                author: "Alice Dev",
                 tag: "",
                 date: new Date().toISOString().split('T')[0]
             });
@@ -2840,7 +2840,7 @@ function setupFallbackApi() {
             app_load_error: ""
         }),
         SavePythonBin: async (bin, isAuto) => {
-            mockPythonBin = isAuto ? "/home/maxence/monenv/bin/python" : bin;
+            mockPythonBin = isAuto ? "/usr/bin/python3" : bin;
             mockConfig.python_bin = mockPythonBin;
             mockConfig.resolved_python_bin = mockPythonBin;
             return { success: true, message: `Interpréteur Python validé et configuré avec succès (${isAuto ? 'Automatique' : 'Personnalisé'}, Python 3.14.9) !` };

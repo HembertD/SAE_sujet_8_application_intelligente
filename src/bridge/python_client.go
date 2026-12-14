@@ -683,12 +683,31 @@ func (p *PythonClient) SaveMarkdownFile(relPath, content string) error {
 // writeFileInRepo écrit content dans <racine Git>/relPath et crée les dossiers
 // manquants (ex: release-notes/). La racine est recherchée depuis repoRoot :
 // --repo peut désigner un sous-dossier du dépôt, que le backend Python accepte.
+// Refuse tout chemin absolu ou sortant de la racine du dépôt (anti path-traversal).
 func writeFileInRepo(repoRoot, relPath, content string) error {
-	path := filepath.Join(FindGitRoot(repoRoot), relPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	cleanRel := strings.TrimSpace(relPath)
+	if cleanRel == "" {
+		return fmt.Errorf("chemin de fichier vide")
+	}
+	if filepath.IsAbs(cleanRel) {
+		return fmt.Errorf("chemin absolu refusé : %s", cleanRel)
+	}
+	absRoot, err := filepath.Abs(FindGitRoot(repoRoot))
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0644)
+	absTarget, err := filepath.Abs(filepath.Join(absRoot, filepath.FromSlash(cleanRel)))
+	if err != nil {
+		return err
+	}
+	relCheck, err := filepath.Rel(absRoot, absTarget)
+	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("chemin hors du dépôt refusé : %s", cleanRel)
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(absTarget, []byte(content), 0644)
 }
 
 // FindGitRoot remonte depuis dir jusqu'au dossier contenant ".git" (dossier,

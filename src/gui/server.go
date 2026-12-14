@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -65,6 +67,35 @@ func runHTTPServer(app *App, embeddedAssets embed.FS, listenAddr string) error {
 	return err
 }
 
+// isAllowedLocalHost vérifie que l'hôte HTTP correspond exclusivement à une adresse loopback locale
+// afin de prévenir les attaques par DNS rebinding sur le serveur --serve.
+func isAllowedLocalHost(hostHeader string) bool {
+	if hostHeader == "" {
+		return true
+	}
+	host := hostHeader
+	if h, _, err := net.SplitHostPort(hostHeader); err == nil {
+		host = h
+	}
+	host = strings.Trim(strings.ToLower(strings.TrimSpace(host)), "[]")
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
+}
+
+// isAllowedOrigin vérifie que l'en-tête Origin (s'il est présent) provient d'une origine loopback locale.
+func isAllowedOrigin(originHeader string) bool {
+	if strings.TrimSpace(originHeader) == "" {
+		return true
+	}
+	u, err := url.Parse(originHeader)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return isAllowedLocalHost(u.Host)
+}
+
 // buildHTTPHandler construit le routeur HTTP servant les assets statiques et les appels JSON vers App.
 func buildHTTPHandler(app *App, distFS fs.FS) http.Handler {
 	mux := http.NewServeMux()
@@ -117,6 +148,11 @@ func buildHTTPHandler(app *App, distFS fs.FS) http.Handler {
 			writeJSON(w, http.StatusMethodNotAllowed, rpcResponse{Error: "méthode HTTP POST requise"})
 			return
 		}
+		mediaType, _, errCT := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if errCT != nil || !strings.EqualFold(mediaType, "application/json") {
+			writeJSON(w, http.StatusUnsupportedMediaType, rpcResponse{Error: "en-tête Content-Type: application/json requis"})
+			return
+		}
 		method := strings.TrimPrefix(r.URL.Path, "/api/call/")
 		if method == "" || strings.Contains(method, "/") {
 			writeJSON(w, http.StatusNotFound, rpcResponse{Error: fmt.Sprintf("méthode inconnue : %q", method)})
@@ -141,7 +177,17 @@ func buildHTTPHandler(app *App, distFS fs.FS) http.Handler {
 	})
 
 	mux.Handle("/", fileServer)
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isAllowedLocalHost(r.Host) {
+			writeJSON(w, http.StatusForbidden, rpcResponse{Error: "en-tête Host non autorisé (accès local uniquement)"})
+			return
+		}
+		if !isAllowedOrigin(r.Header.Get("Origin")) {
+			writeJSON(w, http.StatusForbidden, rpcResponse{Error: "origine HTTP non autorisée (accès local uniquement)"})
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {

@@ -56,7 +56,7 @@ func callRPC(t *testing.T, handler http.Handler, method string, args []interface
 	if err != nil {
 		t.Fatalf("marshal args: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/api/call/"+method, bytes.NewReader(raw))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8765/api/call/"+method, bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -68,7 +68,7 @@ func TestHTTPHandlerHealthStaticAndErrors(t *testing.T) {
 
 	// 1. /api/health
 	recHealth := httptest.NewRecorder()
-	handler.ServeHTTP(recHealth, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	handler.ServeHTTP(recHealth, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/health", nil))
 	if recHealth.Code != http.StatusOK {
 		t.Fatalf("attendu 200 sur /api/health, obtenu %d", recHealth.Code)
 	}
@@ -78,14 +78,14 @@ func TestHTTPHandlerHealthStaticAndErrors(t *testing.T) {
 
 	// 2. Fichier statique /
 	recIndex := httptest.NewRecorder()
-	handler.ServeHTTP(recIndex, httptest.NewRequest(http.MethodGet, "/", nil))
+	handler.ServeHTTP(recIndex, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/", nil))
 	if recIndex.Code != http.StatusOK || !strings.Contains(recIndex.Body.String(), "Gitelligence") {
 		t.Fatalf("index.html non servi correctement : code=%d body=%s", recIndex.Code, recIndex.Body.String())
 	}
 
 	// 3. Méthode HTTP non POST sur /api/call/
 	recGet := httptest.NewRecorder()
-	handler.ServeHTTP(recGet, httptest.NewRequest(http.MethodGet, "/api/call/GetTargetRepo", nil))
+	handler.ServeHTTP(recGet, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/call/GetTargetRepo", nil))
 	if recGet.Code != http.StatusMethodNotAllowed {
 		t.Errorf("attendu 405 pour GET /api/call/, obtenu %d", recGet.Code)
 	}
@@ -93,7 +93,9 @@ func TestHTTPHandlerHealthStaticAndErrors(t *testing.T) {
 	// 4. Méthode vide ou contenant '/'
 	for _, badPath := range []string{"/api/call/", "/api/call/a/b"} {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, badPath, nil))
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8765"+badPath, nil)
+		req.Header.Set("Content-Type", "application/json")
+		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("attendu 404 pour %s, obtenu %d", badPath, rec.Code)
 		}
@@ -101,9 +103,36 @@ func TestHTTPHandlerHealthStaticAndErrors(t *testing.T) {
 
 	// 5. JSON malformé
 	recBadJSON := httptest.NewRecorder()
-	handler.ServeHTTP(recBadJSON, httptest.NewRequest(http.MethodPost, "/api/call/GetTargetRepo", strings.NewReader("{bad-json")))
+	reqBadJSON := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8765/api/call/GetTargetRepo", strings.NewReader("{bad-json"))
+	reqBadJSON.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(recBadJSON, reqBadJSON)
 	if recBadJSON.Code != http.StatusBadRequest {
 		t.Errorf("attendu 400 sur JSON invalide, obtenu %d", recBadJSON.Code)
+	}
+
+	// 5b. Sécurité : Content-Type non JSON (text/plain), Origin tiers, Host non local (DNS rebinding)
+	recPlain := httptest.NewRecorder()
+	reqPlain := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8765/api/call/GetTargetRepo", strings.NewReader(`{"args":[]}`))
+	reqPlain.Header.Set("Content-Type", "text/plain")
+	handler.ServeHTTP(recPlain, reqPlain)
+	if recPlain.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("attendu 415 sur Content-Type: text/plain, obtenu %d", recPlain.Code)
+	}
+
+	recBadOrigin := httptest.NewRecorder()
+	reqBadOrigin := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8765/api/call/GetTargetRepo", strings.NewReader(`{"args":[]}`))
+	reqBadOrigin.Header.Set("Content-Type", "application/json")
+	reqBadOrigin.Header.Set("Origin", "http://site-malveillant.example")
+	handler.ServeHTTP(recBadOrigin, reqBadOrigin)
+	if recBadOrigin.Code != http.StatusForbidden {
+		t.Errorf("attendu 403 sur Origin tiers, obtenu %d", recBadOrigin.Code)
+	}
+
+	recBadHost := httptest.NewRecorder()
+	reqBadHost := httptest.NewRequest(http.MethodGet, "http://evil.example:8765/api/health", nil)
+	handler.ServeHTTP(recBadHost, reqBadHost)
+	if recBadHost.Code != http.StatusForbidden {
+		t.Errorf("attendu 403 sur Host non local, obtenu %d", recBadHost.Code)
 	}
 
 	// 6. Méthode RPC inconnue
@@ -118,14 +147,14 @@ func TestHTTPHandlerSSEEvents(t *testing.T) {
 
 	// 1. ResponseWriter sans http.Flusher -> 500
 	nonFlusher := &nonFlusherResponseWriter{}
-	handler.ServeHTTP(nonFlusher, httptest.NewRequest(http.MethodGet, "/api/events", nil))
+	handler.ServeHTTP(nonFlusher, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/events", nil))
 	if nonFlusher.code != http.StatusInternalServerError {
 		t.Errorf("attendu 500 sans Flusher, obtenu %d", nonFlusher.code)
 	}
 
 	// 2. Flux SSE nominal recevant un événement puis fermeture sur annulation du contexte
 	ctx, cancel := context.WithCancel(context.Background())
-	req := httptest.NewRequest(http.MethodGet, "/api/events", nil).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/events", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
 
 	done := make(chan struct{})

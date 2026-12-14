@@ -226,12 +226,13 @@ func (a *App) GenerateCommit(feedback string) (*models.CommitProposal, error) {
 		return nil, fmt.Errorf("client non initialisé")
 	}
 
-	// Vérification intelligente de l'index Git (staging)
+	// Vérification de l'index Git : ne jamais indexer silencieusement (git add -A) sans action explicite.
 	status, err := client.GetRepoStatus()
 	if err == nil && status != nil {
 		if status.StagedCount == 0 && status.UnstagedCount > 0 {
-			// Auto-staging si rien n'est indexé mais que des fichiers modifiés sont présents
-			_, _ = client.StageAll()
+			errUnstaged := fmt.Errorf("aucune modification indexée : utilisez d'abord le bouton « Tout indexer (git add -A) » avant de générer le commit")
+			notifications.NotifyCommitGenerated(false, errUnstaged.Error())
+			return nil, errUnstaged
 		} else if status.StagedCount == 0 && status.UnstagedCount == 0 {
 			errEmpty := fmt.Errorf("aucune modification détectée dans le dépôt (ni indexée, ni non-indexée)")
 			notifications.NotifyCommitGenerated(false, errEmpty.Error())
@@ -390,7 +391,7 @@ func (a *App) GetConflictFilePreview(filePath string) (*ConflictFilePreview, err
 		return nil, err
 	}
 	relCheck, err := filepath.Rel(absRepo, absTarget)
-	if err != nil || strings.HasPrefix(relCheck, "..") {
+	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("chemin hors du dépôt refusé : %s", cleanRel)
 	}
 

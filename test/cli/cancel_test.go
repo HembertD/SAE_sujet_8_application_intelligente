@@ -2,59 +2,44 @@ package cli_test
 
 import (
 	"errors"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
 	"gitelligence-bridge"
+	"gitelligence-bridge/models"
 	"gitelligence-cli/ui"
 )
 
-// TestPythonClientCommandContextCancellation verifies cancellation of a
-// running Python process through the client's generation context.
-func TestPythonClientCommandContextCancellation(t *testing.T) {
-	t.Setenv("PYTHON_BIN", "")
-	appRoot := t.TempDir()
-	fakePython := filepath.Join(appRoot, "fake-python")
-	if runtime.GOOS == "windows" {
-		fakePython += ".exe"
-	}
-	writeFakePython(t, fakePython, "", fakePythonHang)
-	if err := bridge.WritePythonBinSetting(appRoot, fakePython); err != nil {
-		t.Fatal(err)
+// TestMockClientCancelGeneration verifies that MockClient.CancelGeneration()
+// properly interrupts a running generation and returns ErrGenerationCanceled.
+func TestMockClientCancelGeneration(t *testing.T) {
+	mock := bridge.NewMockClient(t.TempDir())
+	mock.SimulateDelay = true
+
+	started := make(chan struct{}, 1)
+	onProgress := func(models.GenerationProgress) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
 	}
 
-	client := bridge.NewPythonClientWithAppRoot(appRoot, appRoot)
 	result := make(chan error, 1)
 	go func() {
-		_, err := client.GenerateCommitWithProgress("", nil)
+		_, err := mock.GenerateCommitWithProgress("", onProgress)
 		result <- err
-	}()
-
-	deadline := time.NewTimer(cancelTimeout)
-	defer deadline.Stop()
-	started := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(10 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			if client.CancelGeneration() {
-				close(started)
-				return
-			}
-			select {
-			case <-ticker.C:
-			case <-deadline.C:
-				return
-			}
-		}
 	}()
 
 	select {
 	case <-started:
-	case <-deadline.C:
-		t.Fatal("le processus Python n'a pas démarré dans le délai imparti")
+	case err := <-result:
+		t.Fatalf("la génération s'est terminée avant l'annulation : %v", err)
+	case <-time.After(cancelTimeout):
+		t.Fatal("aucun événement de progression reçu")
+	}
+
+	if !mock.CancelGeneration() {
+		t.Fatal("CancelGeneration doit renvoyer true pendant une génération")
 	}
 
 	select {
@@ -63,7 +48,7 @@ func TestPythonClientCommandContextCancellation(t *testing.T) {
 			t.Fatalf("attendu ErrGenerationCanceled, obtenu : %v", err)
 		}
 	case <-time.After(cancelTimeout):
-		t.Fatal("la génération n'a pas rendu la main après son annulation")
+		t.Fatal("la génération n'a pas rendu la main après CancelGeneration")
 	}
 }
 

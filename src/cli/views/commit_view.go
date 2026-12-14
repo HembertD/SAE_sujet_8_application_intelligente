@@ -81,11 +81,15 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	fmt.Println()
 
 	// 4. Génération initiale du message de commit avec le LLM
-	proposal, isError := generateCommit(client, "")
+	proposal, isError, cancelled := generateCommit(client, "")
+	if cancelled {
+		// Annulation de la génération initiale : retour au menu principal.
+		return
+	}
 
 	// 5. Boucle d'interaction et de décision utilisateur (Event Loop)
 	for {
-		if !isError {
+		if !isError && proposal != nil {
 			fmt.Println()
 			ui.PrintCommitCard(proposal.Type, proposal.Scope, proposal.Subject, proposal.Body, width)
 			if proposal.Metrics != nil {
@@ -175,7 +179,14 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			if feedback == "" {
 				feedback = "Corrige et améliore la précision du message."
 			}
-			proposal, isError = generateCommit(client, feedback)
+			newProposal, isErr, cancelled := generateCommit(client, feedback)
+			if cancelled {
+				// Annulation d'une régénération : on garde la proposition précédente.
+				ui.PrintInfo("Régénération annulée, proposition précédente conservée.")
+			} else {
+				proposal = newProposal
+				isError = isErr
+			}
 
 		case "T":
 			newProposal, isErr, canceled := promptForcedType(reader, client)
@@ -185,6 +196,10 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			}
 
 		case "M":
+			if proposal == nil {
+				ui.PrintWarning("Aucune proposition à éditer.")
+				continue
+			}
 			isError = promptManualEdit(reader, proposal)
 
 		case "A":
@@ -233,15 +248,16 @@ func generateCommitAsync(client bridge.BackendClient, run func() (*models.Commit
 	return result.proposal, result.err, cancelled
 }
 
-// generateCommit encapsule l'appel au LLM avec affichage temps réel (tokens/durée) et gestion standardisée des erreurs
-func generateCommit(client bridge.BackendClient, feedback string) (*models.CommitProposal, bool) {
+// generateCommit encapsule l'appel au LLM avec affichage temps réel (tokens/durée) et gestion standardisée des erreurs.
+// Renvoie (proposition, isError, cancelled). Si cancelled est true pour la génération initiale,
+// l'appelant doit revenir au menu principal. Pour une régénération ([R]/[T]), la proposition
+// précédente est conservée par l'appelant.
+func generateCommit(client bridge.BackendClient, feedback string) (*models.CommitProposal, bool, bool) {
 	actionLabel := "Génération du commit"
 	if feedback != "" {
 		actionLabel = "Régénération avec consigne"
 	}
 
-	// Le contexte annulable est créé avant de lancer la tâche : le gestionnaire
-	// SIGINT du panneau peut l'annuler pendant que la goroutine travaille.
 	progress := ui.NewLiveProgress(actionLabel)
 
 	proposal, errGen, cancelled := generateCommitAsync(
@@ -254,7 +270,7 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 
 	if cancelled || errors.Is(errGen, bridge.ErrGenerationCanceled) {
 		ui.PrintWarning("Génération annulée : aucun commit n'a été créé.")
-		return nil, true
+		return nil, true, true
 	}
 
 	isError := (errGen != nil) || (proposal != nil && (!proposal.Success || proposal.Subject == "" || strings.ToLower(proposal.Type) == "erreur"))
@@ -293,7 +309,7 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 		ui.NotifySuccess("Message de commit généré avec succès !")
 	}
 
-	return proposal, isError
+	return proposal, isError, false
 }
 
 // promptManualEdit guide l'utilisateur pour éditer manuellement les champs du message de commit
@@ -490,6 +506,6 @@ func promptForcedType(reader *bufio.Reader, client bridge.BackendClient) (*model
 	comment, _ := reader.ReadString('\n')
 	feedback := BuildForcedTypeFeedback(chosenType, comment)
 
-	proposal, isErr := generateCommit(client, feedback)
-	return proposal, isErr, false
+	proposal, isErr, cancelled := generateCommit(client, feedback)
+	return proposal, isErr, cancelled
 }

@@ -40,7 +40,6 @@ func releaseRefLabel(c models.CommitItem) string {
 	return label
 }
 
-// ShowReleaseNotesFlow orchestre l'écran de génération de changelog / release notes avec sélection interactive des commits
 // releaseNotesAsyncResult transporte le résultat d'une génération en tâche de fond.
 type releaseNotesAsyncResult struct {
 	notes *models.ReleaseNotesResponse
@@ -69,6 +68,7 @@ func generateReleaseNotesAsync(client bridge.BackendClient, run func() (*models.
 	return result.notes, result.err, cancelled
 }
 
+// ShowReleaseNotesFlow orchestre l'écran de génération de changelog / release notes avec sélection interactive des commits
 func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
 	ui.ClearTerminal()
 	ui.PrintBanner(status)

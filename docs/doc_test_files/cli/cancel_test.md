@@ -8,8 +8,10 @@ Vérifient l’annulation propre de bout en bout (issue #83) : `Ctrl+C` pendant 
 
 ## Tests Go
 
-1. **`TestPythonClientCommandContextCancellation`** : lance un faux interpréteur Python persistant, attend que la génération commence, appelle `client.CancelGeneration()`, puis vérifie que le processus se termine rapidement et renvoie `ErrGenerationCanceled` (enveloppant `context.Canceled`).
+1. **`TestMockClientCancelGeneration`** : active `SimulateDelay` sur un `MockClient`, attend le premier événement de progression, appelle `CancelGeneration()`, puis vérifie `ErrGenerationCanceled`.
 2. **`TestLiveProgressCancelContext`** : le contexte d’un `LiveProgress` n’est pas fermé au départ, `Cancel()` le ferme immédiatement et marque la génération comme annulée, puis `Stop()` nettoie la goroutine de rendu.
+
+> Note : le test d'annulation du vrai `PythonClient` (`TestPythonCancelGenerationKillsBlockingProcess`, `TestPythonCancelGenerationKillsStreamingProcess`) se trouve dans `test/cli/cancel_generation_test.go`.
 
 ## Tests Python
 

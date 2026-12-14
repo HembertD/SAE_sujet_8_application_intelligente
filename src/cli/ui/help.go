@@ -66,6 +66,31 @@ type EnvVarInfo struct {
 // apparaisse dans la documentation de ./git-generator --help.
 var EnvVariables = []EnvVarInfo{
 	{
+		Name:        "LLM_PROVIDER",
+		Default:     "ollama",
+		Description: "Fournisseur LLM actif (ollama, auto, openai, anthropic, gemini, groq, openrouter, xai, deepseek, mistral, perplexity, fireworks, huggingface)",
+	},
+	{
+		Name:        "LLM_API_KEY",
+		Default:     "",
+		Description: "Clé API unifiée (mode Par clé : détecte automatiquement le fournisseur)",
+	},
+	{
+		Name:        "LLM_MODEL",
+		Default:     "",
+		Description: "Modèle LLM optionnel en mode Par clé (défaut du fournisseur si vide)",
+	},
+	{
+		Name:        "LLM_BASE_URL",
+		Default:     "",
+		Description: "URL d'API personnalisée optionnelle en mode Par clé",
+	},
+	{
+		Name:        "LLM_REASONING_EFFORT",
+		Default:     "auto",
+		Description: "Effort de raisonnement / thinking du modèle (auto, off, low, medium, high, max)",
+	},
+	{
 		Name:        "OLLAMA_BASE_URL",
 		Default:     "http://10.22.28.190:11434",
 		Description: "URL de base de l'instance du serveur Ollama",
@@ -73,7 +98,7 @@ var EnvVariables = []EnvVarInfo{
 	{
 		Name:        "OLLAMA_MODEL",
 		Default:     "gemma4:26b",
-		Description: "Modèle de langage utilisé par défaut",
+		Description: "Modèle de langage Ollama utilisé par défaut",
 	},
 	{
 		Name:        "OLLAMA_TIMEOUT_S",

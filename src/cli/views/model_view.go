@@ -37,15 +37,21 @@ func CheckModelAtStartup(reader *bufio.Reader, client bridge.BackendClient, sour
 	if err != nil || cfg == nil || client.IsMock() || cfg.MockAI {
 		return true
 	}
-	current := cfg.OllamaModel
+	current := bridge.ActiveModel(cfg)
+	provider := bridge.ActiveProvider(cfg)
+	providerLabel := bridge.ProviderDisplayName(provider)
 
-	spinner := ui.NewSpinner("Récupération des modèles disponibles sur le serveur Ollama...")
+	spinner := ui.NewSpinner(fmt.Sprintf("Récupération des modèles disponibles (%s)...", providerLabel))
 	spinner.Start()
 	ping, pingErr := client.PingOllama()
 	spinner.Stop("")
 
 	if pingErr != nil || ping == nil || !ping.Reachable {
-		ui.PrintWarning(fmt.Sprintf("Serveur Ollama injoignable (%s) : impossible de vérifier que le modèle %s est installé.", pingErrorDetail(ping, pingErr), current))
+		if provider == "ollama" {
+			ui.PrintWarning(fmt.Sprintf("Serveur Ollama injoignable (%s) : impossible de vérifier que le modèle %s est installé.", pingErrorDetail(ping, pingErr), current))
+		} else {
+			ui.PrintWarning(fmt.Sprintf("Fournisseur %s injoignable (%s) : impossible de vérifier que le modèle %s est disponible.", providerLabel, pingErrorDetail(ping, pingErr), current))
+		}
 		return true
 	}
 
@@ -54,8 +60,8 @@ func CheckModelAtStartup(reader *bufio.Reader, client bridge.BackendClient, sour
 		return true
 	}
 
-	if source != ModelFromDefault && findModel(ping.InstalledModels, current) != "" {
-		ui.PrintSuccess(fmt.Sprintf("Modèle IA %s disponible sur le serveur Ollama.", current))
+	if (source != ModelFromDefault || provider != "ollama") && findModel(ping.InstalledModels, current) != "" {
+		ui.PrintSuccess(fmt.Sprintf("Modèle IA %s disponible (%s).", current, providerLabel))
 		return true
 	}
 
@@ -90,20 +96,23 @@ func CheckModelAtStartup(reader *bufio.Reader, client bridge.BackendClient, sour
 }
 
 // chooseModelFromServer est l'action [L] de l'écran Configuration : elle liste
-// les modèles du serveur et enregistre le modèle choisi dans le .env.
+// les modèles du fournisseur actif et enregistre le modèle choisi dans le .env.
 func chooseModelFromServer(reader *bufio.Reader, client bridge.BackendClient, cfg *models.ConfigResponse) {
-	baseURL := bridge.EffectiveOllamaBaseURL(cfg)
+	provider := bridge.ActiveProvider(cfg)
+	providerLabel := bridge.ProviderDisplayName(provider)
+	baseURL := bridge.ActiveBaseURL(cfg)
+	currentModel := bridge.ActiveModel(cfg)
 
-	spinner := ui.NewSpinner(fmt.Sprintf("Récupération des modèles de %s...", baseURL))
+	spinner := ui.NewSpinner(fmt.Sprintf("Récupération des modèles %s (%s)...", providerLabel, baseURL))
 	spinner.Start()
 	ping, pingErr := client.PingOllama()
 	spinner.Stop("")
 
 	if pingErr != nil || ping == nil || !ping.Reachable {
 		ui.PrintErrorCard("Liste des Modèles Indisponible",
-			fmt.Sprintf("Le serveur Ollama à l'adresse %s est injoignable.", baseURL),
+			fmt.Sprintf("Le fournisseur %s (%s) est injoignable.", providerLabel, baseURL),
 			fmt.Sprintf("Détail technique : %s", pingErrorDetail(ping, pingErr)),
-			"Vérifiez l'URL du serveur avec l'option [M] Modifier")
+			"Vérifiez les paramètres avec [F] Fournisseur LLM ou [M] Modifier")
 		waitForEnter(reader)
 		return
 	}
@@ -113,16 +122,29 @@ func chooseModelFromServer(reader *bufio.Reader, client bridge.BackendClient, cf
 		return
 	}
 
-	chosen, ok := PromptModelChoice(reader, baseURL, ping.InstalledModels, cfg.OllamaModel, "annuler")
+	chosen, ok := PromptModelChoice(reader, baseURL, ping.InstalledModels, currentModel, "annuler")
 	if !ok {
 		return
 	}
-	if chosen == cfg.OllamaModel && bridge.SessionModel() == "" {
-		ui.PrintInfo(fmt.Sprintf("%s est déjà le modèle configuré : aucune modification.", chosen))
-		waitForEnter(reader)
-		return
+	modelUnchanged := chosen == currentModel && bridge.SessionModel() == ""
+	if modelUnchanged {
+		ui.PrintInfo(fmt.Sprintf("%s est déjà le modèle configuré.", chosen))
+	} else {
+		saveModel(client, cfg, chosen)
 	}
-	saveModel(client, cfg, chosen)
+
+	currentEffort := bridge.NormalizeReasoningEffort(cfg.LLMReasoningEffort)
+	chosenEffort := promptReasoningEffort(reader, currentEffort)
+	if chosenEffort != currentEffort {
+		if errEffort := bridge.WriteReasoningEffortSetting("", chosenEffort); errEffort != nil {
+			ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Impossible d'enregistrer l'effort / réflexion dans le .env : %v", errEffort))
+		} else {
+			cfg.LLMReasoningEffort = chosenEffort
+			ui.PrintSuccess(fmt.Sprintf("Effort / Réflexion enregistré dans le .env : %s.", bridge.ReasoningEffortDisplayName(chosenEffort)))
+		}
+	} else if modelUnchanged {
+		ui.PrintInfo("Aucune modification enregistrée.")
+	}
 	waitForEnter(reader)
 }
 
@@ -188,6 +210,23 @@ func findModel(installed []string, name string) string {
 
 // saveModel enregistre le modèle dans le .env en conservant les autres paramètres.
 func saveModel(client bridge.BackendClient, cfg *models.ConfigResponse, model string) {
+	provider := bridge.ActiveProvider(cfg)
+	if provider != "ollama" {
+		errSave := bridge.WriteLLMKeyConfig("", provider, "", model, "")
+		if errSave == nil {
+			cfg.LLMModel = model
+		}
+		if errSave != nil {
+			bridge.SetSessionModel(model)
+			ui.PrintErrorCard("Sauvegarde Impossible",
+				fmt.Sprintf("Le modèle n'a pas pu être enregistré dans le .env : %v", errSave),
+				fmt.Sprintf("%s est tout de même utilisé pour cette session.", model))
+			return
+		}
+		ui.PrintSuccess(fmt.Sprintf("Modèle %s enregistré dans le .env (%s).", model, bridge.ProviderDisplayName(provider)))
+		return
+	}
+
 	res, err := client.SaveConfigWithDockerLLM(cfg.OllamaBaseURL, model, cfg.TimeoutS, cfg.MockInterface, cfg.DockerLLM, cfg.MockAI)
 	if err != nil || res == nil || !res.Success {
 		detail := "réponse vide du backend"

@@ -2,6 +2,7 @@ package views
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -40,6 +41,33 @@ func releaseRefLabel(c models.CommitItem) string {
 }
 
 // ShowReleaseNotesFlow orchestre l'écran de génération de changelog / release notes avec sélection interactive des commits
+// releaseNotesAsyncResult transporte le résultat d'une génération en tâche de fond.
+type releaseNotesAsyncResult struct {
+	notes *models.ReleaseNotesResponse
+	err   error
+}
+
+// generateReleaseNotesAsync lance l'inférence dans une goroutine tout en
+// laissant le panneau de progression animé et annulable (issue #83).
+func generateReleaseNotesAsync(run func() (*models.ReleaseNotesResponse, error), progress *ui.LiveProgress) (*models.ReleaseNotesResponse, error, bool) {
+	progress.Start()
+	resultCh := make(chan releaseNotesAsyncResult, 1)
+	go func() {
+		notes, err := run()
+		resultCh <- releaseNotesAsyncResult{notes: notes, err: err}
+	}()
+
+	var result releaseNotesAsyncResult
+	select {
+	case result = <-resultCh:
+	case <-progress.Context().Done():
+		result = <-resultCh
+	}
+	cancelled := progress.Cancelled()
+	progress.Stop()
+	return result.notes, result.err, cancelled
+}
+
 func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
 	ui.ClearTerminal()
 	ui.PrintBanner(status)
@@ -110,9 +138,21 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	toRef := arrivalCommit.Sha
 
 	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
-	progress.Start()
-	notes, err := client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
-	progress.Stop()
+	if cancellable, ok := client.(bridge.CancellableClient); ok {
+		defer cancellable.ClearCancelContext()
+	}
+	notes, err, wasCancelled := generateReleaseNotesAsync(func() (*models.ReleaseNotesResponse, error) {
+		if cancellable, ok := client.(bridge.CancellableClient); ok {
+			cancellable.SetCancelContext(progress.Context(), progress.Cancel)
+		}
+		return client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
+	}, progress)
+	wasCancelled = wasCancelled || errors.Is(err, bridge.ErrCancelled) || (notes != nil && notes.Cancelled)
+
+	if wasCancelled {
+		ui.PrintWarning("Génération annulée : aucune release note n'a été générée.")
+		return
+	}
 
 	isError := (err != nil) || (notes != nil && (!notes.Success || notes.Markdown == ""))
 	if isError {

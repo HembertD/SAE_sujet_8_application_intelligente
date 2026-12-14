@@ -15,6 +15,7 @@ Ce module implémente l'interface `BackendClient` en exécutant le backend Pytho
 - Exécuter les commandes métier (`--action status`, `diff`, `stage-all`, `generate-commit`, `apply-commit`, `push`, `release-notes`, `ping-ollama`, et pour les conflits `list-conflicts`, `resolve-conflict`, `apply-conflict`, `take-side`, `abort-operation`).
 - **Conflits** : contrairement à `StageAll`, `ApplyCommit` et `Push` (qui renvoient `Success=false` sans erreur Go), les actions de conflit transforment un refus du backend en erreur portant son message (`runActionResult`). L'écran des conflits ne peut donc jamais confondre un refus avec un succès. `ApplyConflict` écrit le contenu validé dans un fichier temporaire passé via `--resolved-content-file`, puis le supprime : un fichier source entier dépasserait la limite d'une ligne de commande Windows (~32 000 caractères).
 - Isoler les flux : capture du JSON strict sur `stdout` et redirection des logs/traces sur `stderr`.
+- **Annulation (issue #83)** : `SetCancelContext` / `ClearCancelContext` installent un contexte utilisé par `exec.CommandContext` dans `runPythonCommand` et `runPythonStreamingCommand`. Une interruption utilisateur (`Ctrl+C`) tue le sous-processus sans laisser d'orphelin et renvoie `ErrCancelled`, que les vues traduisent en message « Génération annulée ».
 - Désérialiser les réponses JSON dans des structures Go fortement typées (`models`).
 
 ## Points clés

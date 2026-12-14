@@ -2,6 +2,7 @@ package views
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -201,6 +202,38 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	}
 }
 
+// commitAsyncResult transporte le résultat d'une génération lancée en tâche de fond.
+type commitAsyncResult struct {
+	proposal *models.CommitProposal
+	err      error
+}
+
+// generateCommitAsync lance l'inférence dans une goroutine : le panneau de
+// progression tourne pendant que l'utilisateur peut annuler avec Ctrl+C. Le
+// select sur Context().Done() rend l'attente réellement asynchrone : la vue
+// n'est plus bloquée par l'appel Python (issue #83).
+func generateCommitAsync(run func() (*models.CommitProposal, error), progress *ui.LiveProgress) (*models.CommitProposal, error, bool) {
+	progress.Start()
+	resultCh := make(chan commitAsyncResult, 1)
+	go func() {
+		proposal, err := run()
+		resultCh <- commitAsyncResult{proposal: proposal, err: err}
+	}()
+
+	var result commitAsyncResult
+	select {
+	case result = <-resultCh:
+	case <-progress.Context().Done():
+		// L'utilisateur a annulé : on attend la fin du sous-processus (tué
+		// par CommandContext) sans laisser de goroutine orpheline.
+		result = <-resultCh
+	}
+	cancelled := progress.Cancelled()
+	progress.Stop()
+
+	return result.proposal, result.err, cancelled
+}
+
 // generateCommit encapsule l'appel au LLM avec affichage temps réel (tokens/durée) et gestion standardisée des erreurs
 func generateCommit(client bridge.BackendClient, feedback string) (*models.CommitProposal, bool) {
 	actionLabel := "Génération du commit"
@@ -208,10 +241,28 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 		actionLabel = "Régénération avec consigne"
 	}
 
+	if cancellable, ok := client.(bridge.CancellableClient); ok {
+		defer cancellable.ClearCancelContext()
+	}
+
+	// Le contexte annulable est créé avant de lancer la tâche : le gestionnaire
+	// SIGINT du panneau peut l'annuler pendant que la goroutine travaille.
 	progress := ui.NewLiveProgress(actionLabel)
-	progress.Start()
-	proposal, errGen := client.GenerateCommitWithProgress(feedback, progress.Update)
-	progress.Stop()
+
+	proposal, errGen, cancelled := generateCommitAsync(
+		func() (*models.CommitProposal, error) {
+			if cancellable, ok := client.(bridge.CancellableClient); ok {
+				cancellable.SetCancelContext(progress.Context(), progress.Cancel)
+			}
+			return client.GenerateCommitWithProgress(feedback, progress.Update)
+		},
+		progress,
+	)
+
+	if cancelled || errors.Is(errGen, bridge.ErrCancelled) || (proposal != nil && proposal.Cancelled) {
+		ui.PrintWarning("Génération annulée : aucun commit n'a été créé.")
+		return nil, true
+	}
 
 	isError := (errGen != nil) || (proposal != nil && (!proposal.Success || proposal.Subject == "" || strings.ToLower(proposal.Type) == "erreur"))
 	if isError {

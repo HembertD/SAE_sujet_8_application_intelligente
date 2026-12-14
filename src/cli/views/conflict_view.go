@@ -2,6 +2,7 @@ package views
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -249,13 +250,52 @@ func takeSideItems(file models.ConflictFile) []ui.MenuItem {
 	}
 }
 
+// conflictAsyncResult transporte le résultat d'une proposition en tâche de fond.
+type conflictAsyncResult struct {
+	proposal *models.ConflictResolution
+	err      error
+}
+
+// resolveConflictAsync lance l'inférence dans une goroutine tout en laissant
+// le panneau de progression animé et annulable (issue #83).
+func resolveConflictAsync(run func() (*models.ConflictResolution, error), progress *ui.LiveProgress) (*models.ConflictResolution, error, bool) {
+	progress.Start()
+	resultCh := make(chan conflictAsyncResult, 1)
+	go func() {
+		proposal, err := run()
+		resultCh <- conflictAsyncResult{proposal: proposal, err: err}
+	}()
+
+	var result conflictAsyncResult
+	select {
+	case result = <-resultCh:
+	case <-progress.Context().Done():
+		result = <-resultCh
+	}
+	cancelled := progress.Cancelled()
+	progress.Stop()
+	return result.proposal, result.err, cancelled
+}
+
 // requestProposal interroge l'IA en affichant la progression en temps réel
 // (tokens, durée), comme pour un commit. Renvoie nil après avoir affiché l'erreur.
 func requestProposal(client bridge.BackendClient, file models.ConflictFile) *models.ConflictResolution {
 	progress := ui.NewLiveProgress(fmt.Sprintf("Résolution de %s (%d section(s))", file.Path, file.SectionCount))
-	progress.Start()
-	proposal, err := client.ResolveConflictWithProgress(file.Path, progress.Update)
-	progress.Stop()
+	if cancellable, ok := client.(bridge.CancellableClient); ok {
+		defer cancellable.ClearCancelContext()
+	}
+	proposal, err, cancelled := resolveConflictAsync(func() (*models.ConflictResolution, error) {
+		if cancellable, ok := client.(bridge.CancellableClient); ok {
+			cancellable.SetCancelContext(progress.Context(), progress.Cancel)
+		}
+		return client.ResolveConflictWithProgress(file.Path, progress.Update)
+	}, progress)
+	cancelled = cancelled || errors.Is(err, bridge.ErrCancelled) || (proposal != nil && proposal.Cancelled)
+
+	if cancelled {
+		ui.PrintWarning("Génération annulée : le fichier reste en conflit.")
+		return nil
+	}
 
 	if err != nil || proposal == nil || !proposal.Success {
 		msg := "aucune réponse du backend"

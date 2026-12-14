@@ -14,6 +14,9 @@ from dataclasses import dataclass, field
 import json
 import logging
 import re
+import signal
+import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -574,11 +577,56 @@ def _build_diff_summary(diff_files: list[DiffFile]) -> str:
     return "\n\n".join(parts)
 
 
+# Réponses HTTP actives, fermées par le gestionnaire de signaux pour couper
+# immédiatement une requête Ollama en cours (issue #83).
+_active_responses: set[Any] = set()
+_active_responses_lock = threading.Lock()
+_interrupted = threading.Event()
+
+
+class CancelledByUserError(Exception):
+    """L'utilisateur a interrompu la génération (Ctrl+C, Échap ou q)."""
+
+
+def is_interrupted() -> bool:
+    return _interrupted.is_set()
+
+
+def request_cancellation() -> None:
+    """Demande l'annulation et ferme les réponses HTTP actives."""
+    _interrupted.set()
+    with _active_responses_lock:
+        responses = list(_active_responses)
+    for response in responses:
+        try:
+            response.close()
+        except Exception:  # pragma: no cover - fermeture best effort
+            logger.debug("Impossible de fermer la réponse Ollama en cours", exc_info=True)
+
+
+def install_signal_handlers() -> None:
+    """Installe SIGINT/SIGTERM pour transformer l'interruption en annulation propre."""
+    if not hasattr(signal, "SIGTERM"):
+        return
+
+    def _handler(signum: int, _frame: Any) -> None:
+        logger.info("Signal %s reçu : annulation de la génération", signum)
+        request_cancellation()
+
+    signal.signal(signal.SIGINT, _handler)
+    signal.signal(signal.SIGTERM, _handler)
+
+
 def _urlopen(request: urllib.request.Request, timeout: float):
     """Point de transport HTTP unique vers Ollama (délègue au mock si MOCK_AI=True)."""
+    if is_interrupted():
+        raise CancelledByUserError("génération annulée par l'utilisateur")
     if config.MOCK_AI:
         return mock_ollama_urlopen(request, timeout=timeout, stream_delay=_MOCK_STREAM_DELAY_S)
-    return urllib.request.urlopen(request, timeout=timeout)
+    response = urllib.request.urlopen(request, timeout=timeout)
+    with _active_responses_lock:
+        _active_responses.add(response)
+    return response
 
 
 def _call_chat(messages: list[dict]) -> dict:
@@ -589,6 +637,8 @@ def _iter_response_lines(response: Any) -> Iterator[bytes]:
     """Itère sur les lignes NDJSON d'une réponse HTTP (ou d'un mock minimal à .read())."""
     if hasattr(response, "readline"):
         while True:
+            if is_interrupted():
+                raise CancelledByUserError("génération annulée par l'utilisateur")
             line = response.readline()
             if not line:
                 break

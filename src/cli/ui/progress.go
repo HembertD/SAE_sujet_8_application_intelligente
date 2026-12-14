@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gitelligence-bridge/models"
@@ -27,10 +30,14 @@ type LiveProgress struct {
 	startOnce  sync.Once
 	startTime  time.Time
 	isTTY      bool
+
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // NewLiveProgress initialise un afficheur de progression temps réel pour l'inférence IA.
 func NewLiveProgress(title string) *LiveProgress {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &LiveProgress{
 		title:      title,
 		width:      defaultProgressWidth,
@@ -38,7 +45,70 @@ func NewLiveProgress(title string) *LiveProgress {
 		stopCh:     make(chan struct{}),
 		doneCh:     make(chan struct{}),
 		isTTY:      isTerminalStdout(),
+		ctx:        ctx,
+		cancel:     cancel,
 	}
+}
+
+// Context renvoie le contexte annulable de la génération, à transmettre au
+// backend via bridge.CancellableClient.
+func (lp *LiveProgress) Context() context.Context { return lp.ctx }
+
+// Cancelled indique si l'utilisateur a interrompu la génération.
+func (lp *LiveProgress) Cancelled() bool {
+	select {
+	case <-lp.ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// Cancel interrompt immédiatement la génération en cours.
+func (lp *LiveProgress) Cancel() { lp.cancel() }
+
+// CancelActiveGeneration annule la génération en cours, s'il y en a une.
+func CancelActiveGeneration() bool {
+	activeProgress.Lock()
+	current := activeProgress.current
+	activeProgress.Unlock()
+	if current == nil {
+		return false
+	}
+	current.cancel()
+	return true
+}
+
+// activeProgress est le panneau de génération courant, utilisé par le
+// gestionnaire SIGINT pour annuler l'inférence sans tuer le CLI.
+var activeProgress struct {
+	sync.Mutex
+	current *LiveProgress
+}
+
+var installSignalOnce sync.Once
+
+// watchCancel installe un gestionnaire SIGINT/SIGTERM qui annule la génération
+// en cours au lieu de terminer brutalement le CLI. Les touches 'q'/'Esc' sont
+// gérées par le sélecteur de menu ; pendant la génération, Ctrl+C suffit.
+func (lp *LiveProgress) watchCancel() {
+	installSignalOnce.Do(func() {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+		go func() {
+			for range ch {
+				activeProgress.Lock()
+				current := activeProgress.current
+				activeProgress.Unlock()
+				if current != nil {
+					current.cancel()
+				}
+			}
+		}()
+	})
+	activeProgress.Lock()
+	activeProgress.current = lp
+	activeProgress.Unlock()
 }
 
 func isTerminalStdout() bool {
@@ -61,6 +131,7 @@ func (lp *LiveProgress) Start() {
 		}
 
 		go lp.runLoop()
+		go lp.watchCancel()
 	})
 }
 
@@ -137,8 +208,14 @@ func (lp *LiveProgress) Update(prog models.GenerationProgress) {
 
 // Stop arrête proprement l'animation et efface le panneau temporaire.
 func (lp *LiveProgress) Stop() {
+	activeProgress.Lock()
+	if activeProgress.current == lp {
+		activeProgress.current = nil
+	}
+	activeProgress.Unlock()
 	lp.stopOnce.Do(func() {
 		close(lp.stopCh)
+		lp.cancel()
 	})
 	<-lp.doneCh
 }

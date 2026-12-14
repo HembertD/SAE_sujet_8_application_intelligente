@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -25,6 +26,29 @@ type PythonClient struct {
 	moduleName   string
 	repoRoot     string
 	appRoot      string
+
+	// activeContext / activeCancel annulent le sous-processus Python en cours
+	// (issue #83). Ils sont installés par le CLI avant une génération.
+	activeContext context.Context
+	activeCancel  context.CancelFunc
+}
+
+// ErrCancelled est renvoyé lorsque l'utilisateur interrompt une génération IA.
+var ErrCancelled = errors.New("génération annulée par l'utilisateur")
+
+// SetCancelContext associe un contexte annulable à la génération en cours.
+// Le contexte est utilisé par exec.CommandContext : à l'annulation, le
+// sous-processus Python reçoit SIGKILL (ou TaskKill sous Windows) et le
+// serveur Ollama n'est pas laissé avec une requête orpheline.
+func (p *PythonClient) SetCancelContext(ctx context.Context, cancel context.CancelFunc) {
+	p.activeContext = ctx
+	p.activeCancel = cancel
+}
+
+// ClearCancelContext libère le contexte après la génération.
+func (p *PythonClient) ClearCancelContext() {
+	p.activeContext = nil
+	p.activeCancel = nil
 }
 
 // NewPythonClient instancie un client communiquant avec le backend Python réel.
@@ -298,6 +322,13 @@ func resolvePythonBin(appRoot string) (string, error) {
 }
 
 // buildPythonCommand prépare la commande Python avec PYTHONPATH et variables d'environnement applicatives.
+func (p *PythonClient) commandContext() context.Context {
+	if p.activeContext != nil {
+		return p.activeContext
+	}
+	return context.Background()
+}
+
 func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 	if p.pythonBinErr != nil {
 		return nil, p.pythonBinErr
@@ -316,7 +347,8 @@ func (p *PythonClient) buildPythonCommand(args ...string) (*exec.Cmd, error) {
 		fullArgs = append(fullArgs, "--repo", p.repoRoot)
 	}
 
-	cmd := exec.Command(p.pythonBin, fullArgs...)
+	ctx := p.commandContext()
+	cmd := exec.CommandContext(ctx, p.pythonBin, fullArgs...)
 	cmd.Dir = p.repoRoot
 
 	env := os.Environ()
@@ -385,12 +417,16 @@ func (p *PythonClient) runPythonCommand(args ...string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx := p.commandContext()
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
+			return nil, ErrCancelled
+		}
 		return nil, fmt.Errorf("%v (détail stderr : %s)", err, strings.TrimSpace(stderr.String()))
 	}
 
@@ -409,6 +445,7 @@ func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.Generati
 	if err != nil {
 		return nil, err
 	}
+	ctx := p.commandContext()
 
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -458,6 +495,9 @@ func (p *PythonClient) runPythonStreamingCommand(onProgress func(models.Generati
 	scanErr := scanner.Err()
 	waitErr := cmd.Wait()
 	if waitErr != nil {
+		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(waitErr, context.Canceled) {
+			return nil, ErrCancelled
+		}
 		return nil, fmt.Errorf("%v (détail stderr : %s)", waitErr, strings.TrimSpace(stderr.String()))
 	}
 	if scanErr != nil {

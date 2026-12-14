@@ -71,6 +71,11 @@ func main() {
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-sigChan
+		// Si une génération IA est en cours, son contexte est annulé et la
+		// vue affiche « Génération annulée » avant de revenir au menu (issue #83).
+		if ui.CancelActiveGeneration() {
+			return
+		}
 		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
 		os.Exit(0)
 	}()

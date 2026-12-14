@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,13 @@ func EffectiveOllamaBaseURL(cfg *models.ConfigResponse) string {
 		return DockerOllamaBaseURL
 	}
 	return cfg.OllamaBaseURL
+}
+
+// CancellableClient expose le contrôle d'annulation pour les générations IA.
+// Il est implémenté par BridgeClient et PythonClient ; les mocks l'ignorent.
+type CancellableClient interface {
+	SetCancelContext(ctx context.Context, cancel context.CancelFunc)
+	ClearCancelContext()
 }
 
 // BackendClient définit l'interface publique d'accès aux services du back-end.
@@ -158,6 +166,20 @@ func (b *BridgeClient) GetDiff() (*models.DiffResponse, error) {
 // StageAll délègue l'indexation au client actif
 func (b *BridgeClient) StageAll() (*models.ActionResult, error) {
 	return b.activeDelegate().StageAll()
+}
+
+// SetCancelContext transmet le contexte d'annulation au backend réel.
+func (b *BridgeClient) SetCancelContext(ctx context.Context, cancel context.CancelFunc) {
+	if b.realClient != nil {
+		b.realClient.SetCancelContext(ctx, cancel)
+	}
+}
+
+// ClearCancelContext libère le contexte d'annulation après la génération.
+func (b *BridgeClient) ClearCancelContext() {
+	if b.realClient != nil {
+		b.realClient.ClearCancelContext()
+	}
 }
 
 // GenerateCommit délègue l'inférence du message de commit au client actif

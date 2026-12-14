@@ -50,6 +50,8 @@ type BackendClient interface {
 	DockerOllamaStatus() (*models.DockerStatusResponse, error)
 	StartDockerOllama() (*models.ActionResult, error)
 	StopDockerOllama() (*models.ActionResult, error)
+	RestartDockerOllama() (*models.ActionResult, error)
+	GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error)
 
 	// CancelGeneration interrompt la génération LLM en cours (commit, release
 	// notes ou résolution de conflit), appelée depuis un autre goroutine que
@@ -291,6 +293,16 @@ func (b *BridgeClient) StartDockerOllama() (*models.ActionResult, error) {
 // au client actif (no-op en mode mock).
 func (b *BridgeClient) StopDockerOllama() (*models.ActionResult, error) {
 	return b.activeDelegate().StopDockerOllama()
+}
+
+// RestartDockerOllama redémarre le conteneur Ollama via docker compose.
+func (b *BridgeClient) RestartDockerOllama() (*models.ActionResult, error) {
+	return b.activeDelegate().RestartDockerOllama()
+}
+
+// GetDockerLogs récupère les journaux d'exécution du conteneur Ollama.
+func (b *BridgeClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	return b.activeDelegate().GetDockerLogs(tailLines)
 }
 
 // BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42).

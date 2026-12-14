@@ -259,8 +259,11 @@ func realConflictClient(t *testing.T, repoDir string) bridge.BackendClient {
 	if _, err := bridge.ResolvePythonBin(appRoot); err != nil {
 		t.Skipf("pas d'interpréteur Python pour le backend réel : %v", err)
 	}
+	t.Setenv("GITELLIGENCE_IGNORE_REPO_ENV", "1")
 	t.Setenv("MOCK_AI", "true")
 	t.Setenv("MOCK_AI_SCENARIO", "normal")
+	t.Setenv("MOCK_INTERFACE", "false")
+	t.Setenv("USE_DOCKER_LLM", "false")
 	return bridge.NewBackendClientWithAppRoot(repoDir, appRoot, false, true)
 }
 

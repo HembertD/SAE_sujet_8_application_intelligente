@@ -42,10 +42,15 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_test_environment(monkeypatch):
-    """Garantit que les tests unitaires existants s'exécutent avec un environnement
-    neutre (Ollama par défaut, MOCK_AI=False et aucune clé API cloud active),
-    quel que soit le contenu du fichier .env local ou du shell."""
+def _isolate_test_environment(request, monkeypatch):
+    """Garantit que les tests non-`slow` s'exécutent avec une configuration
+    par défaut neutre (Ollama par défaut, MOCK_AI=False et aucune clé API cloud active),
+    totalement indépendante du fichier `.env` local du développeur ou des variables
+    d'environnement du shell.
+
+    Les tests marqués `@pytest.mark.slow` conservent la configuration réelle du
+    serveur Ollama (seul `MOCK_AI` est forcé à False).
+    """
     monkeypatch.setattr(config, "MOCK_AI", False)
     monkeypatch.setattr(config, "LLM_PROVIDER", config.DEFAULT_LLM_PROVIDER)
     monkeypatch.setattr(config, "LLM_API_KEY", "")
@@ -57,3 +62,35 @@ def _isolate_test_environment(monkeypatch):
     monkeypatch.delenv("MOCK_AI_TRACE_FILE", raising=False)
     monkeypatch.delenv("MOCK_AI_SCENARIO", raising=False)
     monkeypatch.delenv("MOCK_AI_CONTEXTUAL_RESPONSES", raising=False)
+
+    if request.node.get_closest_marker("slow") is not None:
+        return
+
+    monkeypatch.setattr(config, "OLLAMA_BASE_URL", config.DEFAULT_OLLAMA_BASE_URL)
+    monkeypatch.setattr(config, "OLLAMA_MODEL", config.DEFAULT_OLLAMA_MODEL)
+    monkeypatch.setattr(config, "OLLAMA_TIMEOUT_S", config.DEFAULT_OLLAMA_TIMEOUT_S)
+    monkeypatch.setattr(config, "OLLAMA_NUM_CTX", config.DEFAULT_OLLAMA_NUM_CTX)
+    monkeypatch.setattr(config, "USE_DOCKER_LLM", False)
+    monkeypatch.setattr(config, "APP_LANGUAGE", config.DEFAULT_APP_LANGUAGE)
+
+    # `llm.py` importe ces constantes par valeur à l'import : il faut les
+    # synchroniser aussi pour que aucun test unitaire ne voie le `.env` local.
+    monkeypatch.setattr(llm, "OLLAMA_BASE_URL", config.DEFAULT_OLLAMA_BASE_URL)
+    monkeypatch.setattr(llm, "OLLAMA_MODEL", config.DEFAULT_OLLAMA_MODEL)
+    monkeypatch.setattr(llm, "OLLAMA_TIMEOUT_S", config.DEFAULT_OLLAMA_TIMEOUT_S)
+    monkeypatch.setattr(llm, "OLLAMA_NUM_CTX", config.DEFAULT_OLLAMA_NUM_CTX)
+
+    for var in (
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_TIMEOUT_S",
+        "OLLAMA_NUM_CTX",
+        "USE_DOCKER_LLM",
+        "APP_LANGUAGE",
+        "MOCK_INTERFACE",
+        "MOCKAGE_INTERFACE",
+        "MOCK_AI",
+        "GITELLIGENCE_APP_ROOT",
+        "SMART_COMMIT_APP_ROOT",
+    ):
+        monkeypatch.delenv(var, raising=False)

@@ -39,15 +39,14 @@ func releaseRefLabel(c models.CommitItem) string {
 	return label
 }
 
-// ShowReleaseNotesFlow orchestre l'écran de génération de changelog / release notes avec sélection interactive des commits
+// ShowReleaseNotesFlow orchestre l'écran modernisé de génération de Release Notes
+// avec sélection interactive filtrable des commits et rendu Markdown stylisé.
 func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
 	ui.ClearTerminal()
-	ui.PrintBanner(status)
-	width := 72
+	ui.PrintAppHeader(status, "Accueil", "Release Notes")
 
-	fmt.Println(ui.Bold + ui.Cyan + "📦 Génération de Release Notes (Changelog)" + ui.Reset)
-	fmt.Println(ui.Dim + "Synthèse automatique de l'historique Git catégorisée par le LLM." + ui.Reset)
-	fmt.Println()
+	rnSteps := []string{"Départ", "Arrivée", "Génération IA", "Sauvegarde"}
+	ui.PrintStepBar(rnSteps, 0)
 
 	// 1. Récupération de l'historique complet des commits
 	spinnerCommits := ui.NewSpinner("Chargement de l'historique complet des commits...")
@@ -74,7 +73,6 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	commits := commitsResp.Commits
 
 	// 2. Sélection interactive du commit de DÉPART
-	fmt.Println(ui.Bold + "  Étape 1/2 : Sélection du point de départ" + ui.Reset)
 	startCommit, cancelled, err := ui.SelectCommit(commits, "Sélection du commit de DÉPART", 0)
 	if cancelled || err != nil {
 		ui.PrintInfo("Opération annulée par l'utilisateur.")
@@ -86,11 +84,11 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	if startCommit.Tag != "" {
 		startTagBadge = fmt.Sprintf(" %s(%s)%s", ui.Magenta, startCommit.Tag, ui.Reset)
 	}
-	fmt.Printf("  %s✓ Point de départ sélectionné :%s %s[%s]%s%s %s\n\n",
+	fmt.Printf("  %s✔ Point de départ :%s %s[%s]%s%s %s\n\n",
 		ui.Green+ui.Bold, ui.Reset, ui.Cyan+ui.Bold, startCommit.Sha, ui.Reset, startTagBadge, startCommit.Message)
 
-	// 3. Sélection interactive du commit d'ARRIVÉE (pré-positionné sur le commit le plus récent / HEAD)
-	fmt.Println(ui.Bold + "  Étape 2/2 : Sélection du point d'arrivée" + ui.Reset)
+	// 3. Sélection interactive du commit d'ARRIVÉE (pré-positionné sur HEAD)
+	ui.PrintStepBar(rnSteps, 1)
 	arrivalCommit, cancelled, err := ui.SelectCommit(commits, "Sélection du commit d'ARRIVÉE", 0)
 	if cancelled || err != nil {
 		ui.PrintInfo("Opération annulée par l'utilisateur.")
@@ -102,10 +100,11 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	if arrivalCommit.Tag != "" {
 		arrivalTagBadge = fmt.Sprintf(" %s(%s)%s", ui.Magenta, arrivalCommit.Tag, ui.Reset)
 	}
-	fmt.Printf("  %s✓ Point d'arrivée sélectionné :%s %s[%s]%s%s %s\n\n",
+	fmt.Printf("  %s✔ Point d'arrivée :%s %s[%s]%s%s %s\n\n",
 		ui.Green+ui.Bold, ui.Reset, ui.Cyan+ui.Bold, arrivalCommit.Sha, ui.Reset, arrivalTagBadge, arrivalCommit.Message)
 
 	// 4. Génération des Release Notes par le LLM
+	ui.PrintStepBar(rnSteps, 2)
 	fromRef := startCommit.Sha
 	toRef := arrivalCommit.Sha
 
@@ -146,32 +145,37 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 	} else {
 		ui.NotifySuccess("Release notes générées avec succès !")
 		fmt.Println()
-		var lines []string
-		for _, l := range strings.Split(notes.Markdown, "\n") {
-			lines = append(lines, l)
-		}
-		ui.PrintCard(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef), lines, width, ui.Magenta)
+		ui.PrintStepBar(rnSteps, 3)
+
+		mdLines := ui.RenderMarkdownLines(notes.Markdown, ui.LayoutWidth()-4)
+		ui.PrintCard(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef), mdLines, 0, ui.Magenta)
 		if notes.Metrics != nil {
-			ui.PrintGenerationMetricsCard(notes.Metrics, width)
+			ui.PrintGenerationMetricsCard(notes.Metrics, 0)
 		}
 		fmt.Println()
 	}
 
-	// 5. Options utilisateur (Sauvegarde / Retour)
+	// 5. Menu d'actions interactif (Sauvegarde / Retour)
+	outPath := ReleaseNotesFilePath(startCommit, arrivalCommit)
 	for {
-		fmt.Println(ui.Bold + "  Options :" + ui.Reset)
+		var items []ui.MenuItem
 		if !isError {
-			fmt.Printf("    %s[S]%s Sauvegarder dans %s\n", ui.Green+ui.Bold, ui.Reset, ReleaseNotesFilePath(startCommit, arrivalCommit))
+			items = append(items, ui.MenuItem{
+				Key:    "S",
+				Label:  fmt.Sprintf("💾 Sauvegarder dans %s", outPath),
+				Detail: "Enregistre le fichier Markdown dans le dossier release-notes/ du dépôt analysé.",
+				Color:  ui.Green,
+			})
 		}
-		fmt.Printf("    %s[R]%s Retourner au menu principal\n\n", ui.Yellow+ui.Bold, ui.Reset)
+		items = append(items, ui.MenuItem{
+			Key:    "R",
+			Label:  "🚪 Retourner au menu principal",
+			Detail: "Revenir au tableau de bord principal.",
+			Color:  ui.Yellow,
+		})
 
-		promptChoices := "S/R"
-		if isError {
-			promptChoices = "R"
-		}
-		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, promptChoices, ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
-		if err != nil {
+		choice, selErr := ui.SelectMenuItem(reader, "Actions Release Notes", items, 0, "R")
+		if selErr != nil {
 			return
 		}
 
@@ -182,7 +186,6 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 				)
 				continue
 			}
-			outPath := ReleaseNotesFilePath(startCommit, arrivalCommit)
 			saveErr := client.SaveMarkdownFile(outPath, notes.Markdown)
 			if saveErr != nil {
 				ui.PrintErrorCard("Échec d'Enregistrement", fmt.Sprintf("Erreur lors de l'enregistrement de %s : %v", outPath, saveErr))
@@ -193,12 +196,6 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 			return
 		} else if choice == "R" {
 			return
-		} else {
-			if isError {
-				ui.PrintWarning("Choix non reconnu, appuyez sur R pour retourner au menu principal.")
-			} else {
-				ui.PrintWarning("Choix non reconnu, veuillez choisir parmi S ou R.")
-			}
 		}
 	}
 }

@@ -62,7 +62,11 @@ type fakeViewClient struct {
 	lastMarkdownPath     string
 	lastMarkdownContent  string
 	pingCalls            int
+	cancelGenCalls       int
+	lastSavedBaseURL     string
 	lastSavedModel       string
+	lastSavedTimeout     float64
+	lastSavedDockerLLM   bool
 	lastCommitMessage    string
 
 	// Résolution des conflits (conflict_view_test.go)
@@ -167,7 +171,10 @@ func (f *fakeViewClient) SaveConfig(baseURL, model string, timeout float64, mock
 }
 func (f *fakeViewClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	f.saveConfigCalls++
+	f.lastSavedBaseURL = baseURL
 	f.lastSavedModel = model
+	f.lastSavedTimeout = timeout
+	f.lastSavedDockerLLM = dockerLLM
 	return f.saveCfgRes, f.saveCfgErr
 }
 func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) {
@@ -182,6 +189,10 @@ func (f *fakeViewClient) SaveMarkdownFile(relPath, content string) error {
 }
 func (f *fakeViewClient) IsMock() bool      { return f.isMock }
 func (f *fakeViewClient) IsDockerLLM() bool { return f.isDockerLLM }
+func (f *fakeViewClient) CancelGeneration() bool {
+	f.cancelGenCalls++
+	return true
+}
 func (f *fakeViewClient) DockerOllamaStatus() (*models.DockerStatusResponse, error) {
 	if len(f.dockerStatusQueue) > 0 {
 		next := f.dockerStatusQueue[0]
@@ -200,7 +211,9 @@ func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
 	f.stopDockerCalls++
 	return f.stopDockerRes, f.stopDockerErr
 }
-func (f *fakeViewClient) CancelGeneration() bool { return false }
+func (f *fakeViewClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	return f.StopDockerOllama()
+}
 
 // withNullStdout redirige stdout vers /dev/null pendant les tests de rendu TUI.
 func withNullStdout(t *testing.T, fn func()) {
@@ -543,7 +556,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		"cfg err",
 		"Diagnostic Connexion Ollama",
 		"ping timeout",
-		"Option non reconnue.",
+		"Choix non reconnu.",
 		"Modification Python Refusée",
 		"Docker Indisponible",
 		"docker daemon stopped",

@@ -36,6 +36,7 @@ nav:
               - Mock: doc_src_files/bridge/mock_client.md
               - Client Python: doc_src_files/bridge/python_client.md
               - Annulation des générations: doc_src_files/bridge/cancel.md
+              - Logs Docker Ollama: doc_src_files/bridge/docker_logs.md
               - Modèles: doc_src_files/bridge/models/types.md
               - Notifications: doc_src_files/bridge/notifications/notification.md
           - CLI Go:
@@ -43,14 +44,36 @@ nav:
               - Version: doc_src_files/cli/version/version.md
               - Drapeaux CLI: doc_src_files/cli/flags/flags.md
               - Module Go: doc_src_files/cli/go_mod.md
+              - TUI (Bubble Tea):
+                  - Application Workbench: doc_src_files/cli/tui/app.md
+                  - Utilitaires styles: doc_src_files/cli/tui/styles.md
+                  - Messages & commandes: doc_src_files/cli/tui/messages.md
+                  - Noyau — Recherche floue: doc_src_files/cli/tui/core/fuzzy.md
+                  - Noyau — Tampon circulaire: doc_src_files/cli/tui/core/ringbuffer.md
+                  - Noyau — Flux annulables: doc_src_files/cli/tui/core/stream.md
+                  - Thèmes TrueColor: doc_src_files/cli/tui/theme/theme.md
+                  - Composant — Overlay ANSI: doc_src_files/cli/tui/components/overlay.md
+                  - Composant — Palette Ctrl+K: doc_src_files/cli/tui/components/palette.md
+                  - Composant — Diff unifié: doc_src_files/cli/tui/components/diffview.md
+                  - Composant — Conflits VS Code: doc_src_files/cli/tui/components/conflictview.md
+                  - Composant — Sparkline & télémétrie: doc_src_files/cli/tui/components/sparkline.md
+                  - Composant — Markdown typographique: doc_src_files/cli/tui/components/markdown.md
+                  - Studio Commit IA: doc_src_files/cli/tui/commit_model.md
+                  - Studio Release Notes: doc_src_files/cli/tui/release_notes_model.md
+                  - Studio Conflits: doc_src_files/cli/tui/conflict_model.md
+                  - Studio Configuration: doc_src_files/cli/tui/config_model.md
               - UI:
                   - Boîtes: doc_src_files/cli/ui/box.md
+                  - Confirmation interactive: doc_src_files/cli/ui/confirm.md
+                  - Markdown terminal: doc_src_files/cli/ui/markdown.md
                   - Notifications: doc_src_files/cli/ui/notification.md
                   - Progression temps réel: doc_src_files/cli/ui/progress.md
                   - Spinner: doc_src_files/cli/ui/spinner.md
                   - Styles: doc_src_files/cli/ui/styles.md
                   - Sélecteur: doc_src_files/cli/ui/selector.md
                   - Sélecteur de menu: doc_src_files/cli/ui/menu_selector.md
+                  - Terminal & mode raw: doc_src_files/cli/ui/terminal.md
+                  - Thème & Design System: doc_src_files/cli/ui/theme.md
                   - Aide: doc_src_files/cli/ui/help.md
               - Vues:
                   - Menu: doc_src_files/cli/views/menu_view.md
@@ -115,6 +138,9 @@ nav:
               - Fournisseurs LLM & secrets: doc_test_files/cli/llm_providers_test.md
               - Notifications: doc_test_files/cli/notification_test.md
               - Vues & UI: doc_test_files/cli/ui_views_test.md
+              - Composants TUI: doc_test_files/cli/tui_components_test.md
+              - Noyau & composants TUI: doc_test_files/cli/tui_core_test.md
+              - Application Bubble Tea: doc_test_files/cli/tui_app_test.md
               - Écran des conflits: doc_test_files/cli/conflict_view_test.md
               - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
               - Choix du modèle: doc_test_files/cli/model_view_test.md

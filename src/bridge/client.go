@@ -12,7 +12,7 @@ import (
 // DockerOllamaBaseURL est l'adresse locale exposée par le conteneur Ollama
 // lancé via docker compose. Elle est utilisée à la place de l'URL distante du
 // .env lorsque USE_DOCKER_LLM est actif.
-const DockerOllamaBaseURL = "http://localhost:11434"
+const DockerOllamaBaseURL = "http://localhost:11435"
 
 // EffectiveOllamaBaseURL renvoie l'URL réellement utilisée pour joindre Ollama.
 // En mode Docker, le conteneur local expose le service sur localhost ; sinon,
@@ -50,6 +50,7 @@ type BackendClient interface {
 	DockerOllamaStatus() (*models.DockerStatusResponse, error)
 	StartDockerOllama() (*models.ActionResult, error)
 	StopDockerOllama() (*models.ActionResult, error)
+	StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error)
 
 	// CancelGeneration interrompt la génération LLM en cours (commit, release
 	// notes ou résolution de conflit), appelée depuis un autre goroutine que
@@ -291,6 +292,12 @@ func (b *BridgeClient) StartDockerOllama() (*models.ActionResult, error) {
 // au client actif (no-op en mode mock).
 func (b *BridgeClient) StopDockerOllama() (*models.ActionResult, error) {
 	return b.activeDelegate().StopDockerOllama()
+}
+
+// StopDockerOllamaWithVolumes arrête le conteneur Ollama via docker compose,
+// avec suppression optionnelle des volumes (-v).
+func (b *BridgeClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	return b.activeDelegate().StopDockerOllamaWithVolumes(removeVolumes)
 }
 
 // BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42).

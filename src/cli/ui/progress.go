@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -33,20 +32,12 @@ type LiveProgress struct {
 func NewLiveProgress(title string) *LiveProgress {
 	return &LiveProgress{
 		title:      title,
-		width:      defaultProgressWidth,
+		width:      LayoutWidth(),
 		progressCh: make(chan models.GenerationProgress, 64),
 		stopCh:     make(chan struct{}),
 		doneCh:     make(chan struct{}),
-		isTTY:      isTerminalStdout(),
+		isTTY:      IsInteractiveStdout(),
 	}
-}
-
-func isTerminalStdout() bool {
-	info, err := os.Stdout.Stat()
-	if err != nil {
-		return false
-	}
-	return (info.Mode() & os.ModeCharDevice) != 0
 }
 
 // Start lance la goroutine de rendu temps réel pilotée par un Ticker à 80ms.

@@ -5,19 +5,21 @@
 #   docker compose down           # Arrête et supprime le conteneur
 #
 # Variables d'environnement utiles :
-#   OLLAMA_HOST   Adresse du serveur Ollama (défaut : http://localhost:11434)
+#   OLLAMA_HOST   Adresse du serveur Ollama (défaut Docker : http://localhost:11435)
 #   OLLAMA_MODEL  Modèle à télécharger/utiliser (défaut : gemma4:26b, modèle IUT)
 #   USE_DOCKER_LLM active/desactive l'usage du LLM via Docker depuis l'application
 #
 # Pour un modèle plus léger en local, définir OLLAMA_MODEL=gemma4:12b dans le .env.
 # Pour activer le GPU NVIDIA, ajouter l'override : docker-compose.gpu.yml.
 
+name: gitelligence
+
 services:
   ollama:
     build: .
     container_name: gitelligence-ollama
     ports:
-      - "11434:11434"
+      - "${OLLAMA_DOCKER_PORT:-11435}:11434"
     volumes:
       - ollama_data:/root/.ollama
     environment:

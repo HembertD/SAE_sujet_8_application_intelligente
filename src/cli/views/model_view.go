@@ -148,17 +148,21 @@ func chooseModelFromServer(reader *bufio.Reader, client bridge.BackendClient, cf
 	waitForEnter(reader)
 }
 
-// PromptModelChoice affiche les modèles installés et lit un choix par numéro
-// ou par nom. "0" (ou la fin de l'entrée standard) renvoie ok=false.
+// PromptModelChoice affiche les modèles installés dans une carte stylisée et lit
+// un choix par numéro ou par nom. "0" (ou la fin de l'entrée standard) renvoie ok=false.
 func PromptModelChoice(reader *bufio.Reader, baseURL string, installed []string, current, zeroLabel string) (string, bool) {
-	fmt.Printf("\n  %s🤖 Modèles IA disponibles sur %s :%s\n\n", ui.Bold, baseURL, ui.Reset)
+	fmt.Println()
+	lines := make([]string, 0, len(installed)+2)
+	lines = append(lines, "")
 	for i, m := range installed {
 		marker := ""
 		if m == current {
-			marker = fmt.Sprintf("  %s(actuel)%s", ui.Dim, ui.Reset)
+			marker = fmt.Sprintf("  %s(actuel)%s", ui.Green, ui.Reset)
 		}
-		fmt.Printf("    %s[%d]%s %s%s\n", ui.Cyan+ui.Bold, i+1, ui.Reset, m, marker)
+		lines = append(lines, fmt.Sprintf("  %s[%d]%s %s%s%s%s", ui.Cyan+ui.Bold, i+1, ui.Reset, ui.White, m, ui.Reset, marker))
 	}
+	lines = append(lines, "")
+	ui.PrintCard(fmt.Sprintf("🤖 Modèles IA disponibles sur %s", baseURL), lines, 0, ui.Cyan)
 	fmt.Println()
 
 	for {
@@ -268,22 +272,7 @@ func pingErrorDetail(ping *models.PingResponse, err error) string {
 	return "délai d'attente dépassé ou serveur injoignable"
 }
 
-// askYesNo pose une question fermée ; Entrée seule renvoie defaultYes.
-// Une entrée standard fermée (EOF) renvoie toujours false : rien n'est écrit
-// sans réponse explicite.
+// askYesNo pose une question fermée via le composant interactif Confirm.
 func askYesNo(reader *bufio.Reader, question string, defaultYes bool) bool {
-	fmt.Printf("  %s👉 %s%s ", ui.Bold+ui.Yellow, question, ui.Reset)
-	input, err := reader.ReadString('\n')
-	answer := strings.ToLower(strings.TrimSpace(input))
-	if answer == "" && err != nil {
-		return false
-	}
-	switch answer {
-	case "":
-		return defaultYes
-	case "o", "oui", "y", "yes":
-		return true
-	default:
-		return false
-	}
+	return ui.Confirm(reader, strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(question), ":"), "(O/n)")), defaultYes)
 }

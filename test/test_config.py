@@ -54,7 +54,7 @@ def test_use_docker_llm_forces_localhost(monkeypatch, tmp_path):
             "OLLAMA_MODEL=gemma4:26b\n"
             "USE_DOCKER_LLM=true\n",
         )
-        assert cfg.OLLAMA_BASE_URL == "http://localhost:11434"
+        assert cfg.OLLAMA_BASE_URL == "http://localhost:11435"
         assert cfg.OLLAMA_MODEL == "gemma4:26b"
         assert cfg.USE_DOCKER_LLM is True
     finally:

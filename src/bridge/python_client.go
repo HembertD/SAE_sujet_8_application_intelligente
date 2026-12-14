@@ -892,8 +892,17 @@ func (p *PythonClient) StartDockerOllama() (*models.ActionResult, error) {
 	return p.runDockerCompose("up", "-d", "--build")
 }
 
-// StopDockerOllama arrête le conteneur Ollama via docker compose.
+// StopDockerOllama arrête le conteneur Ollama via docker compose en conservant les volumes.
 func (p *PythonClient) StopDockerOllama() (*models.ActionResult, error) {
+	return p.StopDockerOllamaWithVolumes(false)
+}
+
+// StopDockerOllamaWithVolumes arrête le conteneur Ollama via docker compose,
+// en ajoutant -v si removeVolumes vaut true pour supprimer les volumes de données.
+func (p *PythonClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	if removeVolumes {
+		return p.runDockerCompose("down", "-v")
+	}
 	return p.runDockerCompose("down")
 }
 

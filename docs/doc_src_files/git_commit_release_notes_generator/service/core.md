@@ -18,7 +18,7 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 2. **Logs et diagnostics sur `stderr`** : toutes les traces, messages d'information et erreurs passent exclusivement par le module `logging` sur `sys.stderr`.
 3. **Résilience sans crash** : toutes les exceptions sont interceptées pour renvoyer un JSON d'erreur propre `{"success": false, "error": "..."}`.
 
-## Les 16 actions gérées (`--action <NOM>`)
+## Les 20 actions gérées (`--action <NOM>`)
 
 | `--action` | Arguments | Format de sortie JSON | Rôle et source des données |
 |---|---|---|---|
@@ -36,6 +36,10 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 | `apply-conflict` | `--repo`, `--file`, `--resolved-content-file` | `{"success", "message"}` | Écrit le contenu **validé par l'utilisateur** et le marque résolu (`git add`) via `GitWrapper.apply_conflict_resolution()`. Le contenu est lu depuis un fichier, car un fichier source entier dépasserait la limite de longueur d'une ligne de commande Windows (~32 000 caractères) |
 | `take-side` | `--repo`, `--file`, `--side ours\|theirs` | `{"success", "message", "result": "kept"\|"deleted"}` | Résout un conflit en gardant **entièrement** une version, celle de la branche courante (`ours`) ou la version entrante (`theirs`), via `GitWrapper.resolve_with_side()`. C'est la seule résolution possible pour un conflit binaire ou de suppression. Si la version choisie est une suppression, le fichier est supprimé. Refusé pendant un rebase, où Git inverse `ours` et `theirs`. À n'appeler qu'après confirmation |
 | `abort-operation` | `--repo` | `{"success", "message", "operation"}` | Annule le merge, rebase, cherry-pick ou revert en cours (`git <op> --abort`) via `GitWrapper.abort_operation()`, et revient à l'état d'avant l'opération. À n'appeler qu'après confirmation |
+| `branches` | `--repo` | `{"success", "current", "local", "remote"}` | Branche courante, branches locales et distantes (sans `origin/HEAD`) via `GitWrapper.list_branches()` (#135) |
+| `analyze-integration` | `--repo`, `--target` | `{"success", "current_branch", "target", "ahead", "behind", "can_fast_forward", "current_published", "uses_merge_commits", "blockers", "recommended", "reason"}` | Analyse l'intégration de `target` dans la branche courante **sans rien modifier** : écarts de commits, pré-vérifications bloquantes et stratégie recommandée (`merge`, `rebase` ou `none`) avec sa raison, via `GitWrapper.analyze_integration()` |
+| `integrate` | `--repo`, `--target`, `--strategy merge\|rebase` | `{"success", "strategy", "status": "up_to_date"\|"done"\|"conflicts", "sha", "fast_forward", "conflict_count", "message"}` | Lance `git merge --no-edit` ou `git rebase` après avoir refait les pré-vérifications. En cas de conflit, l'opération reste en cours pour l'écran de résolution des conflits. À n'appeler qu'après confirmation |
+| `continue-rebase` | `--repo` | identique à `integrate` | Poursuit le rebase en cours (`git rebase --continue`) une fois les conflits de l'étape résolus ; renvoie `conflicts` si l'étape suivante est à son tour en conflit. Refusé s'il reste des conflits ou hors rebase |
 | `save-config` | `--base-url`, `--model`, `--timeout`, `--language` | `{"success", "message"}` | Notification de sauvegarde de configuration |
 | `ping-ollama` | — | `{"success", "reachable", "latency_ms", "installed_models"}` | Vérification HTTP de joignabilité et des modèles disponibles sur Ollama |
 | `check-env` | — | `{"success", "version", "executable", "status"}` | Vérification de l'intégrité de l'environnement Python et du module applicatif |

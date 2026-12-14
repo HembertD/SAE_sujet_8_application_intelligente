@@ -283,7 +283,7 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 		}
 
 		ui.PrintErrorCard("Erreur de Génération du Commit", errMsg,
-			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [5] Configuration)",
 			"Réessayez avec une consigne [R] ou imposez un type [T]",
 			"Ou saisissez manuellement votre message [M]",
 			"Vous pouvez aussi annuler l'opération et revenir au menu principal [A]",

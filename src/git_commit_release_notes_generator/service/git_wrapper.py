@@ -519,7 +519,9 @@ class GitWrapper:
             operation = "none"
             if (git_dir / "MERGE_HEAD").exists():
                 operation = "merge"
-            elif (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists() or (git_dir / "REBASE_HEAD").exists():
+            # REBASE_HEAD n'est pas un indicateur fiable : Git le laisse en place
+            # après un `rebase --continue` réussi. Seuls ces dossiers signalent un rebase en cours.
+            elif (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists():
                 operation = "rebase"
             elif (git_dir / "CHERRY_PICK_HEAD").exists():
                 operation = "cherry-pick"
@@ -1213,6 +1215,156 @@ class GitWrapper:
             return "deleted"
         except Exception as exc:
             raise GitWrapperError(f"Échec de la résolution de '{file_path}' ({side}) : {exc}") from exc
+
+    # --- Intégration de branches (merge / rebase), issue #135 -------------------
+
+    def list_branches(self) -> dict[str, object]:
+        """Branche courante, branches locales et branches distantes connues (sans `origin/HEAD`)."""
+        try:
+            current = self.repo.active_branch.name
+        except (TypeError, ValueError):
+            current = ""
+        local = sorted(head.name for head in self.repo.heads)
+        remote: list[str] = []
+        for remote_obj in self.repo.remotes:
+            for ref in remote_obj.refs:
+                if not ref.name.endswith("/HEAD"):
+                    remote.append(ref.name)
+        return {"current": current, "local": local, "remote": sorted(remote)}
+
+    def _is_published(self, branch: str) -> bool:
+        """Vrai si la branche a un upstream ou une branche distante du même nom."""
+        try:
+            if self.repo.heads[branch].tracking_branch() is not None:
+                return True
+        except (IndexError, ValueError):
+            pass
+        return any(
+            ref.remote_head == branch for remote_obj in self.repo.remotes for ref in remote_obj.refs
+        )
+
+    def analyze_integration(self, target: str) -> dict[str, object]:
+        """Analyse l'intégration de `target` dans la branche courante, sans rien modifier.
+
+        Renvoie les écarts de commits, les blocages (pré-vérifications) et une
+        stratégie recommandée avec sa raison :
+        - rien à intégrer si la branche contient déjà `target` ;
+        - merge en avance rapide si la branche n'a aucun commit propre ;
+        - merge si la branche est publiée (un rebase réécrirait un historique partagé)
+          ou si `target` contient des commits de merge (le projet intègre par merge) ;
+        - rebase sinon (branche locale, historique linéaire).
+        """
+        target = target.strip()
+        state = self.get_git_state()
+        current = state.branch if state.branch not in ("", "HEAD") else ""
+        blockers: list[str] = []
+
+        if state.in_progress:
+            blockers.append(f"Un {state.operation} est déjà en cours : terminez-le ou annulez-le d'abord.")
+        if not current:
+            blockers.append("HEAD est détaché : placez-vous sur une branche avant d'intégrer.")
+        if self.repo.is_dirty(index=True, working_tree=True, untracked_files=False):
+            blockers.append("Le répertoire de travail contient des modifications non commitées : commitez-les ou mettez-les de côté (git stash).")
+
+        target_exists = bool(target)
+        if target:
+            try:
+                self.repo.git.rev_parse("--verify", "--quiet", f"{target}^{{commit}}")
+            except Exception:
+                target_exists = False
+        if not target_exists:
+            blockers.append(f"La branche '{target}' n'existe pas.")
+        elif target == current:
+            blockers.append("La branche à intégrer est la branche courante.")
+
+        ahead = behind = 0
+        uses_merge_commits = False
+        if target_exists and current and target != current:
+            counts = self.repo.git.rev_list("--left-right", "--count", f"HEAD...{target}").split()
+            ahead, behind = int(counts[0]), int(counts[1])
+            uses_merge_commits = int(self.repo.git.rev_list("--merges", "--count", "--max-count=50", target) or 0) > 0
+
+        published = bool(current) and self._is_published(current)
+        if blockers:
+            recommended, reason = "none", "Intégration impossible tant que les blocages ne sont pas levés."
+        elif behind == 0:
+            recommended, reason = "none", f"La branche '{current}' contient déjà tous les commits de '{target}'."
+        elif ahead == 0:
+            recommended, reason = "merge", "Avance rapide : la branche n'a aucun commit propre, Git la déplace simplement sur la cible."
+        elif published:
+            recommended, reason = "merge", f"La branche '{current}' est déjà publiée : un rebase réécrirait un historique partagé."
+        elif uses_merge_commits:
+            recommended, reason = "merge", f"L'historique de '{target}' contient des commits de merge : le projet intègre ses branches par merge."
+        else:
+            recommended, reason = "rebase", "Branche locale non publiée et historique linéaire : un rebase garde l'historique linéaire."
+
+        return {
+            "current_branch": current,
+            "target": target,
+            "ahead": ahead,
+            "behind": behind,
+            "can_fast_forward": not blockers and ahead == 0 and behind > 0,
+            "current_published": published,
+            "uses_merge_commits": uses_merge_commits,
+            "blockers": blockers,
+            "recommended": recommended,
+            "reason": reason,
+        }
+
+    def _integration_stopped(self, exc: Exception, operation: str) -> dict[str, object]:
+        """Après l'échec d'un merge / rebase : conflits exploitables, ou erreur."""
+        state = self.get_git_state()
+        conflicts = self.get_unmerged_paths()
+        if state.operation == operation and conflicts:
+            return {"status": "conflicts", "conflict_count": len(conflicts), "conflicts": conflicts}
+        raise GitWrapperError(f"Échec du {operation} : {getattr(exc, 'stderr', '') or exc}".strip()) from exc
+
+    def integrate_branch(self, target: str, strategy: str) -> dict[str, object]:
+        """Intègre `target` dans la branche courante par `git merge` ou `git rebase`.
+
+        Les pré-vérifications d'`analyze_integration` sont refaites ici : le
+        backend ne fait pas confiance à l'interface. En cas de conflit,
+        l'opération reste en cours (MERGE_HEAD / rebase-merge) pour que le
+        module de résolution des conflits prenne le relais.
+        Renvoie {"status": "up_to_date" | "done" | "conflicts", ...}.
+        """
+        if strategy not in ("merge", "rebase"):
+            raise GitWrapperError(f"Stratégie inconnue : {strategy!r} (attendu : merge ou rebase).")
+        analysis = self.analyze_integration(target)
+        if analysis["blockers"]:
+            raise GitWrapperError(" ".join(analysis["blockers"]))
+        if analysis["behind"] == 0:
+            return {"status": "up_to_date"}
+
+        try:
+            # GIT_EDITOR=true : aucun éditeur ne doit s'ouvrir dans un sous-processus sans terminal.
+            with self.repo.git.custom_environment(GIT_EDITOR="true"):
+                if strategy == "merge":
+                    self.repo.git.merge("--no-edit", target)
+                else:
+                    self.repo.git.rebase(target)
+        except Exception as exc:
+            return self._integration_stopped(exc, strategy)
+        return {"status": "done", "sha": self._short_sha(self.repo.head.commit.hexsha),
+                "fast_forward": strategy == "merge" and analysis["ahead"] == 0}
+
+    def continue_rebase(self) -> dict[str, object]:
+        """Poursuit un rebase dont les conflits de l'étape courante sont résolus.
+
+        Renvoie {"status": "done"} si le rebase est terminé, ou
+        {"status": "conflicts", ...} si l'étape suivante est à son tour en conflit.
+        """
+        if self.get_git_state().operation != "rebase":
+            raise GitWrapperError("Aucun rebase en cours à poursuivre.")
+        unresolved = self.get_unmerged_paths()
+        if unresolved:
+            raise GitWrapperError(f"Conflits non résolus : {', '.join(unresolved)}. Résolvez-les avant de continuer.")
+        try:
+            with self.repo.git.custom_environment(GIT_EDITOR="true"):
+                self.repo.git.rebase("--continue")
+        except Exception as exc:
+            return self._integration_stopped(exc, "rebase")
+        return {"status": "done", "sha": self._short_sha(self.repo.head.commit.hexsha)}
 
     def abort_operation(self) -> str:
         """Annule le merge / rebase / cherry-pick / revert en cours (`git <op> --abort`).

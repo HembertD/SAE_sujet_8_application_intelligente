@@ -1056,6 +1056,72 @@ func (p *PythonClient) AbortOperation() (*models.ActionResult, error) {
 	return p.runActionResult("--action", "abort-operation")
 }
 
+// ListBranches demande au backend la branche courante et les branches intégrables.
+func (p *PythonClient) ListBranches() (*models.BranchListResponse, error) {
+	var res models.BranchListResponse
+	if err := p.runDecoded(&res, "--action", "branches"); err != nil {
+		return nil, err
+	}
+	if !res.Success {
+		return &res, backendRefusal(res.Error)
+	}
+	return &res, nil
+}
+
+// AnalyzeIntegration analyse l'intégration de target, sans rien modifier.
+func (p *PythonClient) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
+	var res models.IntegrationAnalysis
+	if err := p.runDecoded(&res, "--action", "analyze-integration", "--target", target); err != nil {
+		return nil, err
+	}
+	if !res.Success {
+		return &res, backendRefusal(res.Error)
+	}
+	return &res, nil
+}
+
+// Integrate lance le merge ou le rebase de target dans la branche courante.
+// Un conflit n'est pas une erreur : Status vaut alors "conflicts".
+func (p *PythonClient) Integrate(target, strategy string) (*models.IntegrationResult, error) {
+	return p.runIntegration("--action", "integrate", "--target", target, "--strategy", strategy)
+}
+
+// ContinueRebase poursuit le rebase en cours après la résolution des conflits.
+func (p *PythonClient) ContinueRebase() (*models.IntegrationResult, error) {
+	return p.runIntegration("--action", "continue-rebase")
+}
+
+func (p *PythonClient) runIntegration(args ...string) (*models.IntegrationResult, error) {
+	var res models.IntegrationResult
+	if err := p.runDecoded(&res, args...); err != nil {
+		return nil, err
+	}
+	if !res.Success {
+		return &res, backendRefusal(res.Error)
+	}
+	return &res, nil
+}
+
+// runDecoded exécute une action Python et décode son objet JSON dans out.
+func (p *PythonClient) runDecoded(out interface{}, args ...string) error {
+	raw, err := p.runPythonCommand(args...)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("réponse inattendue du backend Python : %w", err)
+	}
+	return nil
+}
+
+// backendRefusal convertit un refus métier (success=false) en erreur lisible.
+func backendRefusal(msg string) error {
+	if msg == "" {
+		msg = "le backend a refusé l'opération sans préciser la raison"
+	}
+	return fmt.Errorf("%s", msg)
+}
+
 // SaveConfigWithDockerLLM persiste la configuration avec l'option USE_DOCKER_LLM explicite.
 func (p *PythonClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	envPath := FindAppEnvPath(p.appRoot)

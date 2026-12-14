@@ -2,7 +2,10 @@ module gitelligence-cli
 
 go 1.22
 
-require gitelligence-bridge v0.0.0
+require (
+	gitelligence-bridge v0.0.0
+	golang.org/x/term v0.29.0
+)
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast v1.1.2 // indirect

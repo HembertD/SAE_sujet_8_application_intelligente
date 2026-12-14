@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	bridge "gitelligence-bridge"
 	"gitelligence-bridge/models"
 	"gitelligence-cli/ui"
+	"golang.org/x/term"
 )
 
 // ShowConfigFlow orchestre l'écran de visualisation et modification de la configuration
@@ -662,39 +662,20 @@ func configureLLMProviderFlow(reader *bufio.Reader, cfg *models.ConfigResponse) 
 	ui.PrintSuccess(fmt.Sprintf("Mode Par clé API activé (%s — modèle %s, effort : %s). Utilisez [L] pour changer de modèle.", bridge.ProviderDisplayName(detected), chosenModel, bridge.ReasoningEffortDisplayName(effort)))
 }
 
-// disableEcho désactive l'écho du terminal (stty -echo) pendant la saisie
-// d'un secret afin qu'il n'apparaisse pas en clair à l'écran ni dans
-// l'historique du terminal. Retourne un no-op et false hors terminal ou si
-// stty échoue (repli transparent).
-func disableEcho() (func(), bool) {
-	info, err := os.Stdin.Stat()
-	if err != nil || (info.Mode()&os.ModeCharDevice) == 0 {
-		return func() {}, false
-	}
-	cmd := exec.Command("stty", "-echo")
-	cmd.Stdin = os.Stdin
-	if err := cmd.Run(); err != nil {
-		return func() {}, false
-	}
-	return func() {
-		restoreCmd := exec.Command("stty", "echo")
-		restoreCmd.Stdin = os.Stdin
-		_ = restoreCmd.Run()
-	}, true
-}
-
-// ReadSecretLine lit une ligne depuis reader en désactivant l'écho terminal
-// lorsque stdin est un terminal interactif, puis restaure l'écho et affiche
-// un saut de ligne. Hors terminal (tests, redirection), bascule sur une
-// lecture normale sans échec.
+// ReadSecretLine lit une ligne secrète (ex. clé API) sans écho terminal lorsque
+// stdin est un terminal interactif (Windows via SetConsoleMode comme Unix/macOS
+// via termios), afin que la clé n'apparaisse jamais en clair à l'écran ni dans
+// l'historique. Hors terminal (tests, redirection) ou si des données sont déjà
+// tamponnées dans reader, bascule sur une lecture normale sans échec.
 func ReadSecretLine(reader *bufio.Reader) string {
-	restore, muted := disableEcho()
-	defer func() {
-		restore()
-		if muted {
-			fmt.Println()
+	fd := int(os.Stdin.Fd())
+	if term.IsTerminal(fd) && reader.Buffered() == 0 {
+		secret, err := term.ReadPassword(fd)
+		fmt.Println()
+		if err == nil {
+			return strings.TrimSpace(string(secret))
 		}
-	}()
+	}
 	raw, _ := reader.ReadString('\n')
 	return strings.TrimSpace(raw)
 }

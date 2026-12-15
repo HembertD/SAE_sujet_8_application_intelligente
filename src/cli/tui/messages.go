@@ -220,3 +220,37 @@ func dockerLogsTickCmd() tea.Cmd {
 		return dockerLogsTickMsg(t)
 	})
 }
+
+// Messages pour le studio d'intégration de branches (merge / rebase, #137).
+
+type branchesLoadedMsg struct {
+	resp *models.BranchListResponse
+	err  error
+}
+
+type integrationAnalyzedMsg struct {
+	analysis *models.IntegrationAnalysis
+	err      error
+}
+
+type integrationDoneMsg struct {
+	res *models.IntegrationResult
+	err error
+}
+
+type integrationAbortDoneMsg struct {
+	res *models.ActionResult
+	err error
+}
+
+// openConflictsFromMergeMsg demande à AppModel de basculer vers le studio Conflits Git.
+type openConflictsFromMergeMsg struct{}
+
+// openCommitFromMergeMsg demande à AppModel de basculer vers le studio Commit IA.
+type openCommitFromMergeMsg struct{}
+
+type mergeQuickFixDoneMsg struct {
+	action string
+	output string
+	err    error
+}

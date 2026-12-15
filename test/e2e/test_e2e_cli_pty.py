@@ -1004,8 +1004,8 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
         child.send("\x1b")
         time.sleep(0.15)
 
-        # 3. Ouverture de [4] Configuration -> [T] Ping -> Esc -> [R] Accueil
-        child.send("4")
+        # 3. Ouverture de [5] Configuration -> [T] Ping -> Esc -> [R] Accueil
+        child.send("5")
         child.expect("Choisissez un parcours")
         child.send("t")
         child.expect("Serveur :")
@@ -1025,11 +1025,11 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
         child.send("\r")
         child.expect("Workbench")
 
-        # 5. Modale d'aide '?' puis fermeture et sortie propre avec '5'
+        # 5. Modale d'aide '?' puis fermeture et sortie propre avec 'q'
         child.send("?")
         child.expect("Raccourcis Clavier Gitelligence")
         child.send("\x1b")
-        child.send("5")
+        child.send("q")
         child.expect(pexpect.EOF)
     finally:
         child.close()

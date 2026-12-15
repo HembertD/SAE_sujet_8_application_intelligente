@@ -30,7 +30,7 @@ func TestAppBackgroundGenerationNavigationAndBusyPopup(t *testing.T) {
 	}
 
 	// Naviguer librement vers [4] Configuration pendant que [1] génère
-	runCmdDepth(t, app, sendKey(app, "4"), 0)
+	runCmdDepth(t, app, sendKey(app, "5"), 0)
 	cfgView := stripANSI(app.View())
 	if !strings.Contains(cfgView, "Choisissez un parcours") {
 		t.Fatalf("navigation libre vers Configuration attendue pendant la génération :\n%s", cfgView)

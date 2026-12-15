@@ -1437,6 +1437,7 @@ async function refreshConflicts() {
             return;
         }
 
+        const previousSelectedPath = selectedConflictPath;
         if (!selectedConflictPath || !conflicts.some(c => c.path === selectedConflictPath)) {
             selectedConflictPath = conflicts[0].path;
         }
@@ -1460,7 +1461,7 @@ async function refreshConflicts() {
         }
 
         const selected = conflicts.find(c => c.path === selectedConflictPath) || conflicts[0];
-        selectConflictFile(selected);
+        selectConflictFile(selected, selected && selected.path === previousSelectedPath);
     } catch (err) {
         if (filesContainer) {
             filesContainer.innerHTML = `<div class="empty-state">Erreur détection conflits : ${escapeHtml(err.toString())}</div>`;
@@ -1468,7 +1469,7 @@ async function refreshConflicts() {
     }
 }
 
-function selectConflictFile(conflict) {
+function selectConflictFile(conflict, preserveIfVisible = false) {
     selectedConflictPath = conflict.path;
     const filesContainer = document.getElementById('conflicts-files-container');
     if (filesContainer) {
@@ -1493,12 +1494,16 @@ function selectConflictFile(conflict) {
     if (oursBtn) oursBtn.disabled = false;
     if (theirsBtn) theirsBtn.disabled = false;
 
-    // Réinitialise l'ancienne proposition IA puis charge immédiatement la vue VS Code du fichier
+    // Réinitialise l'ancienne proposition IA puis charge immédiatement la vue VS Code du fichier,
+    // sauf lors d'un rafraîchissement sur le même fichier alors qu'une résolution est en cours d'édition.
     const resArea = document.getElementById('conflicts-resolution-area');
-    if (resArea) resArea.style.display = 'none';
-    const errBanner = document.getElementById('conflicts-error-banner');
-    if (errBanner) errBanner.style.display = 'none';
-    loadConflictFilePreview(conflict);
+    const isEditingResolution = preserveIfVisible && resArea && resArea.style.display !== 'none';
+    if (!isEditingResolution) {
+        if (resArea) resArea.style.display = 'none';
+        const errBanner = document.getElementById('conflicts-error-banner');
+        if (errBanner) errBanner.style.display = 'none';
+        loadConflictFilePreview(conflict);
+    }
 }
 
 function parseConflictSegments(content) {

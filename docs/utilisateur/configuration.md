@@ -8,7 +8,7 @@ Tous les réglages de Gitelligence sont lus depuis le fichier `.env` à la racin
 
 | Variable | Valeur par défaut | Description |
 |---|---|---|
-| `OLLAMA_BASE_URL` | `http://10.22.28.190:11434` | Adresse du serveur Ollama. Remplacée par `http://localhost:11434` quand `USE_DOCKER_LLM=true`. |
+| `OLLAMA_BASE_URL` | `http://10.22.28.190:11434` | Adresse du serveur Ollama. Remplacée par `http://localhost:11435` quand `USE_DOCKER_LLM=true`. |
 | `OLLAMA_MODEL` | `gemma4:26b` | Nom du modèle utilisé pour générer commits et release notes. |
 | `OLLAMA_TIMEOUT_S` | `300` | Délai maximal d’attente d’une réponse du modèle, en secondes. |
 | `OLLAMA_NUM_CTX` | `32768` | Fenêtre de contexte Ollama, en tokens. Une valeur trop basse tronque silencieusement les diffs volumineux. |
@@ -96,3 +96,15 @@ cp .env.exemple .env
 ```
 
 Puis relancez l’application. Si vous utilisiez un `PYTHON_BIN` personnalisé, pensez à le renseigner à nouveau ou à recréer le `.venv`.
+
+## Raccourcis du Workbench TUI
+
+Par défaut, `git-generator` démarre en mode Workbench plein écran (Bubble Tea). Pour revenir à l'ancien mode texte séquentiel, définissez `GITELLIGENCE_CLASSIC_CLI=1`.
+
+| Raccourci | Action |
+|---|---|
+| `1` – `4` / `Tab` | Changer d'espace (Commit IA, Release Notes, Conflits, Configuration) |
+| `Ctrl+K` ou `/` | Ouvrir la palette de commandes |
+| `Ctrl+O` | Changer de dépôt Git cible |
+| `?` | Afficher l'aide des raccourcis clavier |
+| `Esc` | Fermer une modale, interrompre une génération ou revenir à l'accueil |

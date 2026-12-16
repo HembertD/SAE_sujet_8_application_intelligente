@@ -36,7 +36,7 @@ const (
 	cfgModeModelPicker
 )
 
-var reasoningEffortOrder = []string{"", "off", "low", "medium", "high"}
+var reasoningEffortOrder = []string{"auto", "off", "low", "medium", "high", "max"}
 
 // ConfigModel gère le studio interactif [4] Configuration & Infrastructure (#117)
 // organisé autour de 4 chemins guidés :
@@ -91,9 +91,9 @@ type ConfigModel struct {
 	// Chemin 2 : Docker & terminal logs
 	dockerConfirmYes    bool
 	dockerRemoveVolumes bool
-	dockerLogs       *bridge.DockerLogsSnapshot
-	dockerLogScroll  int
-	dockerLogFollow  bool
+	dockerLogs          *bridge.DockerLogsSnapshot
+	dockerLogScroll     int
+	dockerLogFollow     bool
 
 	// Chemin 3 : Python
 	pyInput textinput.Model
@@ -730,7 +730,14 @@ func (m *ConfigModel) handleMouse(msg tea.MouseMsg) (tea.Cmd, bool) {
 		alertRows = 1
 	}
 	startY := 2 + alertRows
-	if localY >= startY && localY < startY+8 {
+	paneInnerH := maxInt(8, h-6-vPad)
+	availH := maxInt(4, paneInnerH-alertRows-3)
+	if availH < 10 {
+		if localY >= startY && localY < startY+4 {
+			m.hubCursor = localY - startY
+			return m.openSelectedHubPath()
+		}
+	} else if localY >= startY && localY < startY+8 {
 		idx := (localY - startY) / 2
 		if idx >= 0 && idx <= 3 {
 			m.hubCursor = idx
@@ -883,7 +890,7 @@ func (m *ConfigModel) validateAIConnectionStep() bool {
 
 	rawT := strings.TrimSpace(m.aiTimeoutInput.Value())
 	if t, err := strconv.ParseFloat(rawT, 64); err != nil || t <= 0 || t > 86400 {
-		m.aiErr = "Timeout invalide : saisissez un nombre positif (ex: 300)."
+		m.aiErr = "Timeout invalide : saisissez un nombre entre 1 et 86400 secondes (ex: 300)."
 		if m.aiUseCloud {
 			m.aiFocus = 2
 		} else {

@@ -440,13 +440,11 @@ func (m *CommitModel) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		if k == "esc" {
 			m.cancelActiveStream()
 			m.streamSeq++
-			m.isError = true
-			m.errMsg = "Génération interrompue par l'utilisateur."
-			if m.proposal == nil {
-				m.proposal = &models.CommitProposal{Success: false, Type: "feat", Error: m.errMsg}
+			if m.proposal != nil {
+				m.mode = cmReview
+			} else {
+				m.mode = cmDiffInspect
 			}
-			m.actionCursor = 1
-			m.mode = cmReview
 			return func() tea.Msg { return toastMsg{text: "Génération annulée", isError: false} }, false
 		}
 		return nil, false

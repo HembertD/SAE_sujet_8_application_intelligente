@@ -91,6 +91,7 @@ func (lp *LiveProgress) watchCancel() {
 	activeProgress.current = lp
 	activeProgress.Unlock()
 }
+
 // Start lance la goroutine de rendu temps réel pilotée par un Ticker à 80ms.
 func (lp *LiveProgress) Start() {
 	lp.startOnce.Do(func() {

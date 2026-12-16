@@ -233,4 +233,3 @@ func runSprintReport(client bridge.BackendClient, appRoot string) {
 		fmt.Println(res.Markdown)
 	}
 }
-

@@ -230,4 +230,3 @@ func TestCommitManualEditAllFieldsAndFeedbackSubmit(t *testing.T) {
 	}
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
 }
-

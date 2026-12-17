@@ -340,17 +340,17 @@ func TestConfigCloudSaveAndPaletteNavigationAll(t *testing.T) {
 	sendKey(app, "enter") // étape 2
 	sendKey(app, "tab")
 	sendKey(app, "tab")
-	sendKey(app, "tab") // bouton Précédent
-	sendKey(app, "enter") // retour étape 1
-	sendKey(app, "enter") // étape 2
+	sendKey(app, "tab")                           // bouton Précédent
+	sendKey(app, "enter")                         // retour étape 1
+	sendKey(app, "enter")                         // étape 2
 	runCmdDepth(t, app, sendKey(app, "enter"), 0) // étape 3
 	// Tester effort IA left/right et modèle vide -> erreur inline
 	sendKey(app, "tab")
 	sendKey(app, "right")
 	sendKey(app, "right")
 	sendKey(app, "left")
-	sendKey(app, "tab") // bouton Enregistrer
-	sendKey(app, "tab") // bouton Précédent
+	sendKey(app, "tab")   // bouton Enregistrer
+	sendKey(app, "tab")   // bouton Précédent
 	sendKey(app, "enter") // retour étape 2
 	sendKey(app, "esc")
 
@@ -413,4 +413,3 @@ func TestConfigCloudSaveAndPaletteNavigationAll(t *testing.T) {
 	sendKey(appP, "n")
 	sendKey(appP, "enter")
 }
-

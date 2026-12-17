@@ -469,3 +469,89 @@ func TestTUIMergeBackendErrorPaths(t *testing.T) {
 		t.Fatalf("erreur AbortOperation attendue :\n%s", v)
 	}
 }
+
+func TestTUIMergeNavigationScrollAndFixActions(t *testing.T) {
+	// 1. Petit terminal : scroll sur selectStrategy, confirm et error
+	mock := newTUIMergeMock()
+	app := tui.NewApp(mock, true)
+	app.Update(tea.WindowSizeMsg{Width: 80, Height: 14})
+
+	runCmd(t, app, sendKey(app, "4"))
+	runCmd(t, app, sendKey(app, "down"))
+	runCmd(t, app, sendKey(app, "up"))
+	runCmd(t, app, sendKey(app, "enter")) // -> selectStrategy
+	runCmd(t, app, sendKey(app, "pgdown"))
+	runCmd(t, app, sendKey(app, "pgup"))
+	runCmd(t, app, sendKey(app, "ctrl+d"))
+	runCmd(t, app, sendKey(app, "ctrl+u"))
+	runCmd(t, app, sendKey(app, "down"))
+	runCmd(t, app, sendKey(app, "down"))
+	runCmd(t, app, sendKey(app, "up"))
+	runCmd(t, app, sendKey(app, "enter")) // -> confirm
+	runCmd(t, app, sendKey(app, "pgdown"))
+	runCmd(t, app, sendKey(app, "pgup"))
+	runCmd(t, app, sendKey(app, "esc")) // retour depuis confirm
+
+	// 2. Erreur avec actions multiples : navigation up/down + exécution rebase et abort
+	mock2 := newTUIMergeMock()
+	mock2.integrateRes = &models.IntegrationResult{
+		Success: false,
+		Error:   "fatal: Not possible to fast-forward, aborting",
+	}
+	app2 := tui.NewApp(mock2, true)
+	app2.Update(tea.WindowSizeMsg{Width: 80, Height: 14})
+	runCmd(t, app2, sendKey(app2, "4"))
+	runCmd(t, app2, sendKey(app2, "enter"))
+	runCmd(t, app2, sendKey(app2, "enter"))
+	runCmd(t, app2, sendKey(app2, "o"))
+	runCmd(t, app2, sendKey(app2, "down")) // sélectionne "rebase"
+	runCmd(t, app2, sendKey(app2, "up"))
+	runCmd(t, app2, sendKey(app2, "down"))
+	mock2.integrateRes = &models.IntegrationResult{
+		Success:  true,
+		Strategy: "rebase",
+		Status:   "done",
+		Sha:      "1122334",
+	}
+	runCmd(t, app2, sendKey(app2, "enter")) // exécute rebase
+	if mock2.lastStrategy != "rebase" {
+		t.Fatalf("stratégie rebase attendue, obtenu %q", mock2.lastStrategy)
+	}
+	runCmd(t, app2, sendKey(app2, "enter")) // quitte l'écran done
+
+	// 3. Action "abort" depuis le panneau d'erreur de conflit + garde repoPath vide
+	mock3 := newTUIMergeMock()
+	mock3.integrateRes = &models.IntegrationResult{
+		Success: false,
+		Error:   "CONFLICT (content): Merge conflict in main.go",
+	}
+	app3 := tui.NewApp(mock3, true)
+	app3.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	runCmd(t, app3, sendKey(app3, "4"))
+	runCmd(t, app3, sendKey(app3, "enter"))
+	runCmd(t, app3, sendKey(app3, "enter"))
+	runCmd(t, app3, sendKey(app3, "o"))
+	runCmd(t, app3, sendKey(app3, "down")) // sélectionne "abort"
+	runCmd(t, app3, sendKey(app3, "enter"))
+	if !mock3.abortCalled {
+		t.Fatalf("AbortOperation doit être appelé depuis l'action abort")
+	}
+
+	// 4. Garde repoPath vide sur runMergeQuickFixCmd (via stash)
+	mock4 := newTUIMergeMock()
+	mock4.analysisResp = &models.IntegrationAnalysis{
+		Success:       true,
+		CurrentBranch: "main",
+		Target:        "dev",
+		Blockers:      []string{"Your local changes would be overwritten by merge"},
+	}
+	app4 := tui.NewApp(mock4, true)
+	app4.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	runCmd(t, app4, sendKey(app4, "4"))
+	runCmd(t, app4, sendKey(app4, "enter"))
+	runCmd(t, app4, sendKey(app4, "down")) // stash
+	runCmd(t, app4, sendKey(app4, "enter"))
+	if v := stripANSI(app4.View()); !strings.Contains(v, "chemin du dépôt Git non défini") && !strings.Contains(v, "Modifications locales") {
+		t.Fatalf("message de garde repoPath vide attendu :\n%s", v)
+	}
+}

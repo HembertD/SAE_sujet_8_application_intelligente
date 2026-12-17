@@ -56,6 +56,33 @@ Proposition de commit générée par le modèle LLM au format Conventional Commi
 - `GenerationProgress` : événement NDJSON temps réel reçu pendant le streaming (`Phase`, `Detail`, `Model`, `Attempt`, `PromptTokens`, `CompletionTokens`, `TotalTokens`, `ElapsedMs`, `TokensPerSecond`, `PromptEstimated`).
 
 ### ConfigResponse, PingResponse & DockerStatusResponse
+
+### SprintReportResponse
+
+Contient le compte-rendu de sprint généré par le LLM.
+
+```go
+type SprintReportResponse struct {
+    Success      bool               `json:"success"`
+    Error        string             `json:"error,omitempty"`
+    SprintNumber int                `json:"sprint_number"`
+    Since        string             `json:"since"`
+    Until        string             `json:"until"`
+    Markdown     string             `json:"markdown"`
+    CommitCount  int                `json:"commit_count"`
+    Metrics      *GenerationMetrics `json:"metrics,omitempty"`
+}
+```
+
+**Champs :**
+- `Success` : `true` si la génération a réussi.
+- `Error` : message d'erreur si `Success=false`.
+- `SprintNumber` : numéro du sprint (1, 2, ...).
+- `Since` : date de début (format ISO ou relatif).
+- `Until` : date de fin (format ISO ou relatif).
+- `Markdown` : compte-rendu complet en Markdown.
+- `CommitCount` : nombre de commits analysés.
+- `Metrics` : métriques de génération (tokens, durée, etc.).
 - `ConfigResponse` : paramètres de configuration lus dans le `.env` applicatif (`OllamaBaseURL`, `OllamaModel`, `TimeoutS`, `EnableNotifications`, `MockInterface`, `MockAI`, `DockerLLM`, `PythonBin`, `ResolvedPythonBin`).
 - `PingResponse` : diagnostic réseau vers le serveur Ollama de l'IUT (latence en millisecondes et liste des modèles disponibles).
 - `DockerStatusResponse` : état du conteneur Ollama piloté par Docker Compose (`Success`, `Running`, `ContainerID`, `Error`), utilisé par l'écran Configuration pour afficher `En cours`, `Arrêté` ou `Indisponible`.

@@ -39,6 +39,9 @@ from git_commit_release_notes_generator.ollama_client.llm import (
 from git_commit_release_notes_generator.ollama_client.release_notes import (
     generate_release_notes,
 )
+from git_commit_release_notes_generator.ollama_client.sprint_report import (
+    generate_sprint_report,
+)
 from git_commit_release_notes_generator.ollama_client.vision import (
     describe_image_change,
 )
@@ -433,6 +436,94 @@ def action_release_notes(
     }
 
 
+def action_sprint_report(
+    repo_path: str = ".",
+    sprint_number: int = 0,
+    since: str = "",
+    until: str = "",
+    limit: int = 0,
+    *,
+    stream_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict:
+    """Génère un compte-rendu de sprint structuré sur une plage de dates.
+
+    Format attendu côté Go :
+    {"success": bool, "sprint_number": int, "since": str, "until": str,
+     "markdown": str, "commit_count": int, "metrics": dict}
+
+    `since` : date de début (ex: "7 days ago", "2024-01-01"). Défaut: "7 days ago".
+    `until` : date de fin optionnelle (ex: "now", "2024-01-14").
+    `sprint_number` : numéro du sprint (0 = auto depuis le nombre de sprints existants).
+    `limit` : max commits à analyser (0 = illimité).
+    """
+    start_wall = time.perf_counter()
+    if not since:
+        since = "7 days ago"
+    if not until:
+        until = "now"
+    if sprint_number <= 0:
+        sprint_number = 1  # Sera amélioré plus tard
+
+    try:
+        wrapper = GitWrapper(repo_path)
+        commits = wrapper.get_commits_since(since=since, until=until, limit=limit)
+    except Exception as e:
+        logger.error(f"action_sprint_report git error: {e}")
+        return {"success": False, "error": str(e)}
+
+    if not commits:
+        return {
+            "success": True,
+            "sprint_number": sprint_number,
+            "since": since,
+            "until": until,
+            "markdown": f"# Sprint #{sprint_number}\n\n**Période** : {since} → {until}\n\nAucun commit trouvé sur cette période.",
+            "commit_count": 0,
+            "metrics": {"duration_ms": int((time.perf_counter() - start_wall) * 1000)},
+        }
+
+    # Vérification joignabilité Ollama (même logique que release-notes)
+    reachable, ping_error = check_ollama_reachable(timeout=3.0, validate_model=True)
+    if not reachable:
+        logger.warning(f"Serveur Ollama non joignable pour sprint report : {ping_error}")
+        return {
+            "success": False,
+            "error": ping_error or "Serveur Ollama non joignable.",
+            "sprint_number": sprint_number,
+            "since": since,
+            "until": until,
+        }
+
+    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
+        tracker.set_phase("prompt", detail=f"Analyse de {len(commits)} commits pour sprint #{sprint_number}")
+        try:
+            md_content = generate_sprint_report(commits, sprint_number, since, until)
+        except Exception as e:
+            logger.warning(f"Échec de la génération du sprint report par Ollama : {e}")
+            metrics = tracker.to_metrics()
+            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+            return {
+                "success": False,
+                "error": f"Le serveur LLM n'a pas répondu ou a retourné une réponse invalide : {e}",
+                "sprint_number": sprint_number,
+                "since": since,
+                "until": until,
+                "metrics": metrics.to_dict(),
+            }
+
+    metrics = tracker.to_metrics()
+    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+    return {
+        "success": True,
+        "sprint_number": sprint_number,
+        "since": since,
+        "until": until,
+        "markdown": md_content,
+        "commit_count": len(commits),
+        "metrics": metrics.to_dict(),
+    }
+
+
 def action_commits(repo_path: str = ".", limit: int = 0) -> dict:
     """Récupère l'historique complet ou récent des commits pour l'interface de sélection.
 
@@ -814,6 +905,10 @@ def main() -> None:
     parser.add_argument("--side", default="", help="Version à garder pour un conflit : ours ou theirs")
     parser.add_argument("--target", default="", help="Branche à intégrer dans la branche courante")
     parser.add_argument("--strategy", default="", help="Stratégie d'intégration : merge ou rebase")
+    # Sprint report args
+    parser.add_argument("--sprint-number", type=int, default=0, help="Numéro du sprint (0 = auto)")
+    parser.add_argument("--since", default="", help="Date de début (ex: 7 days ago, 2024-01-01)")
+    parser.add_argument("--until", default="", help="Date de fin (ex: now, 2024-01-14)")
 
     args = parser.parse_args()
 
@@ -842,6 +937,9 @@ def main() -> None:
         ),
         "take-side": lambda: action_take_side(args.repo, file_path=args.file, side=args.side),
         "abort-operation": lambda: action_abort_operation(args.repo),
+        "sprint-report": lambda: action_sprint_report(
+            args.repo, sprint_number=args.sprint_number, since=args.since, until=args.until
+        ),
         "branches": lambda: action_branches(args.repo),
         "analyze-integration": lambda: action_analyze_integration(args.repo, target=args.target),
         "integrate": lambda: action_integrate(args.repo, target=args.target, strategy=args.strategy),

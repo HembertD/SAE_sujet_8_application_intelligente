@@ -231,30 +231,48 @@ func (f *fakeViewClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*model
 	return f.StopDockerOllama()
 }
 
+func (f *fakeViewClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	return &models.DockerLogsResponse{Success: true}, nil
+}
+
 func (f *fakeViewClient) ListBranches() (*models.BranchListResponse, error) {
 	f.listBranchesCalls++
 	return f.branchesResp, f.branchesErr
 }
+
 func (f *fakeViewClient) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
 	f.analyzeCalls++
 	return f.analysis, f.analysisErr
 }
+
 func (f *fakeViewClient) Integrate(target, strategy string) (*models.IntegrationResult, error) {
 	f.integrateCalls++
 	f.lastIntegrateTarget, f.lastStrategy = target, strategy
 	return f.integrateRes, f.integrateErr
-}
-func (f *fakeViewClient) ContinueRebase() (*models.IntegrationResult, error) {
-	f.continueCalls++
-	return f.continueRes, f.continueErr
 }
 
 func (f *fakeViewClient) RestartDockerOllama() (*models.ActionResult, error) {
 	return &models.ActionResult{Success: true}, nil
 }
 
-func (f *fakeViewClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
-	return &models.DockerLogsResponse{Success: true}, nil
+func (f *fakeViewClient) ContinueRebase() (*models.IntegrationResult, error) {
+	f.continueCalls++
+	return f.continueRes, f.continueErr
+}
+
+func (f *fakeViewClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	return &models.SprintReportResponse{
+		Success:      true,
+		SprintNumber: sprintNumber,
+		Since:        since,
+		Until:        until,
+		Markdown:     "# Sprint #1\n\nMock sprint report",
+		CommitCount:  0,
+	}, nil
+}
+
+func (f *fakeViewClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
+	return f.GetSprintReportSync(sprintNumber, since, until)
 }
 
 // withNullStdout redirige stdout vers /dev/null pendant les tests de rendu TUI.

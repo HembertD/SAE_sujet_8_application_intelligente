@@ -157,7 +157,7 @@ func TestBubbleTeaAppNavigationPaletteThemeAndHelpModal(t *testing.T) {
 	}
 
 	// Bascule directe 1-4 depuis un studio (ex: ouvrir [4], puis '2' vers Release Notes)
-	runCmd(t, app, sendKey(app, "5"))
+	runCmd(t, app, sendKey(app, "6"))
 	if out := stripANSI(app.View()); !strings.Contains(out, "1. Configurer l'IA") {
 		t.Errorf("studio Config attendu :\n%s", out)
 	}
@@ -181,7 +181,7 @@ func TestBubbleTeaAppNavigationPaletteThemeAndHelpModal(t *testing.T) {
 	sendKey(app, "esc")
 
 	// Quitter avec '5' ou 'q'
-	cmd := sendKey(app, "5")
+	cmd := sendKey(app, "6")
 	if cmd == nil {
 		t.Error("la touche '5' doit renvoyer tea.Quit")
 	}
@@ -208,7 +208,7 @@ func TestBubbleTeaConfigStudioBentoAndInteractions(t *testing.T) {
 	runCmd(t, app, app.Init())
 
 	// Ouvrir [4] Configuration : 4 parcours clairs
-	runCmd(t, app, sendKey(app, "5"))
+	runCmd(t, app, sendKey(app, "6"))
 	cfgView := stripANSI(app.View())
 	for _, want := range []string{
 		"1. Configurer l'IA",
@@ -568,7 +568,7 @@ func TestBubbleTeaResponsiveLayoutAllSizes(t *testing.T) {
 			sendKey(app, "esc")
 
 			// 5. Studio [4] Config + sous-vues
-			runCmd(t, app, sendKey(app, "5"))
+			runCmd(t, app, sendKey(app, "6"))
 			assertViewFitsBounds(t, "config-dashboard", app.View(), w, h)
 			sendKey(app, "m")
 			assertViewFitsBounds(t, "config-edit", app.View(), w, h)
@@ -626,7 +626,7 @@ func TestBubbleTeaConfigEditServerURLSmallTerminal(t *testing.T) {
 
 	// Vérifier que sur 90x24 le hub 4 parcours reste propre et lisible
 	app.Update(tea.WindowSizeMsg{Width: 90, Height: 24})
-	runCmd(t, app, sendKey(app, "5"))
+	runCmd(t, app, sendKey(app, "6"))
 	dash90 := stripANSI(app.View())
 	if !strings.Contains(dash90, "1. Configurer l'IA") || !strings.Contains(dash90, "[T] Tester IA") {
 		t.Fatalf("hub 4 parcours attendu sur 90x24 :\n%s", dash90)
@@ -682,7 +682,7 @@ func TestBubbleTeaConfigEditValidationNavigationAndMouse(t *testing.T) {
 	app := tui.NewApp(fc, false)
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmd(t, app, app.Init())
-	runCmd(t, app, sendKey(app, "5"))
+	runCmd(t, app, sendKey(app, "6"))
 
 	// Navigation des 4 parcours (down/up) + aperçu Docker avec alerte d'incohérence
 	sendKey(app, "down")
@@ -836,7 +836,7 @@ func TestDockerLogsParserAndTUITerminalModal(t *testing.T) {
 	app := tui.NewApp(fc, false)
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmd(t, app, app.Init())
-	runCmd(t, app, sendKey(app, "5"))
+	runCmd(t, app, sendKey(app, "6"))
 	sendKey(app, "d")
 	if out := stripANSI(app.View()); !strings.Contains(out, "[T] Terminal Docker") {
 		t.Fatalf("bouton [T] Terminal Docker attendu dans la vue Docker :\n%s", out)

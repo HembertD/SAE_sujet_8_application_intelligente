@@ -1004,8 +1004,8 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
         child.send("\x1b")
         time.sleep(0.15)
 
-        # 3. Ouverture de [5] Configuration -> [T] Ping -> Esc -> [R] Accueil
-        child.send("5")
+        # 3. Ouverture de [6] Configuration -> [T] Ping -> Esc -> [R] Accueil
+        child.send("6")
         child.expect("Choisissez un parcours")
         child.send("t")
         child.expect("Serveur :")
@@ -1036,4 +1036,83 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
 
     assert child.exitstatus == 0
     assert len(list(Repo(repo_dir).iter_commits())) >= 2
+
+
+@pytest.mark.e2e
+def test_cli_sprint_report_flag(cli_binary: Path, tmp_path: Path) -> None:
+    """Vérifie le mode CLI non-interactif --sprint (stdout et --output)."""
+    repo_dir = create_text_repo(tmp_path / "repo_sprint_flag", staged=False)
+    app_dir = _make_isolated_app_dir(tmp_path)
+    out_file = tmp_path / "sprint-02.md"
+
+    # 1. Sortie stdout
+    res_stdout = subprocess.run(
+        [
+            str(cli_binary),
+            "--dev",
+            "--mockInterface",
+            "--repo",
+            str(repo_dir),
+            "--app-dir",
+            str(app_dir),
+            "--sprint",
+            "--sprint-number",
+            "1",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res_stdout.returncode == 0, res_stdout.stderr
+    assert "# Sprint #1" in res_stdout.stdout
+
+    # 2. Sortie fichier (--output)
+    res_file = subprocess.run(
+        [
+            str(cli_binary),
+            "--dev",
+            "--mockInterface",
+            "--repo",
+            str(repo_dir),
+            "--app-dir",
+            str(app_dir),
+            "--sprint",
+            "--sprint-number",
+            "2",
+            "--output",
+            str(out_file),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res_file.returncode == 0, res_file.stderr
+    assert out_file.exists()
+    assert "# Sprint #2" in out_file.read_text(encoding="utf-8")
+
+    # 3. Erreur d'écriture (--output pointe vers un dossier existant)
+    res_err = subprocess.run(
+        [
+            str(cli_binary),
+            "--dev",
+            "--mockInterface",
+            "--repo",
+            str(repo_dir),
+            "--app-dir",
+            str(app_dir),
+            "--sprint",
+            "--sprint-number",
+            "0",
+            "--output",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res_err.returncode != 0
+
 

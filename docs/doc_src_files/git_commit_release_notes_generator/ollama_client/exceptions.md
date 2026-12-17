@@ -14,6 +14,7 @@ Ce module définit les erreurs spécifiques à la couche LLM et aux échanges av
 - ConflictResolutionError : la proposition de résolution de conflit de merge est invalide même après retry (marqueurs de conflit non résolus, contenu vide, ou réponse non exploitable).
 - ReleaseNotesError : les release notes générées sont invalides même après retry (contenu vide ou réponse non exploitable).
 - ImageDescriptionError : la description d'image générée par le modèle de vision est invalide même après retry (contenu vide ou réponse non exploitable).
+- PRReviewError : la review de Pull Request ou de branche générée par le modèle est invalide même après retry (verdict invalide, résumé vide ou réponse non exploitable).
 
 ## Pourquoi les centraliser ?
 

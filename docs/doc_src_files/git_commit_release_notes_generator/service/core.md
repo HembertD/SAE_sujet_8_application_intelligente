@@ -4,12 +4,13 @@ Fichier source associé : src/git_commit_release_notes_generator/service/core.py
 
 ## Description
 
-Ce module constitue le point d'entrée exécutable sous forme de sous-processus par le pont Go (`src/bridge/python_client.go`). Il orchestre l'ensemble des fonctionnalités du back-end Python :
+Ce module constitue le point d'entrée exécutable sous forme de sous-processus par le pont Go (`src/bridge/python_client.go`). Il orchestre les fonctionnalités du back-end Python :
 - interaction et extraction des statuts et diffs Git via `GitWrapper` ;
 - filtrage des fichiers et masquage des secrets ;
 - interrogation du LLM via `generate_commit_message`, enrichie par la description des images modifiées via `describe_image_change` (module de vision) ;
 - synthèse des release notes au format Markdown via `generate_release_notes` ;
 - résolution assistée des conflits de merge : détection via `GitWrapper.get_conflict_files()`, proposition via `suggest_conflict_resolution`, écriture uniquement après validation humaine ;
+- review assistée de branche ou de Pull Request : collecte des commits et du diff, vérifications locales optionnelles et génération d'un rapport structuré ;
 - diagnostic et joignabilité du serveur Ollama, incluant la validation que le modèle configuré y est bien installé.
 
 ## Contrat d'interface (Règle d'or Go / Python)
@@ -18,7 +19,7 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 2. **Logs et diagnostics sur `stderr`** : toutes les traces, messages d'information et erreurs passent exclusivement par le module `logging` sur `sys.stderr`.
 3. **Résilience sans crash** : toutes les exceptions sont interceptées pour renvoyer un JSON d'erreur propre `{"success": false, "error": "..."}`.
 
-## Les 20 actions gérées (`--action <NOM>`)
+## Les 24 actions gérées (`--action <NOM>`)
 
 | `--action` | Arguments | Format de sortie JSON | Rôle et source des données |
 |---|---|---|---|
@@ -40,6 +41,9 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 | `analyze-integration` | `--repo`, `--target` | `{"success", "current_branch", "target", "ahead", "behind", "can_fast_forward", "current_published", "uses_merge_commits", "blockers", "recommended", "reason"}` | Analyse l'intégration de `target` dans la branche courante **sans rien modifier** : écarts de commits, pré-vérifications bloquantes et stratégie recommandée (`merge`, `rebase` ou `none`) avec sa raison, via `GitWrapper.analyze_integration()` |
 | `integrate` | `--repo`, `--target`, `--strategy merge\|rebase` | `{"success", "strategy", "status": "up_to_date"\|"done"\|"conflicts", "sha", "fast_forward", "conflict_count", "message"}` | Lance `git merge --no-edit` ou `git rebase` après avoir refait les pré-vérifications. En cas de conflit, l'opération reste en cours pour l'écran de résolution des conflits. À n'appeler qu'après confirmation |
 | `continue-rebase` | `--repo` | identique à `integrate` | Poursuit le rebase en cours (`git rebase --continue`) une fois les conflits de l'étape résolus ; renvoie `conflicts` si l'étape suivante est à son tour en conflit. Refusé s'il reste des conflits ou hors rebase |
+| `list-review-targets` | `--repo` | `{"success", "gh_available", "gh_warning", "prs", "local_branches", "remote_branches", "current_branch", "recommended_base"}` | Liste les PR ouvertes avec `gh` si disponible ainsi que les branches locales/distantes ; recommande `dev`, puis `main` ou `master` comme base |
+| `review-pr` | `--repo`, `--base`, `--head`, `--pr-number`, `--run-checks`, `--check-cmd`, `--[no-]use-worktree`, `--stream` | `{"success", "base_ref", "head_ref", "pr_number", "pr_title", "commit_count", "summary", "positives", "blocking_issues", "suggestions", "verdict", "markdown", "metrics", "check_summary?"}` | Analyse une comparaison de branches ou une PR GitHub, masque les secrets du diff, puis génère une review structurée par le LLM. Les vérifications sont optionnelles et s'exécutent par défaut dans une worktree temporaire détachée, nettoyée après usage |
+| `publish-pr-review` | `--repo`, `--pr-number`, `--verdict`, `--body-file` ou `--message` | `{"success", "message"}` | Publie explicitement le corps fourni sur GitHub via `gh pr review`. Cette action n'est jamais déclenchée automatiquement par `review-pr` |
 | `save-config` | `--base-url`, `--model`, `--timeout`, `--language` | `{"success", "message"}` | Notification de sauvegarde de configuration |
 | `ping-ollama` | — | `{"success", "reachable", "latency_ms", "installed_models"}` | Vérification HTTP de joignabilité et des modèles disponibles sur Ollama |
 | `check-env` | — | `{"success", "version", "executable", "status"}` | Vérification de l'intégrité de l'environnement Python et du module applicatif |
@@ -51,6 +55,9 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 - `action_diff(repo_path)` : expose chaque fichier avec son patch, ses compteurs `added`/`removed`, le drapeau `binary` et la détection `has_secrets_masked`.
 - `action_generate_commit(repo_path, feedback)` : extrait le diff staged textuel (`get_staged_diff`) et les images modifiées (`get_staged_image_changes`), teste la joignabilité d'Ollama via `check_ollama_reachable(validate_model=True)` pour échouer rapidement en cas de problème réseau **ou si le modèle configuré n'est pas installé sur le serveur**, décrit chaque image modifiée via `describe_image_change()` (une image dont la description échoue est simplement ignorée, pas bloquante pour le reste), puis transmet l'ensemble (diffs textuels + descriptions d'images, sous forme de `DiffFile` uniformes) au module LLM avec la consigne optionnelle utilisateur (ou renvoie le commit statique si `MOCK_AI=True`). Échoue si ni diff textuel ni image n'est exploitable.
 - `action_release_notes(repo_path, from_tag, to_tag)` : extrait l'historique, teste la joignabilité d'Ollama via `check_ollama_reachable(validate_model=True)` (échoue immédiatement avec `success=False` si injoignable **ou si le modèle n'est pas installé**, à l'identique de `action_generate_commit`) et délègue la génération à `ollama_client.release_notes.generate_release_notes()` (moteur unifié avec `action_generate_commit` : même socle `call_chat_json`, mêmes règles de retry/validation, mode `MOCK_AI` géré en interne par cette fonction). Si cet appel échoue (timeout, réponse invalide après retry), l'action renvoie `success=False` avec un message d'erreur explicite — **aucun repli silencieux** vers un formateur Regex qui simulerait une sortie LLM (cf. `bug_relase_note.md`, anomalie corrigée : avant ce fix, un échec était masqué par un Markdown généré localement renvoyé avec `success=True`).
+- `action_list_review_targets(repo_path)` : retourne les PR ouvertes accessibles avec `gh`, les branches locales et distantes, la branche courante et une base recommandée. L'absence de `gh` ou d'authentification produit un avertissement non bloquant ; les branches restent disponibles.
+- `action_review_pr(repo_path, base_ref, head_ref, pr_number, run_checks, check_cmd, use_worktree, stream_callback)` : résout les références (et les métadonnées via `gh pr view` si un numéro de PR est fourni), extrait les commits et le diff `base...head` en masquant les secrets, puis demande une review structurée au LLM après vérification de sa joignabilité. Si `run_checks` est activé sans commande explicite, `make test-unit` est utilisé ; par défaut, la commande est exécutée dans une worktree détachée temporaire. `--no-use-worktree` exécute la commande dans le dépôt courant. La commande personnalisée est interprétée par un shell et doit donc provenir d'une source de confiance. La review renvoie `summary`, `positives`, `blocking_issues`, `suggestions`, `verdict` (`approve`, `request-changes` ou `comment`) et `markdown`, avec les métriques et le résultat des vérifications lorsqu'ils sont disponibles.
+- `action_publish_pr_review(repo_path, pr_number, verdict, body_file, message)` : publie le rapport sur GitHub uniquement lorsque cette action est explicitement appelée. `body_file`, s'il est fourni, est prioritaire sur `message`. Les verdicts acceptés sont `approve`, `request-changes` et `comment`.
 - `action_ping_ollama()` : teste la joignabilité, mesure la latence et liste les modèles installés en déléguant à la fonction unifiée `check_ollama_reachable(fetch_models=True)`.
 
 ## Détails déplacés du code source
@@ -73,5 +80,8 @@ Ce module constitue le point d'entrée exécutable sous forme de sous-processus 
 - `action_push()` : Pousse les commits locaux vers le dépôt distant.
 - `action_release_notes()` : Génère les release notes Markdown entre deux révisions.
 - `action_save_config()` : Notifie la prise en compte de la configuration.
+- `action_list_review_targets()` : Liste les PR ouvertes et les branches disponibles pour la review.
+- `action_review_pr()` : Génère une review structurée d'une PR ou d'une comparaison de branches.
+- `action_publish_pr_review()` : Publie explicitement une review sur GitHub.
 - `action_ping_ollama()` : Diagnostique la joignabilité d'Ollama avec modèles installés.
 - `main()` : Exécute l'action demandée et affiche le JSON résultat.

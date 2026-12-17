@@ -78,13 +78,14 @@ class ImageChange:
     new_bytes: bytes | None
 
 
-@dataclass(frozen=True)
+@dataclass
 class CommitInfo:
     sha: str
     message: str
     author: str
     date: str
     tag: str = ""
+    stat: str = ""
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -93,6 +94,7 @@ class CommitInfo:
             "author": self.author,
             "date": self.date,
             "tag": self.tag,
+            "stat": self.stat,
         }
 
 
@@ -1066,6 +1068,74 @@ class GitWrapper:
             ]
         except Exception as exc:
             raise GitWrapperError(f"Erreur d'extraction entre {tag_a} et {tag_b} : {exc}") from exc
+
+    def get_commits_since(
+        self,
+        since: str,
+        until: str | None = None,
+        limit: int = 0,
+    ) -> list[CommitInfo]:
+        """Récupère les commits sur une plage de dates avec stat (fichiers modifiés).
+
+        `since` : date de début (ex: "2024-01-01" ou "7 days ago").
+        `until` : date de fin optionnelle (ex: "2024-01-07" ou "now").
+        `limit` : nombre maximum de commits (0 = illimité).
+
+        Retourne une liste de CommitInfo avec un champ `stat` supplémentaire
+        contenant la sortie de `git log --stat` pour chaque commit.
+        """
+        try:
+            since_dt = self._parse_date(since, "since")
+            if until:
+                until_dt = self._parse_date(until, "until")
+            else:
+                until_dt = None
+
+            # On ne compare lexicographiquement que si les deux sont au format ISO YYYY-MM-DD.
+            # Pour les formats relatifs ("7 days ago", "yesterday", "now"), on laisse Git
+            # gérer l'ordre via --since/--until.
+            if self._is_iso_date(since) and until and self._is_iso_date(until):
+                if since > until:
+                    raise GitWrapperError("La date 'since' doit être antérieure à 'until'.")
+
+            kwargs: dict[str, object] = {
+                "since": since_dt,
+                "until": until_dt or "now",
+            }
+            if limit > 0:
+                kwargs["max_count"] = limit
+
+            commits = list(self.repo.iter_commits("HEAD", **kwargs))
+            result: list[CommitInfo] = []
+            for c in commits:
+                # Récupère le stat pour ce commit (fichiers modifiés, lignes +/-)
+                stat_output = self.repo.git.log(
+                    "--stat",
+                    "--no-merges",
+                    "-1",
+                    c.hexsha,
+                )
+                ci = CommitInfo(
+                    sha=c.hexsha[:7],
+                    message=c.message.splitlines()[0].strip() if c.message else "",
+                    author=c.author.name,
+                    date=c.committed_datetime.strftime("%Y-%m-%d"),
+                    stat=stat_output.strip(),
+                )
+                result.append(ci)
+            return result
+        except Exception as exc:
+            raise GitWrapperError(f"Erreur lors de la récupération des commits depuis {since} : {exc}") from exc
+
+    def _parse_date(self, date_str: str, field_name: str) -> str:
+        """Parse une date flexible (YYYY-MM-DD, '7 days ago', 'yesterday', etc.)."""
+        # Formats supportés par git log --since/--until
+        return date_str
+
+    def _is_iso_date(self, date_str: str) -> bool:
+        """Vérifie si la chaîne est au format ISO YYYY-MM-DD."""
+        import re
+        return bool(re.match(r"^\d{4}-\d{2}-\d{2}$", date_str))
 
     def commit(self, message: str) -> str:
         """Applique le commit sur les modifications actuellement indexées.

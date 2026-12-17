@@ -77,6 +77,17 @@ type markdownSavedMsg struct {
 	err  error
 }
 
+type sprintReportGeneratedMsg struct {
+	streamID uint64
+	resp     *models.SprintReportResponse
+	err      error
+}
+
+type sprintReportSavedMsg struct {
+	path string
+	err  error
+}
+
 type conflictsLoadedMsg struct {
 	list *models.ConflictListResponse
 	err  error

@@ -44,7 +44,7 @@ type AppModel struct {
 	ollamaPing    *models.PingResponse
 	recentCommits []models.CommitItem
 
-	homeCursor    int // 0:Commit, 1:ReleaseNotes, 2:Conflicts, 3:Config
+	homeCursor    int // 0:Commit, 1:ReleaseNotes, 2:Conflicts, 3:MergeRebase, 4:Config
 	activeTab     int // -1 = accueil workbench, 0..3 = studio actif
 	showHelp      bool
 	showRepoModal bool
@@ -63,6 +63,7 @@ type AppModel struct {
 	rnView       ReleaseNotesModel
 	conflictView ConflictModel
 	configView   ConfigModel
+	mergeView    MergeModel
 }
 
 // NewApp initialise l'application TUI complète avec la palette Antigravity Cobalt.
@@ -100,6 +101,7 @@ func NewAppWithAppRoot(client bridge.BackendClient, devMode bool, appRoot string
 		rnView:       newReleaseNotesModel(client, st),
 		conflictView: newConflictModel(client, st),
 		configView:   cfgView,
+		mergeView:    newMergeModel(client, st),
 	}
 	app.repoSwitcher = app.defaultRepoSwitcher
 	app.commitView.SetGenerationBusyCheck(app.isAnyGenerating)
@@ -230,6 +232,7 @@ func (a *AppModel) SetTheme(id string) {
 	a.rnView.SetStyles(a.styles)
 	a.conflictView.SetStyles(a.styles)
 	a.configView.SetStyles(a.styles)
+	a.mergeView.SetStyles(a.styles)
 }
 
 func buildPaletteCommands() []components.Command {
@@ -276,10 +279,11 @@ func (a *AppModel) syncSizes() {
 	a.rnView.SetSize(contentW, contentH)
 	a.conflictView.SetSize(contentW, contentH)
 	a.configView.SetSize(contentW, contentH)
+	a.mergeView.SetSize(contentW, contentH)
 }
 
 func (a *AppModel) openTab(idx int) tea.Cmd {
-	if idx < 0 || idx > 3 {
+	if idx < 0 || idx > 4 {
 		return nil
 	}
 	if a.activeTab == idx {
@@ -309,6 +313,11 @@ func (a *AppModel) openTab(idx int) tea.Cmd {
 		}
 		return a.conflictView.Start()
 	case 3:
+		if a.mergeView.HasActiveSession() {
+			return nil
+		}
+		return a.mergeView.Start(a.status)
+	case 4:
 		a.configView.SetInitialState(a.cfg, a.dockerStatus)
 		a.configView.SetOllamaPing(a.ollamaPing)
 		return a.configView.Init()
@@ -471,6 +480,21 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		return a.handleMouse(msg)
 
+	case openConflictsFromMergeMsg:
+		a.activeTab = 2
+		a.homeCursor = 2
+		a.syncSizes()
+		if a.status != nil {
+			a.conflictView.SetRepoPath(a.status.RepoPath)
+		}
+		return a, a.conflictView.Start()
+
+	case openCommitFromMergeMsg:
+		a.activeTab = 0
+		a.homeCursor = 0
+		a.syncSizes()
+		return a, a.commitView.Start(a.status)
+
 	case tea.KeyMsg:
 		return a.handleKey(msg)
 	}
@@ -486,6 +510,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case 2:
 		cmd, back = a.conflictView.Update(msg)
 	case 3:
+		cmd, back = a.mergeView.Update(msg)
+	case 4:
 		cmd, back = a.configView.Update(msg)
 	}
 	if back {
@@ -521,6 +547,7 @@ func (a *AppModel) applyRepoChange(raw string) tea.Cmd {
 	a.rnView.SetClient(newClient)
 	a.conflictView.SetClient(newClient)
 	a.configView.SetClient(newClient)
+	a.mergeView.SetClient(newClient)
 
 	a.status = nil
 	a.recentCommits = nil
@@ -660,7 +687,7 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Navigation sur l'écran d'accueil Workbench
 	if a.activeTab < 0 {
 		switch k {
-		case "q", "Q", "5":
+		case "q", "Q":
 			a.quitting = true
 			return a, tea.Quit
 		case "/":
@@ -674,16 +701,18 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, a.openTab(2)
 		case "4":
 			return a, a.openTab(3)
+		case "5":
+			return a, a.openTab(4)
 		case "up", "k":
-			if a.width >= 100 && a.homeCursor >= 2 {
+			if !a.isHomeCompact() && a.homeCursor >= 2 {
 				a.homeCursor -= 2
 			} else if a.homeCursor > 0 {
 				a.homeCursor--
 			}
 		case "down", "j":
-			if a.width >= 100 && a.homeCursor <= 1 {
+			if !a.isHomeCompact() && a.homeCursor <= 2 {
 				a.homeCursor += 2
-			} else if a.homeCursor < 3 {
+			} else if a.homeCursor < 4 {
 				a.homeCursor++
 			}
 		case "left", "h":
@@ -691,11 +720,11 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.homeCursor--
 			}
 		case "right", "l":
-			if a.homeCursor < 3 {
+			if a.homeCursor < 4 {
 				a.homeCursor++
 			}
 		case "tab":
-			a.homeCursor = (a.homeCursor + 1) % 4
+			a.homeCursor = (a.homeCursor + 1) % 5
 		case "enter":
 			return a, a.openTab(a.homeCursor)
 		}
@@ -713,6 +742,8 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, a.openTab(2)
 		case "4", "alt+4":
 			return a, a.openTab(3)
+		case "5", "alt+5":
+			return a, a.openTab(4)
 		case "alt+0":
 			return a, a.goHome()
 		}
@@ -728,6 +759,8 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case 2:
 		cmd, back = a.conflictView.Update(msg)
 	case 3:
+		cmd, back = a.mergeView.Update(msg)
+	case 4:
 		cmd, back = a.configView.Update(msg)
 	}
 	if back {
@@ -745,6 +778,8 @@ func (a *AppModel) isActiveStudioBlocking() bool {
 	case 2:
 		return a.conflictView.IsBlockingModal()
 	case 3:
+		return a.mergeView.IsBlockingModal()
+	case 4:
 		return a.configView.IsBlockingModal()
 	default:
 		return false
@@ -762,7 +797,7 @@ func (a *AppModel) executePaletteCommand(id string) tea.Cmd {
 	case "nav:conflicts":
 		return a.openTab(2)
 	case "nav:config":
-		return a.openTab(3)
+		return a.openTab(4)
 	case "repo:change":
 		if a.isAnyGenerating() {
 			a.busyPopupMsg = "Impossible de changer de dépôt tant qu'une génération IA est en cours."
@@ -771,27 +806,27 @@ func (a *AppModel) executePaletteCommand(id string) tea.Cmd {
 		a.openRepoModal()
 		return nil
 	case "cfg:ping":
-		cmd := a.openTab(3)
+		cmd := a.openTab(4)
 		trig, _ := a.configView.TriggerQuickAction("ping")
 		return tea.Batch(cmd, trig)
 	case "cfg:provider":
-		cmd := a.openTab(3)
+		cmd := a.openTab(4)
 		trig, _ := a.configView.TriggerQuickAction("provider")
 		return tea.Batch(cmd, trig)
 	case "cfg:models":
-		cmd := a.openTab(3)
+		cmd := a.openTab(4)
 		trig, _ := a.configView.TriggerQuickAction("models")
 		return tea.Batch(cmd, trig)
 	case "cfg:python":
-		cmd := a.openTab(3)
+		cmd := a.openTab(4)
 		trig, _ := a.configView.TriggerQuickAction("python")
 		return tea.Batch(cmd, trig)
 	case "cfg:env":
-		cmd := a.openTab(3)
+		cmd := a.openTab(4)
 		trig, _ := a.configView.TriggerQuickAction("env")
 		return tea.Batch(cmd, trig)
 	case "cfg:docker":
-		cmd := a.openTab(3)
+		cmd := a.openTab(4)
 		trig, _ := a.configView.TriggerQuickAction("docker")
 		return tea.Batch(cmd, trig)
 	case "app:help":
@@ -926,7 +961,8 @@ func tabStripItems() []struct {
 		{"1", "◆", "Commit IA"},
 		{"2", "◇", "Release Notes"},
 		{"3", "⇄", "Conflits"},
-		{"4", "⚙", "Configuration"},
+		{"4", "🔀", "Merge / Rebase"},
+		{"5", "⚙", "Configuration"},
 	}
 }
 
@@ -1031,6 +1067,8 @@ func (a *AppModel) renderActiveStudio(w, bodyH int) string {
 	case 2:
 		content = a.conflictView.View()
 	case 3:
+		content = a.mergeView.View()
+	case 4:
 		content = a.configView.View()
 	}
 	vPad := 1
@@ -1045,10 +1083,18 @@ func (a *AppModel) renderActiveStudio(w, bodyH int) string {
 		Render(content)
 }
 
+func (a *AppModel) isHomeCompact() bool {
+	bodyH := a.height - 4
+	if bodyH < 12 {
+		bodyH = 12
+	}
+	return bodyH < 30 || a.width < 100
+}
+
 func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 	st := a.styles
 	contentW := minInt(112, maxInt(60, w-8))
-	compact := bodyH < 30 || w < 100
+	compact := a.isHomeCompact()
 
 	// En-tête éditorial centré façon OpenCode / Antigravity
 	wordmark := st.Wordmark("G I T E L L I G E N C E")
@@ -1115,7 +1161,12 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 			badge: conflictBadge, fg: conflictFg,
 		},
 		{
-			key: "4", glyph: "⚙", title: "Configuration",
+			key: "4", glyph: "🔀", title: "Merge / Rebase",
+			desc:  "Intégrer une branche avec analyse préalable et gestion des conflits.",
+			badge: "branches", fg: a.theme.AccentSecondary,
+		},
+		{
+			key: "5", glyph: "⚙", title: "Configuration",
 			desc:  "Modèles Ollama, diagnostic réseau, .env, Docker LLM et runtime Python.",
 			badge: "studio", fg: a.theme.AccentPrimary,
 		},
@@ -1201,7 +1252,8 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 		"  ",
 		renderCard(3, cardsData[3], halfW),
 	)
-	grid = lipgloss.JoinVertical(lipgloss.Left, r1, "", r2)
+	r3 := renderCard(4, cardsData[4], contentW)
+	grid = lipgloss.JoinVertical(lipgloss.Left, r1, "", r2, "", r3)
 
 	// Bande de télémétrie en 2 colonnes
 	telemetry := a.renderHomeTelemetry(contentW)
@@ -1215,6 +1267,19 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 		"",
 		telemetry,
 	)
+
+	if lipgloss.Height(stack) > bodyH {
+		lines := strings.Split(stack, "\n")
+		maxOffset := len(lines) - bodyH
+		offset := 0
+		if a.homeCursor >= 4 {
+			offset = maxOffset
+		} else if a.homeCursor >= 2 && maxOffset > 0 {
+			offset = minInt(maxOffset, maxOffset/2)
+		}
+		visible := strings.Join(lines[offset:offset+bodyH], "\n")
+		return lipgloss.Place(w, bodyH, lipgloss.Center, lipgloss.Top, visible)
+	}
 
 	return lipgloss.Place(w, bodyH, lipgloss.Center, lipgloss.Center, stack)
 }

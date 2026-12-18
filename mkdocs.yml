@@ -62,6 +62,7 @@ nav:
                   - Studio Commit IA: doc_src_files/cli/tui/commit_model.md
                   - Studio Release Notes: doc_src_files/cli/tui/release_notes_model.md
                   - Studio Conflits: doc_src_files/cli/tui/conflict_model.md
+                  - Studio Merge / Rebase: doc_src_files/cli/tui/merge_model.md
                   - Studio Configuration: doc_src_files/cli/tui/config_model.md
               - UI:
                   - Boîtes: doc_src_files/cli/ui/box.md
@@ -171,6 +172,7 @@ nav:
               - Composants & parcours TUI: doc_test_files/cli/tui_components_flow_test.md
               - Branches d'erreur TUI: doc_test_files/cli/tui_error_branches_test.md
               - Interactions complètes TUI: doc_test_files/cli/tui_interactions_test.md
+              - Studio Merge / Rebase TUI: doc_test_files/cli/tui/tui_merge_test.md
               - Logs Docker Ollama: doc_test_files/cli/docker_logs_test.md
               - Annulation IA: doc_test_files/cli/cancel_test.md
               - Écran des conflits: doc_test_files/cli/conflict_view_test.md

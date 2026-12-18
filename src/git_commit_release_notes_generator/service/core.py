@@ -938,7 +938,11 @@ def main() -> None:
         "take-side": lambda: action_take_side(args.repo, file_path=args.file, side=args.side),
         "abort-operation": lambda: action_abort_operation(args.repo),
         "sprint-report": lambda: action_sprint_report(
-            args.repo, sprint_number=args.sprint_number, since=args.since, until=args.until
+            args.repo,
+            sprint_number=args.sprint_number,
+            since=args.since,
+            until=args.until,
+            stream_callback=stream_cb,
         ),
         "branches": lambda: action_branches(args.repo),
         "analyze-integration": lambda: action_analyze_integration(args.repo, target=args.target),

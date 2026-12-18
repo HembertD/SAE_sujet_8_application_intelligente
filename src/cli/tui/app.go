@@ -64,6 +64,7 @@ type AppModel struct {
 	conflictView ConflictModel
 	configView   ConfigModel
 	mergeView    MergeModel
+	sprintView   SprintReportModel
 }
 
 // NewApp initialise l'application TUI complète avec la palette Antigravity Cobalt.
@@ -102,12 +103,14 @@ func NewAppWithAppRoot(client bridge.BackendClient, devMode bool, appRoot string
 		conflictView: newConflictModel(client, st),
 		configView:   cfgView,
 		mergeView:    newMergeModel(client, st),
+		sprintView:   newSprintReportModel(client, st),
 	}
 	app.repoSwitcher = app.defaultRepoSwitcher
 	app.commitView.SetGenerationBusyCheck(app.isAnyGenerating)
 	app.rnView.SetGenerationBusyCheck(app.isAnyGenerating)
 	app.conflictView.SetGenerationBusyCheck(app.isAnyGenerating)
 	app.configView.SetGenerationBusyCheck(app.isAnyGenerating)
+	app.sprintView.SetGenerationBusyCheck(app.isAnyGenerating)
 	return app
 }
 
@@ -127,6 +130,9 @@ func (a *AppModel) activeGeneratingTab() int {
 	if a.conflictView.IsGenerating() {
 		return 2
 	}
+	if a.sprintView.IsGenerating() {
+		return 4
+	}
 	return -1
 }
 
@@ -138,6 +144,8 @@ func (a *AppModel) isTabGenerating(idx int) bool {
 		return a.rnView.IsGenerating()
 	case 2:
 		return a.conflictView.IsGenerating()
+	case 4:
+		return a.sprintView.IsGenerating()
 	default:
 		return false
 	}
@@ -233,6 +241,7 @@ func (a *AppModel) SetTheme(id string) {
 	a.conflictView.SetStyles(a.styles)
 	a.configView.SetStyles(a.styles)
 	a.mergeView.SetStyles(a.styles)
+	a.sprintView.SetStyles(a.styles)
 }
 
 func buildPaletteCommands() []components.Command {
@@ -240,7 +249,9 @@ func buildPaletteCommands() []components.Command {
 		{ID: "nav:commit", Category: "Navigation", Title: "Ouvrir Commit IA", Description: "Analyser le diff et générer un message", Shortcut: "1"},
 		{ID: "nav:release", Category: "Navigation", Title: "Ouvrir Release Notes", Description: "Explorer les commits et générer un changelog", Shortcut: "2"},
 		{ID: "nav:conflicts", Category: "Navigation", Title: "Ouvrir Conflits Git", Description: "Résoudre les conflits section par section", Shortcut: "3"},
-		{ID: "nav:config", Category: "Navigation", Title: "Ouvrir Configuration", Description: "Modèles IA, .env, Docker, Python et thèmes", Shortcut: "4"},
+		{ID: "nav:merge", Category: "Navigation", Title: "Ouvrir Merge / Rebase", Description: "Fusionner ou rebaser une branche avec diagnostic", Shortcut: "4"},
+		{ID: "nav:sprint", Category: "Navigation", Title: "Ouvrir Compte-rendu Sprint", Description: "Générer un compte-rendu Scrum sur une période Git", Shortcut: "5"},
+		{ID: "nav:config", Category: "Navigation", Title: "Ouvrir Configuration", Description: "Modèles IA, .env, Docker, Python et thèmes", Shortcut: "6"},
 		{ID: "nav:home", Category: "Navigation", Title: "Revenir à l'accueil Workbench", Description: "Afficher le tableau de bord principal", Shortcut: "Esc"},
 		{ID: "repo:change", Category: "Git", Title: "Changer de dossier / dépôt (--repo)", Description: "Cibler un autre répertoire Git à chaud", Shortcut: "Ctrl+O"},
 		{ID: "cfg:ping", Category: "IA & Modèles", Title: "Tester connexion IA (Ping)", Description: "Mesurer la latence et lister les modèles", Shortcut: "T"},
@@ -280,10 +291,11 @@ func (a *AppModel) syncSizes() {
 	a.conflictView.SetSize(contentW, contentH)
 	a.configView.SetSize(contentW, contentH)
 	a.mergeView.SetSize(contentW, contentH)
+	a.sprintView.SetSize(contentW, contentH)
 }
 
 func (a *AppModel) openTab(idx int) tea.Cmd {
-	if idx < 0 || idx > 4 {
+	if idx < 0 || idx > 5 {
 		return nil
 	}
 	if a.activeTab == idx {
@@ -318,6 +330,11 @@ func (a *AppModel) openTab(idx int) tea.Cmd {
 		}
 		return a.mergeView.Start(a.status)
 	case 4:
+		if a.sprintView.HasActiveSession() {
+			return nil
+		}
+		return a.sprintView.Start()
+	case 5:
 		a.configView.SetInitialState(a.cfg, a.dockerStatus)
 		a.configView.SetOllamaPing(a.ollamaPing)
 		return a.configView.Init()
@@ -419,6 +436,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd, _ = a.rnView.Update(msg)
 			case 2:
 				cmd, _ = a.conflictView.Update(msg)
+			case 4:
+				cmd, _ = a.sprintView.Update(msg)
 			}
 			return a, cmd
 		}
@@ -434,6 +453,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd, _ = a.rnView.Update(msg)
 			case 2:
 				cmd, _ = a.conflictView.Update(msg)
+			case 4:
+				cmd, _ = a.sprintView.Update(msg)
 			}
 			return a, cmd
 		}
@@ -457,6 +478,20 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, tea.Batch(cmd, a.showToast("Erreur lors de la génération des Release Notes ([2])", true))
 		}
+		return a, cmd
+
+	case sprintReportGeneratedMsg:
+		cmd, _ := a.sprintView.Update(msg)
+		if a.activeTab != 4 && !isGenerationCanceledErr(msg.err) {
+			if msg.err == nil && msg.resp != nil && msg.resp.Success {
+				return a, tea.Batch(cmd, a.showToast("✓ Compte-rendu de sprint prêt ([5] Sprint)", false))
+			}
+			return a, tea.Batch(cmd, a.showToast("Erreur lors de la génération du sprint ([5])", true))
+		}
+		return a, cmd
+
+	case sprintReportSavedMsg:
+		cmd, _ := a.sprintView.Update(msg)
 		return a, cmd
 
 	case conflictResolvedMsg:
@@ -512,6 +547,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case 3:
 		cmd, back = a.mergeView.Update(msg)
 	case 4:
+		cmd, back = a.sprintView.Update(msg)
+	case 5:
 		cmd, back = a.configView.Update(msg)
 	}
 	if back {
@@ -548,6 +585,7 @@ func (a *AppModel) applyRepoChange(raw string) tea.Cmd {
 	a.conflictView.SetClient(newClient)
 	a.configView.SetClient(newClient)
 	a.mergeView.SetClient(newClient)
+	a.sprintView.SetClient(newClient)
 
 	a.status = nil
 	a.recentCommits = nil
@@ -582,7 +620,7 @@ func (a *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		// Clic sur la barre d'onglets en haut d'un studio (ligne 2)
 		if a.activeTab >= 0 && msg.Y == 2 {
 			if idx, ok := a.hitTestTabStrip(msg.X); ok {
-				if idx == 4 {
+				if idx == len(tabStripItems()) {
 					return a, a.goHome()
 				}
 				return a, a.openTab(idx)
@@ -607,6 +645,10 @@ func (a *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case 2:
 			cmd, _ = a.conflictView.Update(msg)
 		case 3:
+			cmd, _ = a.mergeView.Update(msg)
+		case 4:
+			cmd, _ = a.sprintView.Update(msg)
+		case 5:
 			cmd, _ = a.configView.Update(msg)
 		}
 		return a, cmd
@@ -703,6 +745,8 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, a.openTab(3)
 		case "5":
 			return a, a.openTab(4)
+		case "6":
+			return a, a.openTab(5)
 		case "up", "k":
 			if !a.isHomeCompact() && a.homeCursor >= 2 {
 				a.homeCursor -= 2
@@ -710,9 +754,9 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.homeCursor--
 			}
 		case "down", "j":
-			if !a.isHomeCompact() && a.homeCursor <= 2 {
+			if !a.isHomeCompact() && a.homeCursor <= 3 {
 				a.homeCursor += 2
-			} else if a.homeCursor < 4 {
+			} else if a.homeCursor < 5 {
 				a.homeCursor++
 			}
 		case "left", "h":
@@ -720,11 +764,11 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.homeCursor--
 			}
 		case "right", "l":
-			if a.homeCursor < 4 {
+			if a.homeCursor < 5 {
 				a.homeCursor++
 			}
 		case "tab":
-			a.homeCursor = (a.homeCursor + 1) % 5
+			a.homeCursor = (a.homeCursor + 1) % 6
 		case "enter":
 			return a, a.openTab(a.homeCursor)
 		}
@@ -744,6 +788,8 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, a.openTab(3)
 		case "5", "alt+5":
 			return a, a.openTab(4)
+		case "6", "alt+6":
+			return a, a.openTab(5)
 		case "alt+0":
 			return a, a.goHome()
 		}
@@ -761,6 +807,8 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case 3:
 		cmd, back = a.mergeView.Update(msg)
 	case 4:
+		cmd, back = a.sprintView.Update(msg)
+	case 5:
 		cmd, back = a.configView.Update(msg)
 	}
 	if back {
@@ -780,6 +828,8 @@ func (a *AppModel) isActiveStudioBlocking() bool {
 	case 3:
 		return a.mergeView.IsBlockingModal()
 	case 4:
+		return a.sprintView.IsBlockingModal()
+	case 5:
 		return a.configView.IsBlockingModal()
 	default:
 		return false
@@ -796,8 +846,12 @@ func (a *AppModel) executePaletteCommand(id string) tea.Cmd {
 		return a.openTab(1)
 	case "nav:conflicts":
 		return a.openTab(2)
-	case "nav:config":
+	case "nav:merge":
+		return a.openTab(3)
+	case "nav:sprint":
 		return a.openTab(4)
+	case "nav:config":
+		return a.openTab(5)
 	case "repo:change":
 		if a.isAnyGenerating() {
 			a.busyPopupMsg = "Impossible de changer de dépôt tant qu'une génération IA est en cours."
@@ -806,27 +860,27 @@ func (a *AppModel) executePaletteCommand(id string) tea.Cmd {
 		a.openRepoModal()
 		return nil
 	case "cfg:ping":
-		cmd := a.openTab(4)
+		cmd := a.openTab(5)
 		trig, _ := a.configView.TriggerQuickAction("ping")
 		return tea.Batch(cmd, trig)
 	case "cfg:provider":
-		cmd := a.openTab(4)
+		cmd := a.openTab(5)
 		trig, _ := a.configView.TriggerQuickAction("provider")
 		return tea.Batch(cmd, trig)
 	case "cfg:models":
-		cmd := a.openTab(4)
+		cmd := a.openTab(5)
 		trig, _ := a.configView.TriggerQuickAction("models")
 		return tea.Batch(cmd, trig)
 	case "cfg:python":
-		cmd := a.openTab(4)
+		cmd := a.openTab(5)
 		trig, _ := a.configView.TriggerQuickAction("python")
 		return tea.Batch(cmd, trig)
 	case "cfg:env":
-		cmd := a.openTab(4)
+		cmd := a.openTab(5)
 		trig, _ := a.configView.TriggerQuickAction("env")
 		return tea.Batch(cmd, trig)
 	case "cfg:docker":
-		cmd := a.openTab(4)
+		cmd := a.openTab(5)
 		trig, _ := a.configView.TriggerQuickAction("docker")
 		return tea.Batch(cmd, trig)
 	case "app:help":
@@ -962,7 +1016,8 @@ func tabStripItems() []struct {
 		{"2", "◇", "Release Notes"},
 		{"3", "⇄", "Conflits"},
 		{"4", "🔀", "Merge / Rebase"},
-		{"5", "⚙", "Configuration"},
+		{"5", "📋", "Sprint"},
+		{"6", "⚙", "Configuration"},
 	}
 }
 
@@ -978,7 +1033,7 @@ func (a *AppModel) hitTestTabStrip(x int) (int, bool) {
 	}
 	homeLabel := "  [Esc] Accueil"
 	if x >= pos && x <= pos+lipgloss.Width(homeLabel)+2 {
-		return 4, true
+		return len(tabStripItems()), true
 	}
 	return -1, false
 }
@@ -990,27 +1045,29 @@ func (a *AppModel) hitTestHomeCard(x, y int) (int, bool) {
 	compact := bodyH < 24 || w < 100
 	if compact {
 		// En mode compact : topBar (2) + wordmark (1) + "" + cmdBar (3) + "" = y >= 8
-		if y >= 8 && y <= 15 {
+		if y >= 8 && y <= 19 {
 			idx := (y - 8) / 2
-			if idx >= 0 && idx <= 3 {
+			if idx >= 0 && idx <= 5 {
 				return idx, true
 			}
 		}
 		return -1, false
 	}
-	// En mode large : grille 2x2 centrée verticalement
+	// En mode large : grille 3x2 centrée verticalement
 	gridTop := 2 + maxInt(0, (bodyH-30)/2) + 8
-	if y >= gridTop && y <= gridTop+12 {
+	if y >= gridTop && y <= gridTop+19 {
 		col := 0
 		if x >= w/2 {
 			col = 1
 		}
 		row := 0
-		if y >= gridTop+7 {
+		if y >= gridTop+14 {
+			row = 2
+		} else if y >= gridTop+7 {
 			row = 1
 		}
 		idx := row*2 + col
-		if idx >= 0 && idx <= 3 {
+		if idx >= 0 && idx <= 5 {
 			return idx, true
 		}
 	}
@@ -1069,6 +1126,8 @@ func (a *AppModel) renderActiveStudio(w, bodyH int) string {
 	case 3:
 		content = a.mergeView.View()
 	case 4:
+		content = a.sprintView.View()
+	case 5:
 		content = a.configView.View()
 	}
 	vPad := 1
@@ -1166,7 +1225,12 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 			badge: "branches", fg: a.theme.AccentSecondary,
 		},
 		{
-			key: "5", glyph: "⚙", title: "Configuration",
+			key: "5", glyph: "📋", title: "Compte-rendu Sprint",
+			desc:  "Générer un compte-rendu de sprint Scrum factuel sur une période Git.",
+			badge: "markdown", fg: a.theme.AccentSecondary,
+		},
+		{
+			key: "6", glyph: "⚙", title: "Configuration",
 			desc:  "Modèles Ollama, diagnostic réseau, .env, Docker LLM et runtime Python.",
 			badge: "studio", fg: a.theme.AccentPrimary,
 		},
@@ -1252,7 +1316,11 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 		"  ",
 		renderCard(3, cardsData[3], halfW),
 	)
-	r3 := renderCard(4, cardsData[4], contentW)
+	r3 := lipgloss.JoinHorizontal(lipgloss.Top,
+		renderCard(4, cardsData[4], halfW),
+		"  ",
+		renderCard(5, cardsData[5], halfW),
+	)
 	grid = lipgloss.JoinVertical(lipgloss.Left, r1, "", r2, "", r3)
 
 	// Bande de télémétrie en 2 colonnes

@@ -61,6 +61,7 @@ nav:
                   - Composant — Markdown typographique: doc_src_files/cli/tui/components/markdown.md
                   - Studio Commit IA: doc_src_files/cli/tui/commit_model.md
                   - Studio Release Notes: doc_src_files/cli/tui/release_notes_model.md
+                  - Studio Compte-rendu Sprint: doc_src_files/cli/tui/sprint_report_model.md
                   - Studio Conflits: doc_src_files/cli/tui/conflict_model.md
                   - Studio Merge / Rebase: doc_src_files/cli/tui/merge_model.md
                   - Studio Configuration: doc_src_files/cli/tui/config_model.md
@@ -166,6 +167,7 @@ nav:
               - Composants TUI: doc_test_files/cli/tui_components_test.md
               - Noyau & composants TUI: doc_test_files/cli/tui_core_test.md
               - Application Bubble Tea: doc_test_files/cli/tui_app_test.md
+              - Studio Sprint Report TUI: doc_test_files/cli/tui_sprint_report_test.md
               - Configuration TUI: doc_test_files/cli/tui_config_test.md
               - Génération arrière-plan & studios: doc_test_files/cli/tui_background_gen_test.md
               - Cas limites studios TUI: doc_test_files/cli/tui_studios_edge_test.md
@@ -183,6 +185,7 @@ nav:
               - Annulation des générations: doc_test_files/cli/cancel_generation_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
+              - Bridge Sprint Report: doc_test_files/cli/sprint_report_test.md
               - Module Go: doc_test_files/cli/go_mod.md
           - Tests E2E:
               - Fabrique de dépôts: doc_test_files/e2e/repo_factory.md

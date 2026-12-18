@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -67,6 +68,36 @@ func TestBridgeClientSprintReport(t *testing.T) {
 	if res.SprintNumber != 3 {
 		t.Errorf("SprintNumber attendu 3, obtenu %d", res.SprintNumber)
 	}
+
+	// Couvre également BridgeClient.GetSprintReport (avec callback)
+	res2, err := client.GetSprintReport(4, "7 days ago", "now", func(p models.GenerationProgress) {})
+	if err != nil || !res2.Success || res2.SprintNumber != 4 {
+		t.Fatalf("BridgeClient.GetSprintReport inattendu : resp=%+v err=%v", res2, err)
+	}
+}
+
+// TestPythonClientSprintReport vérifie GetSprintReport et GetSprintReportSync via le backend Python (MOCK_AI=true).
+func TestPythonClientSprintReport(t *testing.T) {
+	t.Setenv("MOCK_AI", "true")
+	repoRoot, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pyClient := bridge.NewPythonClient(repoRoot)
+
+	resSync, err := pyClient.GetSprintReportSync(1, "7 days ago", "now")
+	if err != nil || resSync == nil || !resSync.Success {
+		t.Fatalf("PythonClient.GetSprintReportSync échoué : resp=%+v err=%v", resSync, err)
+	}
+
+	var gotProgress bool
+	resStream, err := pyClient.GetSprintReport(2, "7 days ago", "now", func(p models.GenerationProgress) {
+		gotProgress = true
+	})
+	if err != nil || resStream == nil || !resStream.Success {
+		t.Fatalf("PythonClient.GetSprintReport échoué : resp=%+v err=%v", resStream, err)
+	}
+	_ = gotProgress
 }
 
 // TestSprintReportWithProgress vérifie le callback de progression (optionnel)

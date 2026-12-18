@@ -220,7 +220,6 @@ func dockerLogsTickCmd() tea.Cmd {
 		return dockerLogsTickMsg(t)
 	})
 }
-
 // Messages pour le studio d'intégration de branches (merge / rebase, #137).
 
 type branchesLoadedMsg struct {

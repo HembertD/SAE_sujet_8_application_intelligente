@@ -100,11 +100,16 @@ def _spawn_cli(
     trace_file: Path | None = None,
     scenario: str = "normal",
     contextual: bool = False,
+    classic: bool = True,
 ) -> pexpect.spawn:
     """Lance `./git-generator` dans un pseudo-terminal interactif."""
     env = build_mock_env(trace_file=trace_file, scenario=scenario, contextual=contextual)
     # Term standard pour éviter les surprises de séquences ANSI
     env["TERM"] = "xterm-256color"
+    if classic:
+        env["GITELLIGENCE_CLASSIC_CLI"] = "1"
+    else:
+        env.pop("GITELLIGENCE_CLASSIC_CLI", None)
 
     args = [
         "--dev",
@@ -152,7 +157,7 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("1\r")
 
         # Aucun fichier staged -> propose git add -A
@@ -160,33 +165,33 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
         child.send("o\r")
 
         # Tableau + proposition initiale -> on teste [R] feedback
-        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.expect("Actions sur le Commit")
         child.send("R\r")
         child.expect("Donnez votre consigne")
         child.send("Précise le nettoyage des secrets\r")
 
         # Puis [T] imposer type (2 = fix) + consigne vide
-        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.expect("Actions sur le Commit")
         child.send("T\r")
-        child.expect("Choisissez un type")
+        child.expect("Imposer un type Conventional Commit")
         child.send("2\r")
         child.expect("Consigne additionnelle")
         child.send("\r")
 
         # Puis [M] modification manuelle
-        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.expect("Actions sur le Commit")
         child.send("M\r")
-        child.expect(r"Type \[")
+        child.expect(r"Type.*\[")
         child.send("refactor\r")
-        child.expect(r"Scope \[")
+        child.expect(r"Scope.*\[")
         child.send("e2e\r")
-        child.expect(r"Sujet \[")
+        child.expect(r"Sujet.*\[")
         child.send("validation manuelle via pty\r")
-        child.expect(r"Description / Body \[")
+        child.expect(r"Description / Body.*\[")
         child.send("Corps édité interactivement\r")
 
         # Enfin [V] valider et commiter (sans push)
-        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.expect("Actions sur le Commit")
         child.send("V\r")
         child.expect("Commit créé avec succès")
         child.expect(r"git push.*\[o/N\]")
@@ -195,7 +200,7 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
         child.send("\r")
 
         # Quitter proprement avec [6]
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -221,16 +226,16 @@ def test_cli_pty_commit_mixed_pdf_docx_image_large_zip_and_cancel(cli_binary: Pa
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("1\r")
 
-        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.expect("Actions sur le Commit")
         child.send("A\r")
         child.expect("Opération abandonnée")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("q\r")
         child.expect(pexpect.EOF)
     finally:
@@ -263,7 +268,7 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("2\r")
 
         # Sélecteur 1 : commit de DÉPART (on descend jusqu'au commit le plus ancien via 'G')
@@ -276,13 +281,13 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
         child.send("\r")
 
         # Sauvegarde [S]
-        child.expect(r"Votre choix \(S/R\)")
+        child.expect("Actions Release Notes")
         child.send("S\r")
         child.expect("Release notes enregistrées dans")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -308,11 +313,11 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("5\r")
 
         # [T] Ping Ollama mocké
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         child.send("T\r")
         child.expect("Connexion réussie")
         child.expect("gemma4:26b")
@@ -320,20 +325,20 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("\r")
 
         # [P] Vérification Python
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         child.send("P\r")
         child.expect("Environnement Python opérationnel")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
         # [M] Modification de paramètres (changement du modèle, le reste par défaut)
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         child.send("M\r")
-        child.expect(r"URL Serveur \[")
+        child.expect(r"URL Serveur.*\[")
         child.send("\r")
-        child.expect(r"Modèle \[")
+        child.expect(r"Modèle.*\[")
         child.send("gemma4:12b\r")
-        child.expect(r"Timeout \(s\) \[")
+        child.expect(r"Timeout \(s\).*\[")
         child.send("\r")
         child.expect(r"Notifications IA")
         child.send("\r")
@@ -351,9 +356,9 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.send("\r")
 
         # [R] Retour au menu puis [6] Quitter
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         child.send("R\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -376,11 +381,11 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("5\r")
 
         # [L] Liste des modèles installés : le modèle courant est signalé
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         child.send("L\r")
         child.expect("Modèles IA disponibles sur")
         child.expect("gemma4:26b")
@@ -403,9 +408,9 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
 
         # Le nouvel écran Configuration affiche le modèle choisi
         child.expect("mistral:latest")
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         child.send("R\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -433,11 +438,11 @@ def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) ->
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         chunks.append(child.before or "")
         child.send("5\r")
 
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         chunks.append(child.before or "")
         child.send("F\r")
 
@@ -465,10 +470,10 @@ def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) ->
         chunks.append(child.before or "")
         child.send("\r")
 
-        child.expect(r"Votre choix \(T/F/L/P/M/D/R\)")
+        child.expect("Actions de Configuration")
         chunks.append(child.before or "")
         child.send("R\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         chunks.append(child.before or "")
         child.send("6\r")
         child.expect(pexpect.EOF)
@@ -490,14 +495,14 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
     # 1. Serveur injoignable -> [V] interdit, [A] permet de sortir proprement
     child_err = _spawn_cli(cli_binary, repo_dir, app_dir, scenario="unreachable")
     try:
-        child_err.expect("Choisissez une option")
+        child_err.expect("Menu Principal")
         child_err.send("1\r")
         child_err.expect("Erreur de Génération du Commit")
-        child_err.expect(r"Votre choix \(R/T/M/A\)")
+        child_err.expect("Actions sur le Commit")
         child_err.send("A\r")
         child_err.expect("Appuyez sur Entrée pour continuer")
         child_err.send("\r")
-        child_err.expect("Choisissez une option")
+        child_err.expect("Menu Principal")
         child_err.send("6\r")
         child_err.expect(pexpect.EOF)
     finally:
@@ -514,16 +519,16 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         scenario="malformed_once",
     )
     try:
-        child_ok.expect("Choisissez une option")
+        child_ok.expect("Menu Principal")
         child_ok.send("1\r")
-        child_ok.expect(r"Votre choix \(V/R/T/M/A\)")
+        child_ok.expect("Actions sur le Commit")
         child_ok.send("V\r")
         child_ok.expect("Commit créé avec succès")
         child_ok.expect(r"git push.*\[o/N\]")
         child_ok.send("n\r")
         child_ok.expect("Appuyez sur Entrée pour continuer")
         child_ok.send("\r")
-        child_ok.expect("Choisissez une option")
+        child_ok.expect("Menu Principal")
         child_ok.send("6\r")
         child_ok.expect(pexpect.EOF)
     finally:
@@ -549,18 +554,18 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
 
     child1 = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
     try:
-        child1.expect("Choisissez une option")
+        child1.expect("Menu Principal")
         child1.send("1\r")
         child1.expect(r"Voulez-vous indexer automatiquement")
         child1.send("o\r")
-        child1.expect(r"Votre choix \(V/R/T/M/A\)")
+        child1.expect("Actions sur le Commit")
         child1.send("V\r")
         child1.expect("Commit créé avec succès")
         child1.expect(r"git push.*\[o/N\]")
         child1.send("n\r")
         child1.expect("Appuyez sur Entrée pour continuer")
         child1.send("\r")
-        child1.expect("Choisissez une option")
+        child1.expect("Menu Principal")
         child1.send("6\r")
         child1.expect(pexpect.EOF)
     finally:
@@ -576,11 +581,11 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
 
     child2 = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file, contextual=True)
     try:
-        child2.expect("Choisissez une option")
+        child2.expect("Menu Principal")
         child2.send("1\r")
         child2.expect(r"Voulez-vous indexer automatiquement")
         child2.send("o\r")
-        child2.expect(r"Votre choix \(V/R/T/M/A\)")
+        child2.expect("Actions sur le Commit")
         child2.send("V\r")
         child2.expect("Commit créé avec succès")
         child2.expect(r"git push.*\[o/N\]")
@@ -589,20 +594,20 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child2.send("\r")
 
         # Enchaînement immédiat sur [2] Release Notes
-        child2.expect("Choisissez une option")
+        child2.expect("Menu Principal")
         child2.send("2\r")
         child2.expect("Sélection du commit de DÉPART")
         child2.send("G")
         child2.send("\r")
         child2.expect("Sélection du commit d'ARRIVÉE")
         child2.send("\r")
-        child2.expect(r"Votre choix \(S/R\)")
+        child2.expect("Actions Release Notes")
         child2.send("S\r")
         child2.expect("Release notes enregistrées dans")
         child2.expect("Appuyez sur Entrée pour continuer")
         child2.send("\r")
 
-        child2.expect("Choisissez une option")
+        child2.expect("Menu Principal")
         child2.send("6\r")
         child2.expect(pexpect.EOF)
     finally:
@@ -676,18 +681,23 @@ def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_pa
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("2\r")
         child.expect("Sélection du commit de DÉPART")
         # Navigation complète dans le viewport (>10 commits) en attendant chaque re-rendu
         for key in ("k", "j", "\x1b[B", "\x1b[A", "\x1b[6~", "\x1b[5~", "\x1b[F", "j", "\x1b[H", "G", "g", "z"):
             child.send(key)
             child.expect(r"Commit \d+/16")
+        # Filtre instantané avec '/' puis réinitialisation avec Échap
+        child.send("/alpha\r")
+        child.expect(r"Filtre :.*alpha")
+        child.send("\x1b")
+        child.expect(r"Commit \d+/16")
         child.send("q")        # Annulation
         child.expect("Opération annulée")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -708,9 +718,9 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
 
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("1\r")
-        child.expect(r"Votre choix \(V/R/T/M/A\)")
+        child.expect("Actions sur le Commit")
         child.send("V\r")
         child.expect("Commit créé avec succès")
         child.expect(r"git push.*\[o/N\]")
@@ -718,7 +728,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         child.expect("poussées avec succès")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -728,6 +738,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
     # Mode --mockInterface --dev (sans Python) : exécute [1]->V->o, [2]->R, [5]
     env = build_mock_env()
     env["TERM"] = "xterm-256color"
+    env["GITELLIGENCE_CLASSIC_CLI"] = "1"
     mock_child = pexpect.spawn(
         str(cli_binary),
         ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
@@ -738,15 +749,15 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         dimensions=(40, 120),
     )
     try:
-        mock_child.expect("Choisissez une option")
+        mock_child.expect("Menu Principal")
         mock_child.send("1\r")
-        mock_child.expect(r"Votre choix \(V/R/T/M/A\)")
+        mock_child.expect("Actions sur le Commit")
         mock_child.send("V\r")
         mock_child.expect(r"git push.*\[o/N\]")
         mock_child.send("o\r")
         mock_child.expect("Appuyez sur Entrée pour continuer")
         mock_child.send("\r")
-        mock_child.expect("Choisissez une option")
+        mock_child.expect("Menu Principal")
         mock_child.send("6\r")
         mock_child.expect(pexpect.EOF)
     finally:
@@ -789,14 +800,13 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         assert proc.returncode == 1
         assert "Environnement Python Invalide" in proc.stdout
 
-    # 3. --docker-llm + choix menu invalide ("9") + [2] annulation à l'étape 2 avec Échap + [5]
+    # 3. --docker-llm + touche inconnue ("9" ignorée) + [2] annulation à l'étape 2 avec Échap + [5]
     env = build_mock_env()
     env["TERM"] = "xterm-256color"
     child = _spawn_cli(cli_binary, repo_dir, app_dir, extra_cli_args=["--docker-llm"])
     try:
-        child.expect("Choisissez une option")
-        child.send("9\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
+        child.send("9")
         child.send("2\r")
         child.expect("Sélection du commit de DÉPART")
         child.send("\r")
@@ -805,7 +815,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         child.expect("Opération annulée")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -813,6 +823,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
     assert child.exitstatus == 0
 
     # 4. Signal SIGTERM capturé proprement par main.go
+    env["GITELLIGENCE_CLASSIC_CLI"] = "1"
     sig_child = pexpect.spawn(
         str(cli_binary),
         ["--dev", "--mockInterface", "--repo", str(repo_dir), "--app-dir", str(app_dir)],
@@ -823,7 +834,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         dimensions=(40, 120),
     )
     try:
-        sig_child.expect("Choisissez une option")
+        sig_child.expect("Menu Principal")
         sig_child.kill(signal.SIGTERM)
         sig_child.expect("Arrêt de Gitelligence")
         sig_child.expect(pexpect.EOF)
@@ -842,7 +853,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         dimensions=(40, 120),
     )
     try:
-        sigint_child.expect("Choisissez une option")
+        sigint_child.expect("Menu Principal")
         sigint_child.kill(signal.SIGINT)
         sigint_child.expect("Arrêt de Gitelligence")
         sigint_child.expect(pexpect.EOF)
@@ -866,7 +877,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
     try:
         # Le bandeau et le menu signalent le merge en cours
         child.expect("Opération en cours : merge")
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("3\r")
 
         # Sélecteur au clavier : la touche place le curseur, Entrée valide
@@ -899,7 +910,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -927,14 +938,14 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
         # [1] Commit : refusé, sans proposer git add -A
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("1\r")
         child.expect("Conflits Non Résolus")
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
         # [3] -> fichier 1 -> [T] garder la version entrante, refus puis accord
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("3\r")
         child.expect("Fichiers et actions")
         child.send("1\r")
@@ -962,7 +973,7 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
 
-        child.expect("Choisissez une option")
+        child.expect("Menu Principal")
         child.send("6\r")
         child.expect(pexpect.EOF)
     finally:
@@ -973,3 +984,56 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
     assert not (repo_dir / ".git" / "MERGE_HEAD").exists()
     # Version de la branche courante écrite par create_conflict_repo
     assert (repo_dir / "calcul.py").read_text(encoding="utf-8") == "def calcul(x):\n    return x + 42\n"
+
+
+def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path: Path) -> None:
+    """Pilote la nouvelle application TUI plein écran (style OpenCode / Antigravity) dans un vrai PTY."""
+    repo_dir = create_text_repo(tmp_path / "repo_bubbletea", staged=True)
+    app_dir = _make_isolated_app_dir(tmp_path)
+
+    child = _spawn_cli(cli_binary, repo_dir, app_dir, classic=False)
+    try:
+        # 1. Écran d'accueil Workbench centré avec les 4 espaces et la palette Ctrl+K
+        child.expect("Workbench")
+        child.expect("Commit IA")
+        child.expect("Configuration")
+
+        # 2. Ouverture rapide de la palette de commandes ('/') puis fermeture Esc
+        child.send("/")
+        child.expect("Palette de Commandes")
+        child.send("\x1b")
+        time.sleep(0.15)
+
+        # 3. Ouverture de [4] Configuration -> [T] Ping -> Esc -> [R] Accueil
+        child.send("4")
+        child.expect("Choisissez un parcours")
+        child.send("t")
+        child.expect("Serveur :")
+        child.send("\x1b")
+        time.sleep(0.15)
+        child.send("r")
+        child.expect("Workbench")
+
+        # 4. Ouverture de [1] Commit IA -> inspection diff -> [G] génération -> [V] Valider -> [n] sans push -> Entrée
+        child.send("1")
+        child.expect("Visionneuse Diff Unifié")
+        child.send("g")
+        child.expect("Proposition Conventional Commit")
+        child.send("v")
+        child.expect("Commit créé avec succès")
+        child.send("n")
+        child.send("\r")
+        child.expect("Workbench")
+
+        # 5. Modale d'aide '?' puis fermeture et sortie propre avec '5'
+        child.send("?")
+        child.expect("Raccourcis Clavier Gitelligence")
+        child.send("\x1b")
+        child.send("5")
+        child.expect(pexpect.EOF)
+    finally:
+        child.close()
+
+    assert child.exitstatus == 0
+    assert len(list(Repo(repo_dir).iter_commits())) >= 2
+

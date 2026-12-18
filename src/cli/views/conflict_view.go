@@ -31,10 +31,7 @@ var OpenEditor = openInEditor
 func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
 	for {
 		ui.ClearTerminal()
-		ui.PrintBanner(status)
-		fmt.Println(ui.Bold + ui.Cyan + "⚔️  Résolution des conflits" + ui.Reset)
-		fmt.Println(ui.Dim + "Proposition de résolution par le LLM, relue et validée fichier par fichier." + ui.Reset)
-		fmt.Println()
+		ui.PrintAppHeader(status, "Accueil", "Résolution des conflits")
 
 		spinner := ui.NewSpinner("Recherche des fichiers en conflit...")
 		spinner.Start()
@@ -115,7 +112,6 @@ func ShowConflictFlow(reader *bufio.Reader, client bridge.BackendClient, status 
 
 // printConflictList affiche l'opération en cours et le résumé de ses fichiers en conflit.
 func printConflictList(list *models.ConflictListResponse) {
-	width := 72
 	lines := []string{"",
 		fmt.Sprintf("  Opération en cours : %s%s%s", ui.Bold+ui.Yellow, list.Operation, ui.Reset),
 		fmt.Sprintf("  Fichiers en conflit : %s%d%s", ui.Bold, len(list.Conflicts), ui.Reset),
@@ -125,12 +121,12 @@ func printConflictList(list *models.ConflictListResponse) {
 	}
 	for _, f := range list.Conflicts {
 		lines = append(lines, fmt.Sprintf("  📄 %s%s%s", ui.Bold, f.Path, ui.Reset))
-		lines = append(lines, fmt.Sprintf("     %s%s%s", ui.Dim, conflictSummary(f), ui.Reset))
+		lines = append(lines, fmt.Sprintf("     %s%s%s", ui.Gray, conflictSummary(f), ui.Reset))
 	}
 	if len(list.Conflicts) > 0 {
 		lines = append(lines, "")
 	}
-	ui.PrintCard("Conflits Git", lines, width, ui.Magenta)
+	ui.PrintCard("Conflits Git", lines, 0, ui.Magenta)
 	if list.Operation == "rebase" {
 		ui.PrintWarning("Pendant un rebase, Git inverse « ma version » et « la version entrante » : seule la proposition de l'IA est disponible ici. Une fois les conflits résolus, [C] poursuit le rebase (git rebase --continue).")
 	}
@@ -201,9 +197,9 @@ func showConflictFile(reader *bufio.Reader, client bridge.BackendClient, file mo
 	ui.PrintCard("Fichier en conflit", []string{
 		"",
 		fmt.Sprintf("  📄 %s%s%s", ui.Bold, file.Path, ui.Reset),
-		fmt.Sprintf("  %s%s%s", ui.Dim, conflictSummary(file), ui.Reset),
+		fmt.Sprintf("  %s%s%s", ui.Gray, conflictSummary(file), ui.Reset),
 		"",
-	}, 72, ui.Magenta)
+	}, 0, ui.Magenta)
 	fmt.Println()
 
 	if !file.ResolutionSupported && !canTakeSide {
@@ -320,7 +316,7 @@ func requestProposal(client bridge.BackendClient, file models.ConflictFile) *mod
 		return nil
 	}
 	if proposal.Metrics != nil {
-		ui.PrintGenerationMetricsCard(proposal.Metrics, 72)
+		ui.PrintGenerationMetricsCard(proposal.Metrics, 0)
 	}
 	ui.NotifySuccess("Proposition de résolution prête : relisez-la avant de l'appliquer.")
 	return proposal
@@ -554,16 +550,10 @@ func actionFailure(res *models.ActionResult, err error) error {
 	return nil
 }
 
-// confirm pose une question fermée. Seul « o » / « oui » vaut accord : par
-// défaut (Entrée, autre saisie, fin d'entrée), rien n'est modifié.
+// confirm pose une question fermée via le composant interactif (par défaut Non :
+// rien n'est modifié sans accord explicite).
 func confirm(reader *bufio.Reader, question string) bool {
-	fmt.Printf("  %s👉 %s [o/N] :%s ", ui.Bold+ui.Yellow, question, ui.Reset)
-	ans, err := reader.ReadString('\n')
-	if err != nil && ans == "" {
-		return false
-	}
-	ans = strings.ToLower(strings.TrimSpace(ans))
-	return ans == "o" || ans == "oui"
+	return ui.Confirm(reader, question, false)
 }
 
 // editContent ouvre content dans l'éditeur de l'utilisateur (fichier temporaire

@@ -715,10 +715,19 @@ func (m *MockClient) StartDockerOllama() (*models.ActionResult, error) {
 
 // StopDockerOllama arrête le conteneur Ollama (opération no-op en mock).
 func (m *MockClient) StopDockerOllama() (*models.ActionResult, error) {
+	return m.StopDockerOllamaWithVolumes(false)
+}
+
+// StopDockerOllamaWithVolumes arrête le conteneur Ollama en mode mock.
+func (m *MockClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
 	m.dockerRunning = false
+	msg := "Mode mock : arrêt du conteneur Ollama simulé."
+	if removeVolumes {
+		msg = "Mode mock : arrêt du conteneur Ollama et suppression des volumes simulés."
+	}
 	return &models.ActionResult{
 		Success: true,
-		Message: "Mode mock : arrêt du conteneur Ollama simulé.",
+		Message: msg,
 	}, nil
 }
 

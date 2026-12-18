@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	bridge "gitelligence-bridge"
@@ -11,11 +12,10 @@ import (
 	"gitelligence-cli/ui"
 )
 
-// ShowCommitFlow orchestre l'écran interactif de génération de commit
+// ShowCommitFlow orchestre l'écran interactif modernisé de génération de commit.
 func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
 	ui.ClearTerminal()
-	ui.PrintBanner(status)
-	width := 72
+	ui.PrintAppHeader(status, "Accueil", "Générer un commit")
 
 	// Pendant un conflit, proposer « git add -A » indexerait les fichiers avec
 	// leurs marqueurs <<<<<<< : la résolution passe par l'écran dédié.
@@ -29,8 +29,8 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		return
 	}
 
-	fmt.Println(ui.Bold + ui.Cyan + "📝 [ÉTAPE 1/4] Analyse des modifications locales" + ui.Reset)
-	fmt.Println()
+	commitSteps := []string{"Analyse", "Génération IA", "Validation", "Commit"}
+	ui.PrintStepBar(commitSteps, 0)
 
 	// 1. Récupération du diff depuis le backend Python
 	spinnerDiff := ui.NewSpinner("Récupération de l'état Git et filtrage des secrets...")
@@ -47,11 +47,7 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 	// 2. Gestion de l'absence de fichiers staged
 	if len(diffResp.Files) == 0 {
 		ui.PrintWarning("Aucune modification n'est actuellement indexée (staged).")
-		fmt.Printf("  %s👉 Voulez-vous indexer automatiquement toutes les modifications (git add -A) ? [O/n] :%s ", ui.Bold+ui.Yellow, ui.Reset)
-		ans, _ := reader.ReadString('\n')
-		ans = strings.ToLower(strings.TrimSpace(ans))
-
-		if ans == "o" || ans == "oui" || ans == "" {
+		if ui.Confirm(reader, "Voulez-vous indexer automatiquement toutes les modifications (git add -A) ?", true) {
 			spinnerStage := ui.NewSpinner("Indexation des fichiers en cours...")
 			spinnerStage.Start()
 			res, stageErr := client.StageAll()
@@ -67,7 +63,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			}
 			ui.PrintSuccess(res.Message)
 
-			// Re-télécharger le diff actualisé
 			diffResp, _ = client.GetDiff()
 		} else {
 			ui.PrintInfo("Opération annulée. Indexez d'abord vos fichiers puis relancez le menu.")
@@ -76,45 +71,68 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		}
 	}
 
-	// 3. Affichage du tableau des fichiers modifiés
-	ui.PrintDiffTable(diffResp.Files, width)
+	// 3. Affichage du tableau enrichi des fichiers modifiés
+	ui.PrintDiffTable(diffResp.Files, 0)
 	fmt.Println()
 
 	// 4. Génération initiale du message de commit avec le LLM
+	ui.PrintStepBar(commitSteps, 1)
 	proposal, isError, cancelled := generateCommit(client, "")
 	if cancelled {
 		// Annulation de la génération initiale : retour au menu principal.
 		return
 	}
 
-	// 5. Boucle d'interaction et de décision utilisateur (Event Loop)
+	// 5. Boucle interactive de décision utilisateur
 	for {
 		if !isError && proposal != nil {
 			fmt.Println()
-			ui.PrintCommitCard(proposal.Type, proposal.Scope, proposal.Subject, proposal.Body, width)
+			ui.PrintStepBar(commitSteps, 2)
+			ui.PrintCommitCard(proposal.Type, proposal.Scope, proposal.Subject, proposal.Body, 0)
 			if proposal.Metrics != nil {
-				ui.PrintGenerationMetricsCard(proposal.Metrics, width)
+				ui.PrintGenerationMetricsCard(proposal.Metrics, 0)
 			}
 			fmt.Println()
 		}
 
-		// Affichage des actions disponibles
-		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
+		var items []ui.MenuItem
 		if !isError {
-			fmt.Printf("    %s[V]%s Valider et appliquer le commit\n", ui.Green+ui.Bold, ui.Reset)
+			items = append(items, ui.MenuItem{
+				Key:    "V",
+				Label:  "✅ Valider et appliquer le commit",
+				Detail: "Crée le commit Git avec ce message, puis propose un git push optionnel.",
+				Color:  ui.Green,
+			})
 		}
-		fmt.Printf("    %s[R]%s Refuser et commenter pour régénérer avec l'IA\n", ui.Yellow+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[T]%s Imposer un type Conventional Commit et régénérer\n", ui.Magenta+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[M]%s Modifier manuellement le message avant de commiter\n", ui.Cyan+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[A]%s Annuler et revenir au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
+		items = append(items,
+			ui.MenuItem{
+				Key:    "R",
+				Label:  "🔄 Refuser et commenter pour régénérer avec l'IA",
+				Detail: "Donnez une consigne libre à l'IA pour affiner le sujet, le scope ou le corps.",
+				Color:  ui.Yellow,
+			},
+			ui.MenuItem{
+				Key:    "T",
+				Label:  "🏷️  Imposer un type Conventional Commit et régénérer",
+				Detail: "Choisissez explicitement parmi les 9 types standards (feat, fix, refactor...).",
+				Color:  ui.Magenta,
+			},
+			ui.MenuItem{
+				Key:    "M",
+				Label:  "✏️  Modifier manuellement le message avant de commiter",
+				Detail: "Éditez directement le type, le scope, le sujet et le corps du commit.",
+				Color:  ui.Cyan,
+			},
+			ui.MenuItem{
+				Key:    "A",
+				Label:  "❌ Annuler et revenir au menu principal",
+				Detail: "Abandonne la proposition sans créer de commit.",
+				Color:  ui.Red,
+			},
+		)
 
-		promptChoices := "V/R/T/M/A"
-		if isError {
-			promptChoices = "R/T/M/A"
-		}
-		prompt := fmt.Sprintf("  %s👉 Votre choix (%s) :%s ", ui.Bold+ui.Yellow, promptChoices, ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
-		if err != nil {
+		choice, selErr := ui.SelectMenuItem(reader, "Actions sur le Commit", items, 0, "A")
+		if selErr != nil {
 			return
 		}
 
@@ -128,6 +146,7 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 				continue
 			}
 
+			ui.PrintStepBar(commitSteps, 3)
 			finalMessage := formatCommit(proposal.Type, proposal.Scope, proposal.Subject, proposal.Body)
 			spinnerCommit := ui.NewSpinner("Application du commit via Git...")
 			spinnerCommit.Start()
@@ -145,12 +164,7 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 			ui.PrintSuccess(fmt.Sprintf("Commit créé avec succès ! [SHA: %s%s%s]", ui.Bold+ui.Green, res.Sha, ui.Reset))
 
-			// Proposition de Push
-			fmt.Printf("  %s👉 Voulez-vous pousser vos modifications vers le serveur distant (git push) ? [o/N] :%s ", ui.Bold+ui.Yellow, ui.Reset)
-			pushAns, _ := reader.ReadString('\n')
-			pushAns = strings.ToLower(strings.TrimSpace(pushAns))
-
-			if pushAns == "o" || pushAns == "oui" {
+			if ui.Confirm(reader, "Voulez-vous pousser vos modifications vers le serveur distant (git push) ?", false) {
 				spinnerPush := ui.NewSpinner("Envoi des modifications en cours (git push)...")
 				spinnerPush.Start()
 				resPush, errPush := client.Push()
@@ -173,7 +187,7 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		case "R":
 			fmt.Printf("\n  %s💬 Donnez votre consigne à l'IA pour ajuster le commit :%s\n", ui.Bold+ui.Yellow, ui.Reset)
-			fmt.Printf("  %s💡 Astuce : vous pouvez imposer un type (ex: \"type: fix\", \"c'est un feat\")%s\n  > ", ui.Dim, ui.Reset)
+			fmt.Printf("  %s💡 Astuce : vous pouvez imposer un type (ex: \"type: fix\", \"c'est un feat\")%s\n  %s❯%s ", ui.Muted, ui.Reset, ui.Cyan, ui.Reset)
 			fb, _ := reader.ReadString('\n')
 			feedback := strings.TrimSpace(fb)
 			if feedback == "" {
@@ -206,13 +220,6 @@ func ShowCommitFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			ui.PrintInfo("Opération abandonnée. Aucun commit n'a été créé.")
 			waitForEnter(reader)
 			return
-
-		default:
-			if isError {
-				ui.PrintWarning("Choix non reconnu, veuillez choisir parmi R, T, M ou A.")
-			} else {
-				ui.PrintWarning("Choix non reconnu, veuillez choisir parmi V, R, T, M ou A.")
-			}
 		}
 	}
 }
@@ -312,15 +319,17 @@ func generateCommit(client bridge.BackendClient, feedback string) (*models.Commi
 	return proposal, isError, false
 }
 
-// promptManualEdit guide l'utilisateur pour éditer manuellement les champs du message de commit
+// promptManualEdit guide l'utilisateur pour éditer manuellement les champs du message de commit.
 func promptManualEdit(reader *bufio.Reader, proposal *models.CommitProposal) bool {
-	fmt.Println(ui.Bold + "\n  ✏️ Modification manuelle :" + ui.Reset)
+	fmt.Println()
+	ui.PrintInfo("Modification manuelle du commit — appuyez sur Entrée pour conserver la valeur actuelle.")
+	fmt.Println()
 
 	defaultType := proposal.Type
 	if strings.ToLower(defaultType) == "erreur" {
 		defaultType = "feat"
 	}
-	fmt.Printf("  Type [%s] : ", defaultType)
+	fmt.Printf("  %sType%s [%s] : ", ui.Bold, ui.Reset, defaultType)
 	newType, _ := reader.ReadString('\n')
 	newType = strings.TrimSpace(newType)
 	if newType != "" {
@@ -329,7 +338,7 @@ func promptManualEdit(reader *bufio.Reader, proposal *models.CommitProposal) boo
 		proposal.Type = defaultType
 	}
 
-	fmt.Printf("  Scope [%s] : ", proposal.Scope)
+	fmt.Printf("  %sScope%s [%s] : ", ui.Bold, ui.Reset, proposal.Scope)
 	newScope, _ := reader.ReadString('\n')
 	newScope = strings.TrimSpace(newScope)
 	if newScope != "" {
@@ -341,9 +350,9 @@ func promptManualEdit(reader *bufio.Reader, proposal *models.CommitProposal) boo
 		defaultSubject = ""
 	}
 	if defaultSubject != "" {
-		fmt.Printf("  Sujet [%s] : ", defaultSubject)
+		fmt.Printf("  %sSujet%s [%s] : ", ui.Bold, ui.Reset, defaultSubject)
 	} else {
-		fmt.Print("  Sujet : ")
+		fmt.Printf("  %sSujet%s : ", ui.Bold, ui.Reset)
 	}
 	newSubject, _ := reader.ReadString('\n')
 	newSubject = strings.TrimSpace(newSubject)
@@ -353,7 +362,7 @@ func promptManualEdit(reader *bufio.Reader, proposal *models.CommitProposal) boo
 		proposal.Subject = defaultSubject
 	}
 
-	fmt.Printf("  Description / Body [%s] : ", proposal.Body)
+	fmt.Printf("  %sDescription / Body%s [%s] : ", ui.Bold, ui.Reset, proposal.Body)
 	newBody, _ := reader.ReadString('\n')
 	newBody = strings.TrimSpace(newBody)
 	if newBody != "" {
@@ -380,11 +389,11 @@ func formatCommit(typeStr, scope, subject, body string) string {
 }
 
 func waitForEnter(reader *bufio.Reader) {
-	fmt.Printf("\n  %s[Appuyez sur Entrée pour continuer...]%s", ui.Dim, ui.Reset)
+	fmt.Printf("\n  %s[Appuyez sur Entrée pour continuer...]%s", ui.Muted, ui.Reset)
 	_, _ = reader.ReadString('\n')
 }
 
-// ReadChoice lit un choix utilisateur et absorbe les appuis sur Entrée à vide sur place sans saut de ligne
+// ReadChoice lit un choix utilisateur et absorbe les appuis sur Entrée à vide sur place sans saut de ligne.
 func ReadChoice(reader *bufio.Reader, prompt string) (string, error) {
 	parts := strings.Split(prompt, "\n")
 	prefix := ""
@@ -402,7 +411,6 @@ func ReadChoice(reader *bufio.Reader, prompt string) (string, error) {
 		}
 		trimmed := strings.ToUpper(strings.TrimSpace(input))
 		if trimmed == "" {
-			// L'utilisateur a appuyé sur Entrée à vide : on remonte le curseur et on réécrit la ligne du prompt sur place
 			fmt.Print("\033[1A\r" + lastLine + "\033[K")
 			continue
 		}
@@ -410,13 +418,13 @@ func ReadChoice(reader *bufio.Reader, prompt string) (string, error) {
 	}
 }
 
-// CommitTypeOption structure un type Conventional Commits avec sa description pour le TUI
+// CommitTypeOption structure un type Conventional Commits avec sa description pour le TUI.
 type CommitTypeOption struct {
 	Type        string
 	Description string
 }
 
-// ConventionalCommitTypes liste les 9 types standards supportés par le LLM (carte #58 / #42)
+// ConventionalCommitTypes liste les 9 types standards supportés par le LLM (carte #58 / #42).
 var ConventionalCommitTypes = []CommitTypeOption{
 	{Type: "feat", Description: "Nouvelle fonctionnalité"},
 	{Type: "fix", Description: "Correction d'un bug"},
@@ -429,7 +437,7 @@ var ConventionalCommitTypes = []CommitTypeOption{
 	{Type: "ci", Description: "Configuration CI/CD, pipelines et scripts"},
 }
 
-// ResolveForcedType valide et normalise le choix de type saisi par numéro (1-9) ou par nom
+// ResolveForcedType valide et normalise le choix de type saisi par numéro (1-9) ou par nom.
 func ResolveForcedType(input string) (string, bool) {
 	trimmed := strings.ToLower(strings.TrimSpace(input))
 	if trimmed == "" {
@@ -463,46 +471,77 @@ func ResolveForcedType(input string) (string, bool) {
 	return "", false
 }
 
-// BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42)
+// BuildForcedTypeFeedback construit la consigne de feedback respectant le motif attendu par le LLM (carte #58 / #42).
 func BuildForcedTypeFeedback(chosenType, comment string) string {
 	return bridge.BuildForcedTypeFeedback(chosenType, comment)
 }
 
-// promptForcedType guide l'utilisateur pour sélectionner explicitement un type Conventional Commits à imposer à l'IA
+// promptForcedType guide l'utilisateur pour sélectionner explicitement un type Conventional Commits.
+// En terminal interactif, utilise le sélecteur clavier (↑/↓ ou 1-9). Hors terminal, accepte 1-9 ou le nom.
 func promptForcedType(reader *bufio.Reader, client bridge.BackendClient) (*models.CommitProposal, bool, bool) {
-	fmt.Println()
-	fmt.Println(ui.Bold + ui.Cyan + "  🏷️  Imposer un type Conventional Commit :" + ui.Reset)
-	fmt.Println()
-	for i, opt := range ConventionalCommitTypes {
-		fmt.Printf("    %s[%d]%s %-10s %s%s%s\n",
-			ui.Bold+ui.Yellow, i+1, ui.Reset,
-			opt.Type,
-			ui.Dim, opt.Description, ui.Reset,
-		)
-	}
-	fmt.Printf("    %s[A]%s Annuler et revenir aux choix\n\n", ui.Bold+ui.Red, ui.Reset)
-
 	var chosenType string
-	for {
-		fmt.Printf("  %s👉 Choisissez un type (1-9 ou nom, [A] pour annuler) :%s ", ui.Bold+ui.Yellow, ui.Reset)
-		input, err := reader.ReadString('\n')
-		if err != nil {
-			return nil, true, true
+
+	if ui.IsInteractiveStdin() {
+		items := make([]ui.MenuItem, 0, len(ConventionalCommitTypes)+1)
+		for i, opt := range ConventionalCommitTypes {
+			items = append(items, ui.MenuItem{
+				Key:    strconv.Itoa(i + 1),
+				Label:  fmt.Sprintf("%-10s %s%s%s", opt.Type, ui.Gray, opt.Description, ui.Reset),
+				Detail: fmt.Sprintf("Impose le type Conventional Commit « %s » : %s.", opt.Type, opt.Description),
+				Color:  ui.CommitTypeColor(opt.Type),
+			})
 		}
-		trimmed := strings.TrimSpace(input)
-		if strings.ToUpper(trimmed) == "A" || strings.ToLower(trimmed) == "annuler" {
+		items = append(items, ui.MenuItem{
+			Key:    "A",
+			Label:  "❌ Annuler et revenir aux choix",
+			Detail: "Conserve la proposition actuelle sans régénérer.",
+			Color:  ui.Red,
+		})
+
+		choice, err := ui.SelectMenuItem(reader, "🏷️  Imposer un type Conventional Commit", items, 0, "A")
+		if err != nil || choice == "A" {
 			ui.PrintInfo("Opération annulée, retour aux choix.")
 			return nil, false, true
 		}
-		t, ok := ResolveForcedType(trimmed)
-		if ok {
-			chosenType = t
-			break
+		t, ok := ResolveForcedType(choice)
+		if !ok {
+			return nil, false, true
 		}
-		ui.PrintWarning("Type non reconnu. Entrez un numéro entre 1 et 9 ou le nom du type (ex: feat, fix).")
+		chosenType = t
+	} else {
+		fmt.Println()
+		fmt.Println(ui.Bold + ui.Cyan + "  🏷️  Imposer un type Conventional Commit :" + ui.Reset)
+		fmt.Println()
+		for i, opt := range ConventionalCommitTypes {
+			fmt.Printf("    %s[%d]%s %-10s %s%s%s\n",
+				ui.Bold+ui.CommitTypeColor(opt.Type), i+1, ui.Reset,
+				opt.Type,
+				ui.Gray, opt.Description, ui.Reset,
+			)
+		}
+		fmt.Printf("    %s[A]%s Annuler et revenir aux choix\n\n", ui.Bold+ui.Red, ui.Reset)
+
+		for {
+			fmt.Printf("  %s👉 Choisissez un type (1-9 ou nom, [A] pour annuler) :%s ", ui.Bold+ui.Yellow, ui.Reset)
+			input, err := reader.ReadString('\n')
+			if err != nil {
+				return nil, true, true
+			}
+			trimmed := strings.TrimSpace(input)
+			if strings.ToUpper(trimmed) == "A" || strings.ToLower(trimmed) == "annuler" {
+				ui.PrintInfo("Opération annulée, retour aux choix.")
+				return nil, false, true
+			}
+			t, ok := ResolveForcedType(trimmed)
+			if ok {
+				chosenType = t
+				break
+			}
+			ui.PrintWarning("Type non reconnu. Entrez un numéro entre 1 et 9 ou le nom du type (ex: feat, fix).")
+		}
 	}
 
-	fmt.Printf("\n  %s💬 Consigne additionnelle pour l'IA (optionnelle, [Entrée] pour passer) :%s\n  > ", ui.Bold+ui.Yellow, ui.Reset)
+	fmt.Printf("\n  %s💬 Consigne additionnelle pour l'IA (optionnelle, [Entrée] pour passer) :%s\n  %s❯%s ", ui.Bold+ui.Yellow, ui.Reset, ui.Cyan, ui.Reset)
 	comment, _ := reader.ReadString('\n')
 	feedback := BuildForcedTypeFeedback(chosenType, comment)
 

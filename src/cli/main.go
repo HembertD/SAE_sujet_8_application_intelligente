@@ -12,6 +12,7 @@ import (
 
 	bridge "gitelligence-bridge"
 	"gitelligence-cli/flags"
+	"gitelligence-cli/tui"
 	"gitelligence-cli/ui"
 	"gitelligence-cli/views"
 )
@@ -73,7 +74,10 @@ func main() {
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigChan)
 	go handleSystemSignals(sigChan)
-	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
+	defer func() {
+		ui.RestoreTerminal()
+		fmt.Print("\n")
+	}()
 
 	forceMockInterface := *mockInterfaceFlag
 	forceMockIA := *mockIAFlag
@@ -147,9 +151,25 @@ func main() {
 		return
 	}
 
-	// Boucle principale du TUI
+	// Lancement de l'application TUI plein écran (Bubble Tea + Lipgloss + Bubbles)
+	// en mode terminal interactif, avec repli automatique en mode classique hors TTY.
+	if ui.IsInteractiveStdin() && os.Getenv("GITELLIGENCE_CLASSIC_CLI") != "1" {
+		switcher := func(rawPath string) (bridge.BackendClient, error) {
+			targetAbs, errResolve := tui.ResolveDirectoryPath(rawPath)
+			if errResolve != nil {
+				return nil, errResolve
+			}
+			return bridge.NewBackendClientWithAppRoot(targetAbs, appRoot, forceMockInterface, forceMockIA, forceDockerLLM), nil
+		}
+		if runErr := tui.RunWithOptions(client, *devFlag, appRoot, switcher); runErr != nil {
+			ui.PrintErrorCard("Erreur Interface TUI", runErr.Error())
+			os.Exit(1)
+		}
+		return
+	}
+
+	// Boucle classique de secours (pipelines / redirections non-TTY)
 	for {
-		// Récupération de l'état du dépôt auprès du backend Python
 		status, errStatus := client.GetRepoStatus()
 		if errStatus != nil {
 			status = nil
@@ -172,8 +192,6 @@ func main() {
 			ui.ClearTerminal()
 			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Gitelligence ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 			return
-		default:
-			// Option non reconnue, retour direct au menu
 		}
 	}
 }

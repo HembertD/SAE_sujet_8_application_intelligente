@@ -425,7 +425,7 @@ if "USE_DOCKER_LLM" not in ENV:
 # correctement lorsqu'il est lancé seul (tests, scripts, exécution directe).
 USE_DOCKER_LLM = parse_bool(ENV["USE_DOCKER_LLM"])
 if USE_DOCKER_LLM:
-    ENV["OLLAMA_BASE_URL"] = "http://localhost:11434"
+    ENV["OLLAMA_BASE_URL"] = "http://localhost:11435"
 if "OLLAMA_TIMEOUT_S" not in ENV:
     ENV["OLLAMA_TIMEOUT_S"] = "300"
 if "OLLAMA_NUM_CTX" not in ENV:

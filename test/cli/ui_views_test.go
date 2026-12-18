@@ -62,7 +62,11 @@ type fakeViewClient struct {
 	lastMarkdownPath     string
 	lastMarkdownContent  string
 	pingCalls            int
+	cancelGenCalls       int
+	lastSavedBaseURL     string
 	lastSavedModel       string
+	lastSavedTimeout     float64
+	lastSavedDockerLLM   bool
 	lastCommitMessage    string
 
 	// Résolution des conflits (conflict_view_test.go)
@@ -183,7 +187,10 @@ func (f *fakeViewClient) SaveConfig(baseURL, model string, timeout float64, mock
 }
 func (f *fakeViewClient) SaveConfigWithDockerLLM(baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAI ...bool) (*models.ActionResult, error) {
 	f.saveConfigCalls++
+	f.lastSavedBaseURL = baseURL
 	f.lastSavedModel = model
+	f.lastSavedTimeout = timeout
+	f.lastSavedDockerLLM = dockerLLM
 	return f.saveCfgRes, f.saveCfgErr
 }
 func (f *fakeViewClient) PingOllama() (*models.PingResponse, error) {
@@ -198,6 +205,10 @@ func (f *fakeViewClient) SaveMarkdownFile(relPath, content string) error {
 }
 func (f *fakeViewClient) IsMock() bool      { return f.isMock }
 func (f *fakeViewClient) IsDockerLLM() bool { return f.isDockerLLM }
+func (f *fakeViewClient) CancelGeneration() bool {
+	f.cancelGenCalls++
+	return true
+}
 func (f *fakeViewClient) DockerOllamaStatus() (*models.DockerStatusResponse, error) {
 	if len(f.dockerStatusQueue) > 0 {
 		next := f.dockerStatusQueue[0]
@@ -216,32 +227,52 @@ func (f *fakeViewClient) StopDockerOllama() (*models.ActionResult, error) {
 	f.stopDockerCalls++
 	return f.stopDockerRes, f.stopDockerErr
 }
-func (f *fakeViewClient) CancelGeneration() bool { return false }
+func (f *fakeViewClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	return f.StopDockerOllama()
+}
+
+func (f *fakeViewClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
+	return &models.DockerLogsResponse{Success: true}, nil
+}
 
 func (f *fakeViewClient) ListBranches() (*models.BranchListResponse, error) {
 	f.listBranchesCalls++
 	return f.branchesResp, f.branchesErr
 }
+
 func (f *fakeViewClient) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
 	f.analyzeCalls++
 	return f.analysis, f.analysisErr
 }
+
 func (f *fakeViewClient) Integrate(target, strategy string) (*models.IntegrationResult, error) {
 	f.integrateCalls++
 	f.lastIntegrateTarget, f.lastStrategy = target, strategy
 	return f.integrateRes, f.integrateErr
-}
-func (f *fakeViewClient) ContinueRebase() (*models.IntegrationResult, error) {
-	f.continueCalls++
-	return f.continueRes, f.continueErr
 }
 
 func (f *fakeViewClient) RestartDockerOllama() (*models.ActionResult, error) {
 	return &models.ActionResult{Success: true}, nil
 }
 
-func (f *fakeViewClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
-	return &models.DockerLogsResponse{Success: true}, nil
+func (f *fakeViewClient) ContinueRebase() (*models.IntegrationResult, error) {
+	f.continueCalls++
+	return f.continueRes, f.continueErr
+}
+
+func (f *fakeViewClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	return &models.SprintReportResponse{
+		Success:      true,
+		SprintNumber: sprintNumber,
+		Since:        since,
+		Until:        until,
+		Markdown:     "# Sprint #1\n\nMock sprint report",
+		CommitCount:  0,
+	}, nil
+}
+
+func (f *fakeViewClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
+	return f.GetSprintReportSync(sprintNumber, since, until)
 }
 
 // withNullStdout redirige stdout vers /dev/null pendant les tests de rendu TUI.
@@ -585,7 +616,7 @@ func TestViewsConfigFlowAndDockerToggle(t *testing.T) {
 		"cfg err",
 		"Diagnostic Connexion Ollama",
 		"ping timeout",
-		"Option non reconnue.",
+		"Choix non reconnu.",
 		"Modification Python Refusée",
 		"Docker Indisponible",
 		"docker daemon stopped",

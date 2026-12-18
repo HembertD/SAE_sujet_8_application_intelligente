@@ -702,6 +702,45 @@ func (p *PythonClient) GetRecentCommits(limit int) (*models.CommitsResponse, err
 	return &res, nil
 }
 
+// GetSprintReport demande au backend Python de générer un compte-rendu de sprint.
+func (p *PythonClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
+	ctx, done := p.gen.begin()
+	defer done()
+
+	args := []string{"--action", "sprint-report", "--sprint-number", strconv.Itoa(sprintNumber)}
+	if since != "" {
+		args = append(args, "--since", since)
+	}
+	if until != "" {
+		args = append(args, "--until", until)
+	}
+
+	var out []byte
+	var err error
+	if onProgress != nil {
+		out, err = p.runPythonStreamingCommand(ctx, onProgress, args...)
+	} else {
+		out, err = p.runPythonCommandContext(ctx, args...)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var res models.SprintReportResponse
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("erreur de décodage du sprint report : %w", err)
+	}
+	if !res.Success && res.Error != "" {
+		return &res, fmt.Errorf("%s", res.Error)
+	}
+	return &res, nil
+}
+
+// GetSprintReportSync version synchrone (sans callback de progression).
+func (p *PythonClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	return p.GetSprintReport(sprintNumber, since, until, nil)
+}
+
 // GetConfig lit la configuration depuis le fichier .env de l'application
 func (p *PythonClient) GetConfig() (*models.ConfigResponse, error) {
 	return LoadConfigFromEnv(p.appRoot, false), nil
@@ -911,8 +950,17 @@ func (p *PythonClient) StartDockerOllama() (*models.ActionResult, error) {
 	return p.runDockerCompose("up", "-d", "--build")
 }
 
-// StopDockerOllama arrête le conteneur Ollama via docker compose.
+// StopDockerOllama arrête le conteneur Ollama via docker compose en conservant les volumes.
 func (p *PythonClient) StopDockerOllama() (*models.ActionResult, error) {
+	return p.StopDockerOllamaWithVolumes(false)
+}
+
+// StopDockerOllamaWithVolumes arrête le conteneur Ollama via docker compose,
+// en ajoutant -v si removeVolumes vaut true pour supprimer les volumes de données.
+func (p *PythonClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	if removeVolumes {
+		return p.runDockerCompose("down", "-v")
+	}
 	return p.runDockerCompose("down")
 }
 

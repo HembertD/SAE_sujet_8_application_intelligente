@@ -221,6 +221,18 @@ type PingResponse struct {
 	Error           string   `json:"error,omitempty"`
 }
 
+// SprintReportResponse contient le compte-rendu de sprint généré par le LLM.
+type SprintReportResponse struct {
+	Success      bool               `json:"success"`
+	Error        string             `json:"error,omitempty"`
+	SprintNumber int                `json:"sprint_number"`
+	Since        string             `json:"since"`
+	Until        string             `json:"until"`
+	Markdown     string             `json:"markdown"`
+	CommitCount  int                `json:"commit_count"`
+	Metrics      *GenerationMetrics `json:"metrics,omitempty"`
+}
+
 // BranchListResponse liste les branches pouvant être intégrées dans la branche courante (#135).
 type BranchListResponse struct {
 	Success bool     `json:"success"`

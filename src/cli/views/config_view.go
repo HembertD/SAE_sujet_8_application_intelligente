@@ -15,7 +15,8 @@ import (
 	"golang.org/x/term"
 )
 
-// ShowConfigFlow orchestre l'écran de visualisation et modification de la configuration
+// ShowConfigFlow orchestre l'écran modernisé de visualisation, diagnostic et
+// modification de la configuration (tableau de bord par sections + menu interactif).
 func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus, isDev ...bool) {
 	devMode := false
 	if len(isDev) > 0 {
@@ -24,8 +25,7 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 	for {
 		ui.ClearTerminal()
-		ui.PrintBanner(status)
-		width := 72
+		ui.PrintAppHeader(status, "Accueil", "Configuration")
 
 		cfg, err := client.GetConfig()
 		if err != nil {
@@ -35,159 +35,82 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 		}
 		dockerStatus, dockerStatusErr := client.DockerOllamaStatus()
 
-		var lines []string
-		lines = append(lines, "")
 		provider := bridge.ActiveProvider(cfg)
 		providerLabel := bridge.ProviderDisplayName(provider)
-		displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
-		activeBaseURL := bridge.ActiveBaseURL(cfg)
 		activeModel := bridge.ActiveModel(cfg)
-		modelNote := ""
-		if bridge.SessionModel() != "" {
-			modelNote = fmt.Sprintf(" %s(session uniquement, .env inchangé)%s", ui.Dim, ui.Reset)
-		}
 
-		if provider == "ollama" {
-			lines = append(lines, fmt.Sprintf("  • %sMode IA%s           : %sPar URL (Ollama)%s", ui.Bold, ui.Reset, ui.Magenta, ui.Reset))
-			lines = append(lines, fmt.Sprintf("  • %sURL Serveur Ollama%s : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, displayBaseURL, ui.Reset))
-			lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, activeModel, ui.Reset, modelNote))
-		} else {
-			lines = append(lines, fmt.Sprintf("  • %sMode IA%s           : %sPar clé API — %s%s", ui.Bold, ui.Reset, ui.Magenta, providerLabel, ui.Reset))
-			lines = append(lines, fmt.Sprintf("  • %sClé API%s           : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, bridge.MaskAPIKey(bridge.ActiveAPIKey(cfg)), ui.Reset))
-			lines = append(lines, fmt.Sprintf("  • %sModèle LLM%s        : %s%s%s%s", ui.Bold, ui.Reset, ui.Yellow, activeModel, ui.Reset, modelNote))
-			lines = append(lines, fmt.Sprintf("  • %sURL API%s           : %s%s%s", ui.Bold, ui.Reset, ui.Cyan, activeBaseURL, ui.Reset))
-		}
-		lines = append(lines, fmt.Sprintf("  • %sEffort / Réflexion%s: %s%s%s", ui.Bold, ui.Reset, ui.Cyan, bridge.ReasoningEffortDisplayName(cfg.LLMReasoningEffort), ui.Reset))
-		lines = append(lines, fmt.Sprintf("  • %sTimeout requête%s   : %.0fs", ui.Bold, ui.Reset, cfg.TimeoutS))
-
-		dockerLLMColor := ui.Green
-		dockerLLMStatus := "Désactivé"
-		if cfg.DockerLLM {
-			dockerLLMColor = ui.Yellow
-			dockerLLMStatus = "Activé"
-		}
-		lines = append(lines, fmt.Sprintf("  • %sLLM via Docker%s      : %s%s%s", ui.Bold, ui.Reset, dockerLLMColor, dockerLLMStatus, ui.Reset))
-
-		dockerContainerColor := ui.Dim
-		dockerContainerStatus := "Arrêté"
-		if dockerStatusErr != nil || dockerStatus == nil || !dockerStatus.Success {
-			dockerContainerColor = ui.Red
-			dockerContainerStatus = "Indisponible"
-		} else if dockerStatus.Running {
-			dockerContainerColor = ui.Green
-			dockerContainerStatus = "En cours"
-		}
-		lines = append(lines, fmt.Sprintf("  • %sConteneur Docker%s   : %s%s%s", ui.Bold, ui.Reset, dockerContainerColor, dockerContainerStatus, ui.Reset))
-
-		if dockerStatusErr == nil && dockerStatus != nil && dockerStatus.Success {
-			if cfg.DockerLLM && !dockerStatus.Running {
-				lines = append(lines, "")
-				lines = append(lines, fmt.Sprintf("%s  ⚠ LLM Docker activé mais conteneur arrêté.%s", ui.Red, ui.Reset))
-				lines = append(lines, fmt.Sprintf("%s    Modèle configuré : %s (modifiable avec [M])%s", ui.Dim, cfg.OllamaModel, ui.Reset))
-				lines = append(lines, fmt.Sprintf("%s    Logs : docker compose logs -f ollama%s", ui.Dim, ui.Reset))
-			} else if !cfg.DockerLLM && dockerStatus.Running {
-				lines = append(lines, "")
-				lines = append(lines, fmt.Sprintf("%s  ⚠ Conteneur Docker actif mais LLM Docker désactivé.%s", ui.Yellow, ui.Reset))
-				lines = append(lines, fmt.Sprintf("%s    Appuyez sur [D] pour utiliser ce conteneur.%s", ui.Dim, ui.Reset))
-			}
-		}
-
-		notifColor := ui.Green
-		notifStatus := "Désactivé"
-		if cfg.EnableNotifications {
-			notifColor = ui.Yellow
-			notifStatus = "Activé"
-		}
-		lines = append(lines, fmt.Sprintf("  • %sNotifications IA%s  : %s%s%s", ui.Bold, ui.Reset, notifColor, notifStatus, ui.Reset))
-
-		pyInterpDisplay := "Non détecté"
-		if cfg.PythonBin != "" {
-			pyInterpDisplay = fmt.Sprintf("%s (PYTHON_BIN)", cfg.PythonBin)
-		} else if cfg.ResolvedPythonBin != "" {
-			appRoot := bridge.FindAppRoot()
-			displayPath := cfg.ResolvedPythonBin
-			if strings.HasPrefix(displayPath, appRoot) {
-				if rel, errRel := filepath.Rel(appRoot, displayPath); errRel == nil {
-					displayPath = "./" + rel
-				}
-			}
-			pyInterpDisplay = fmt.Sprintf("%s (auto .venv)", displayPath)
-		}
-		lines = append(lines, fmt.Sprintf("  • %sInterpréteur Python%s: %s%s%s", ui.Bold, ui.Reset, ui.Cyan, pyInterpDisplay, ui.Reset))
-
-		if devMode {
-			mockInterfaceColor := ui.Green
-			mockInterfaceStatus := "Désactivé"
-			if cfg.MockInterface {
-				mockInterfaceColor = ui.Yellow
-				mockInterfaceStatus = "Activé"
-			}
-			lines = append(lines, fmt.Sprintf("  • %sMock Interface%s    : %s%s%s", ui.Bold, ui.Reset, mockInterfaceColor, mockInterfaceStatus, ui.Reset))
-
-			mockAIColor := ui.Green
-			mockAIStatus := "Désactivé"
-			if cfg.MockAI {
-				mockAIColor = ui.Yellow
-				mockAIStatus = "Activé"
-			}
-			lines = append(lines, fmt.Sprintf("  • %sMock IA%s           : %s%s%s", ui.Bold, ui.Reset, mockAIColor, mockAIStatus, ui.Reset))
-			lines = append(lines, "")
-			lines = append(lines, ui.Green+"  🛠️  Mode Développeur actif (--dev)"+ui.Reset)
-		}
-		lines = append(lines, "")
-
-		ui.PrintCard("Configuration Active", lines, width, ui.Yellow)
+		renderConfigDashboard(cfg, dockerStatus, dockerStatusErr, devMode)
 		fmt.Println()
 
-		fmt.Println(ui.Bold + "  Actions disponibles :" + ui.Reset)
-		fmt.Printf("    %s[T]%s 📡 Tester la connexion %s (Ping & modèles disponibles)\n", ui.Cyan+ui.Bold, ui.Reset, providerLabel)
-		fmt.Printf("    %s[F]%s 🔑 Mode IA : Par URL (Ollama) ou Par clé API (détection auto)\n", ui.Magenta+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[L]%s 🤖 Choisir le modèle IA parmi ceux disponibles\n", ui.Cyan+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[P]%s 🐍 Vérification de l'environnement Python (dépendances & intégrité)\n", ui.Yellow+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[M]%s ✏️  Modifier les paramètres et sauvegarder dans le .env\n", ui.Green+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[D]%s 🐳 Activer/Désactiver LLM Docker (démarre/arrête le conteneur)\n", ui.Magenta+ui.Bold, ui.Reset)
-		fmt.Printf("    %s[R]%s 🚪 Retour au menu principal\n\n", ui.Red+ui.Bold, ui.Reset)
+		dockerBadge := ui.Pill("Inactif", ui.Muted)
+		if cfg.DockerLLM {
+			dockerBadge = ui.Pill("Actif", ui.Green)
+		}
+		modelBadge := ""
+		if activeModel != "" {
+			modelBadge = ui.Pill(activeModel, ui.Yellow)
+		}
+		providerBadge := ui.Pill(providerLabel, ui.Magenta)
 
-		prompt := fmt.Sprintf("  %s👉 Votre choix (T/F/L/P/M/D/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
-		choice, err := ReadChoice(reader, prompt)
-		if err != nil {
+		actionItems := []ui.MenuItem{
+			{IsSeparator: true, Label: "DIAGNOSTIC & MODÈLE IA"},
+			{
+				Key:    "T",
+				Label:  fmt.Sprintf("📡 Tester la connexion %s", providerLabel),
+				Detail: "Ping du fournisseur IA actif, mesure de latence et liste des modèles disponibles.",
+				Color:  ui.Cyan,
+			},
+			{
+				Key:    "F",
+				Label:  "🔑 Mode IA : Par URL (Ollama) ou Par clé API",
+				Detail: "Basculer entre Ollama local/distant et un fournisseur cloud (détection auto de la clé API).",
+				Color:  ui.Magenta,
+				Badge:  providerBadge,
+			},
+			{
+				Key:    "L",
+				Label:  "🤖 Choisir le modèle IA du serveur",
+				Detail: "Parcourir les modèles disponibles et enregistrer le modèle par défaut.",
+				Color:  ui.Cyan,
+				Badge:  modelBadge,
+			},
+			{
+				Key:    "P",
+				Label:  "🐍 Vérifier l'environnement Python",
+				Detail: "Contrôle approfondi de l'interpréteur, des dépendances (GitPython, PyYAML) et du backend.",
+				Color:  ui.Yellow,
+			},
+			{IsSeparator: true, Label: "PARAMÈTRES & INFRASTRUCTURE"},
+			{
+				Key:    "M",
+				Label:  "✏️  Modifier les paramètres (.env)",
+				Detail: "Configurer l'URL Ollama, le modèle, le timeout, les notifications, Python et Docker.",
+				Color:  ui.Green,
+			},
+			{
+				Key:    "D",
+				Label:  "🐳 Activer / Désactiver LLM via Docker",
+				Detail: "Bascule USE_DOCKER_LLM et démarre ou arrête automatiquement le conteneur Ollama.",
+				Color:  ui.Magenta,
+				Badge:  dockerBadge,
+			},
+			{IsSeparator: true, Label: "NAVIGATION"},
+			{
+				Key:    "R",
+				Label:  "🚪 Retour au menu principal",
+				Detail: "Revenir au tableau de bord principal.",
+				Color:  ui.Red,
+			},
+		}
+
+		choice, selErr := ui.SelectMenuItem(reader, "Actions de Configuration", actionItems, 1, "R")
+		if selErr != nil {
 			return
 		}
 
 		switch choice {
 		case "T":
-			targetDisplay := activeBaseURL
-			spinner := ui.NewSpinner(fmt.Sprintf("Test de connexion %s (%s)...", providerLabel, targetDisplay))
-			spinner.Start()
-			ping, pingErr := client.PingOllama()
-			spinner.Stop("")
-
-			if pingErr != nil || ping == nil || !ping.Reachable {
-				errMsg := "délai d'attente dépassé (timeout) ou fournisseur injoignable"
-				if pingErr != nil {
-					errMsg = pingErr.Error()
-				} else if ping != nil && ping.Error != "" {
-					errMsg = ping.Error
-				}
-				hint := "Vérifiez l'URL du serveur et le port avec l'option [M] Modifier"
-				if provider != "ollama" {
-					hint = "Vérifiez la clé API et le modèle avec l'option [F] Fournisseur LLM"
-				}
-				ui.PrintErrorCard(fmt.Sprintf("Diagnostic Connexion %s", providerLabel),
-					fmt.Sprintf("Le fournisseur %s (%s) est injoignable ou mal configuré.", providerLabel, targetDisplay),
-					fmt.Sprintf("Détail technique : %s", errMsg),
-					hint,
-				)
-			} else {
-				ui.PrintSuccess(fmt.Sprintf("Connexion réussie (%s) ! Latence : %d ms", providerLabel, ping.LatencyMs))
-				if len(ping.InstalledModels) > 0 {
-					fmt.Printf("    %sModèles détectés :%s\n", ui.Bold, ui.Reset)
-					for _, m := range ping.InstalledModels {
-						fmt.Printf("     - %s%s%s\n", ui.Cyan, m, ui.Reset)
-					}
-					fmt.Println()
-				}
-			}
+			runOllamaPingDiagnostic(client, cfg)
 			waitForEnter(reader)
 
 		case "F":
@@ -198,224 +121,11 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 			chooseModelFromServer(reader, client, cfg)
 
 		case "P":
-			spinner := ui.NewSpinner("Vérification approfondie de l'environnement Python et des dépendances...")
-			spinner.Start()
-			report, errVerify := bridge.VerifyPythonEnvironment("")
-			spinner.Stop("")
-
-			if errVerify != nil || (report != nil && !report.Success) {
-				mainMsg := "Environnement Python invalide."
-				var hints []string
-				if errVerify != nil {
-					mainMsg = fmt.Sprintf("Environnement Python invalide : %s", errVerify.Error())
-				} else if report != nil {
-					if len(report.MissingDeps) > 0 {
-						mainMsg = fmt.Sprintf("Environnement Python invalide : dépendance(s) manquante(s) : %s", strings.Join(report.MissingDeps, ", "))
-					} else if report.AppLoadError != "" {
-						mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
-					}
-				}
-				hints = append(hints, "Pour installer les dépendances requises : "+bridge.SetupEnvCommand())
-				hints = append(hints, "Pour modifier l'interpréteur ciblé : option [M] Modifier ou définir PYTHON_BIN dans le .env")
-				ui.PrintErrorCard("Environnement Python Invalide", mainMsg, hints...)
-			} else {
-				ui.PrintSuccess(fmt.Sprintf("Environnement Python opérationnel et complet (Python %s)", report.Version))
-				fmt.Printf("    %sBinaire exécutable :%s %s%s%s\n", ui.Bold, ui.Reset, ui.Cyan, report.Executable, ui.Reset)
-				fmt.Printf("    %sMode d'attribution :%s %s%s%s\n", ui.Bold, ui.Reset, ui.Yellow, report.Mode, ui.Reset)
-				fmt.Printf("    %sDépendances requises :%s %sToutes installées (GitPython, PyYAML)%s\n", ui.Bold, ui.Reset, ui.Green, ui.Reset)
-				fmt.Printf("    %sChargement du backend :%s %sSuccès (git_commit_release_notes_generator)%s\n\n", ui.Bold, ui.Reset, ui.Green, ui.Reset)
-			}
+			runPythonCheckDiagnostic()
 			waitForEnter(reader)
 
 		case "M":
-			fmt.Println(ui.Bold + "\n  ✏️ Modification des paramètres (laisser vide pour conserver) :" + ui.Reset)
-
-			if cfg.DockerLLM {
-				fmt.Printf("  %s(LLM via Docker actif : le backend utilisera %s)%s\n", ui.Dim, bridge.DockerOllamaBaseURL, ui.Reset)
-			}
-			fmt.Printf("  URL Serveur [%s] : ", cfg.OllamaBaseURL)
-			newURL, _ := reader.ReadString('\n')
-			newURL = strings.TrimSpace(newURL)
-			if newURL != "" {
-				cfg.OllamaBaseURL = newURL
-			}
-
-			fmt.Printf("  Modèle [%s] : ", cfg.OllamaModel)
-			newModel, _ := reader.ReadString('\n')
-			newModel = strings.TrimSpace(newModel)
-			if newModel != "" {
-				cfg.OllamaModel = newModel
-			}
-
-			fmt.Printf("  Timeout (s) [%.0f] : ", cfg.TimeoutS)
-			newTimeoutStr, _ := reader.ReadString('\n')
-			newTimeoutStr = strings.TrimSpace(newTimeoutStr)
-			if newTimeoutStr != "" {
-				if t, errConv := strconv.ParseFloat(newTimeoutStr, 64); errConv == nil {
-					cfg.TimeoutS = t
-				}
-			}
-
-			fmt.Printf("  Notifications IA (true/false) [%t] : ", cfg.EnableNotifications)
-			newNotifStr, _ := reader.ReadString('\n')
-			newNotifStr = strings.TrimSpace(newNotifStr)
-			if newNotifStr != "" {
-				lower := strings.ToLower(newNotifStr)
-				cfg.EnableNotifications = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
-				ui.SetNotificationsEnabled(cfg.EnableNotifications)
-				_ = bridge.WriteNotificationsSetting("", cfg.EnableNotifications)
-			}
-
-			currentPyBinDisplay := cfg.PythonBin
-			if currentPyBinDisplay == "" {
-				currentPyBinDisplay = "auto"
-			}
-			fmt.Printf("  Interpréteur Python (PYTHON_BIN, 'auto' pour .venv) [%s] : ", currentPyBinDisplay)
-			newPyBin, _ := reader.ReadString('\n')
-			newPyBin = strings.TrimSpace(newPyBin)
-			pyBinUpdated := false
-			if newPyBin != "" {
-				isAuto := strings.ToLower(newPyBin) == "auto" || strings.ToLower(newPyBin) == "clear" || strings.ToLower(newPyBin) == "vide"
-				candidateBin := newPyBin
-				if isAuto {
-					candidateBin = ""
-				}
-
-				// Tolérance utilisateur : si le script d'activation 'activate' a été saisi
-				if !isAuto && filepath.Base(candidateBin) == "activate" {
-					companion := filepath.Join(filepath.Dir(candidateBin), "python")
-					if runtime.GOOS == "windows" {
-						companion = filepath.Join(filepath.Dir(candidateBin), "python.exe")
-					}
-					if fi, errStat := os.Stat(companion); errStat == nil && !fi.IsDir() {
-						candidateBin = companion
-					}
-				}
-
-				// Vérification préalable systématique avant acceptation de la modification
-				spinnerCheck := ui.NewSpinner("Vérification de l'interpréteur Python candidat...")
-				spinnerCheck.Start()
-				report, errCheck := bridge.VerifyPythonCandidate("", candidateBin, isAuto)
-				spinnerCheck.Stop("")
-
-				if errCheck != nil || (report != nil && !report.Success) {
-					mainMsg := "Environnement Python invalide."
-					if errCheck != nil {
-						mainMsg = fmt.Sprintf("Environnement Python invalide : %s", errCheck.Error())
-					} else if report != nil && len(report.MissingDeps) > 0 {
-						mainMsg = fmt.Sprintf("Environnement Python invalide : dépendance(s) manquante(s) : %s", strings.Join(report.MissingDeps, ", "))
-					} else if report != nil && report.AppLoadError != "" {
-						mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
-					}
-					ui.PrintErrorCard("Modification Python Refusée", mainMsg,
-						"L'interpréteur candidat ne respecte pas les prérequis applicatifs.",
-						"La modification est annulée : l'ancienne configuration Python est conservée sans modification.",
-					)
-				} else {
-					ui.PrintSuccess(fmt.Sprintf("Interpréteur candidat validé (Python %s) : prérequis satisfaits.", report.Version))
-					if isAuto {
-						if cfg.PythonBin != "" {
-							cfg.PythonBin = ""
-							pyBinUpdated = true
-						}
-					} else if candidateBin != cfg.PythonBin {
-						cfg.PythonBin = candidateBin
-						pyBinUpdated = true
-					}
-				}
-			}
-
-			if devMode {
-				fmt.Printf("  Mock Interface (true/false) [%t] : ", cfg.MockInterface)
-				newMockInterfaceStr, _ := reader.ReadString('\n')
-				newMockInterfaceStr = strings.TrimSpace(newMockInterfaceStr)
-				if newMockInterfaceStr != "" {
-					lower := strings.ToLower(newMockInterfaceStr)
-					cfg.MockInterface = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
-				}
-
-				fmt.Printf("  Mock IA (true/false) [%t] : ", cfg.MockAI)
-				newMockAIStr, _ := reader.ReadString('\n')
-				newMockAIStr = strings.TrimSpace(newMockAIStr)
-				if newMockAIStr != "" {
-					lower := strings.ToLower(newMockAIStr)
-					cfg.MockAI = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
-				}
-			}
-
-			fmt.Printf("  LLM via Docker (true/false) [%t] : ", cfg.DockerLLM)
-			newDockerLLMStr, _ := reader.ReadString('\n')
-			newDockerLLMStr = strings.TrimSpace(newDockerLLMStr)
-			if newDockerLLMStr != "" {
-				lower := strings.ToLower(newDockerLLMStr)
-				cfg.DockerLLM = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
-			}
-
-			spinnerSave := ui.NewSpinner("Sauvegarde des paramètres dans le .env...")
-			spinnerSave.Start()
-			res, saveErr := client.SaveConfigWithDockerLLM(cfg.OllamaBaseURL, cfg.OllamaModel, cfg.TimeoutS, cfg.MockInterface, cfg.DockerLLM, cfg.MockAI)
-			if saveErr == nil && pyBinUpdated {
-				_ = bridge.WritePythonBinSetting("", cfg.PythonBin)
-			}
-			spinnerSave.Stop("")
-
-			if saveErr != nil || res == nil || !res.Success {
-				detail := "réponse vide du backend"
-				if saveErr != nil {
-					detail = saveErr.Error()
-				} else if res != nil && res.Error != "" {
-					detail = res.Error
-				}
-				ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Échec de la sauvegarde dans le fichier .env : %s", detail))
-			} else {
-				ui.PrintSuccess(res.Message)
-
-				// Gestion du conteneur Ollama Docker selon l'option USE_DOCKER_LLM
-				if cfg.DockerLLM {
-					fmt.Println()
-					fmt.Print(ui.Bold + "  🐳 Le serveur Ollama via Docker est activé." + ui.Reset)
-					fmt.Printf("  %s👉 Démarrer le conteneur maintenant ? (o/N) :%s ", ui.Bold+ui.Yellow, ui.Reset)
-					startAns, _ := reader.ReadString('\n')
-					startAns = strings.ToLower(strings.TrimSpace(startAns))
-					if startAns == "o" || startAns == "oui" {
-						spinnerDocker := ui.NewSpinner("Lancement du conteneur Ollama via docker compose...")
-						spinnerDocker.Start()
-						resDocker, dockerErr := client.StartDockerOllama()
-						spinnerDocker.Stop("")
-						if dockerErr != nil || resDocker == nil || !resDocker.Success {
-							detail := fmt.Sprintf("%v", dockerErr)
-							if resDocker != nil && resDocker.Error != "" {
-								detail = resDocker.Error
-							}
-							ui.PrintErrorCard("Erreur Docker", fmt.Sprintf("Impossible de démarrer le conteneur Ollama : %s", detail))
-						} else {
-							ui.PrintSuccess(resDocker.Message)
-							ui.PrintInfo(fmt.Sprintf("Premier lancement : le téléchargement du modèle %s peut prendre plusieurs minutes. Suivez la progression avec : docker compose logs -f ollama", cfg.OllamaModel))
-						}
-					}
-				} else {
-					fmt.Println()
-					fmt.Print(ui.Bold + "  🐳 Le serveur Ollama via Docker est désactivé." + ui.Reset)
-					fmt.Printf("  %s👉 Arrêter le conteneur Ollama si actif ? (o/N) :%s ", ui.Bold+ui.Yellow, ui.Reset)
-					stopAns, _ := reader.ReadString('\n')
-					stopAns = strings.ToLower(strings.TrimSpace(stopAns))
-					if stopAns == "o" || stopAns == "oui" {
-						spinnerDocker := ui.NewSpinner("Arrêt du conteneur Ollama via docker compose...")
-						spinnerDocker.Start()
-						resDocker, dockerErr := client.StopDockerOllama()
-						spinnerDocker.Stop("")
-						if dockerErr != nil || resDocker == nil || !resDocker.Success {
-							detail := fmt.Sprintf("%v", dockerErr)
-							if resDocker != nil && resDocker.Error != "" {
-								detail = resDocker.Error
-							}
-							ui.PrintErrorCard("Erreur Docker", fmt.Sprintf("Impossible d'arrêter le conteneur Ollama : %s", detail))
-						} else {
-							ui.PrintSuccess(resDocker.Message)
-						}
-					}
-				}
-			}
+			runConfigEditForm(reader, client, cfg, devMode)
 			waitForEnter(reader)
 
 		case "D":
@@ -424,10 +134,365 @@ func ShowConfigFlow(reader *bufio.Reader, client bridge.BackendClient, status *m
 
 		case "R":
 			return
+		}
+	}
+}
 
-		default:
-			ui.PrintWarning("Option non reconnue.")
-			waitForEnter(reader)
+// renderConfigDashboard affiche la configuration active organisée en sections claires.
+func renderConfigDashboard(cfg *models.ConfigResponse, dockerStatus *models.DockerStatusResponse, dockerStatusErr error, devMode bool) {
+	provider := bridge.ActiveProvider(cfg)
+	providerLabel := bridge.ProviderDisplayName(provider)
+	displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
+	activeBaseURL := bridge.ActiveBaseURL(cfg)
+	activeModel := bridge.ActiveModel(cfg)
+
+	modelValue := fmt.Sprintf("%s%s%s", ui.Bold+ui.Yellow, activeModel, ui.Reset)
+	if bridge.SessionModel() != "" {
+		modelValue += fmt.Sprintf(" %s(session uniquement, .env inchangé)%s", ui.Muted, ui.Reset)
+	}
+
+	var iaRows []ui.KVRow
+	if provider == "ollama" {
+		iaRows = []ui.KVRow{
+			{Label: "Mode IA", Value: ui.Magenta + "Par URL (Ollama)" + ui.Reset},
+			{Label: "URL Serveur Ollama", Value: ui.Cyan + displayBaseURL + ui.Reset},
+			{Label: "Modèle LLM", Value: modelValue},
+		}
+	} else {
+		iaRows = []ui.KVRow{
+			{Label: "Mode IA", Value: ui.Magenta + "Par clé API — " + providerLabel + ui.Reset},
+			{Label: "Clé API", Value: ui.Cyan + bridge.MaskAPIKey(bridge.ActiveAPIKey(cfg)) + ui.Reset},
+			{Label: "Modèle LLM", Value: modelValue},
+			{Label: "URL API", Value: ui.Cyan + activeBaseURL + ui.Reset},
+		}
+	}
+	iaRows = append(iaRows,
+		ui.KVRow{Label: "Effort / Réflexion", Value: ui.Cyan + bridge.ReasoningEffortDisplayName(cfg.LLMReasoningEffort) + ui.Reset},
+		ui.KVRow{Label: "Timeout requête", Value: fmt.Sprintf("%s%.0fs%s", ui.White, cfg.TimeoutS, ui.Reset)},
+	)
+
+	dockerContainerValue := ui.StatusPill("Arrêté", false)
+	if dockerStatusErr != nil || dockerStatus == nil || !dockerStatus.Success {
+		dockerContainerValue = fmt.Sprintf("%s✗ Indisponible%s", ui.Red, ui.Reset)
+	} else if dockerStatus.Running {
+		dockerContainerValue = ui.StatusPill("En cours", true)
+	}
+
+	var dockerAlerts []string
+	if dockerStatusErr == nil && dockerStatus != nil && dockerStatus.Success {
+		if cfg.DockerLLM && !dockerStatus.Running {
+			dockerAlerts = append(dockerAlerts,
+				"",
+				fmt.Sprintf("  %s⚠ LLM Docker activé mais conteneur arrêté.%s", ui.Red, ui.Reset),
+				fmt.Sprintf("    %sModèle configuré : %s (modifiable avec [M])  •  Logs : docker compose logs -f ollama%s", ui.Muted, cfg.OllamaModel, ui.Reset),
+			)
+		} else if !cfg.DockerLLM && dockerStatus.Running {
+			dockerAlerts = append(dockerAlerts,
+				"",
+				fmt.Sprintf("  %s⚠ Conteneur Docker actif mais LLM Docker désactivé.%s", ui.Yellow, ui.Reset),
+				fmt.Sprintf("    %sSélectionnez [D] pour utiliser ce conteneur.%s", ui.Muted, ui.Reset),
+			)
+		}
+	}
+
+	pyInterpDisplay := ui.Muted + "Non détecté" + ui.Reset
+	if cfg.PythonBin != "" {
+		pyInterpDisplay = fmt.Sprintf("%s%s%s %s(PYTHON_BIN)%s", ui.Cyan, cfg.PythonBin, ui.Reset, ui.Muted, ui.Reset)
+	} else if cfg.ResolvedPythonBin != "" {
+		appRoot := bridge.FindAppRoot()
+		displayPath := cfg.ResolvedPythonBin
+		if strings.HasPrefix(displayPath, appRoot) {
+			if rel, errRel := filepath.Rel(appRoot, displayPath); errRel == nil {
+				displayPath = "./" + rel
+			}
+		}
+		pyInterpDisplay = fmt.Sprintf("%s%s%s %s(auto .venv)%s", ui.Cyan, displayPath, ui.Reset, ui.Muted, ui.Reset)
+	}
+
+	sections := []ui.CardSection{
+		{
+			Title: "🤖 Intelligence Artificielle",
+			Rows:  iaRows,
+		},
+		{
+			Title: "🐳 Docker & Runtime Python",
+			Rows: []ui.KVRow{
+				{Label: "LLM via Docker", Value: ui.StatusPill(boolLabel(cfg.DockerLLM), cfg.DockerLLM)},
+				{Label: "Conteneur Docker", Value: dockerContainerValue},
+				{Label: "Interpréteur Python", Value: pyInterpDisplay},
+			},
+			Lines: dockerAlerts,
+		},
+		{
+			Title: "🔔 Préférences",
+			Rows: []ui.KVRow{
+				{Label: "Notifications IA", Value: ui.StatusPill(boolLabel(cfg.EnableNotifications), cfg.EnableNotifications)},
+			},
+		},
+	}
+
+	if devMode {
+		sections = append(sections, ui.CardSection{
+			Title: "🛠️  Mode Développeur (--dev)",
+			Rows: []ui.KVRow{
+				{Label: "Mock Interface", Value: ui.StatusPill(boolLabel(cfg.MockInterface), cfg.MockInterface)},
+				{Label: "Mock IA", Value: ui.StatusPill(boolLabel(cfg.MockAI), cfg.MockAI)},
+			},
+		})
+	}
+
+	ui.PrintSectionedCard("Configuration Active", sections, 0, ui.Yellow)
+}
+
+func boolLabel(b bool) string {
+	if b {
+		return "Activé"
+	}
+	return "Désactivé"
+}
+
+// runOllamaPingDiagnostic exécute le test de connexion Ollama [T] et affiche un rapport structuré.
+func runOllamaPingDiagnostic(client bridge.BackendClient, cfg *models.ConfigResponse) {
+	displayBaseURL := bridge.EffectiveOllamaBaseURL(cfg)
+	spinner := ui.NewSpinner(fmt.Sprintf("Ping de %s...", displayBaseURL))
+	spinner.Start()
+	ping, pingErr := client.PingOllama()
+	spinner.Stop("")
+
+	if pingErr != nil || ping == nil || !ping.Reachable {
+		errMsg := "délai d'attente dépassé (timeout) ou serveur injoignable"
+		if pingErr != nil {
+			errMsg = pingErr.Error()
+		} else if ping != nil && ping.Error != "" {
+			errMsg = ping.Error
+		}
+		ui.PrintErrorCard("Diagnostic Connexion Ollama", fmt.Sprintf("Le serveur Ollama à l'adresse %s est injoignable.", displayBaseURL),
+			fmt.Sprintf("Détail technique : %s", errMsg),
+			"Vérifiez l'URL du serveur et le port avec l'option [M] Modifier",
+			"Assurez-vous qu'Ollama est bien démarré sur la machine hôte",
+		)
+		return
+	}
+
+	ui.PrintSuccess(fmt.Sprintf("Connexion réussie ! Latence : %d ms", ping.LatencyMs))
+	if len(ping.InstalledModels) > 0 {
+		var modelLines []string
+		for _, m := range ping.InstalledModels {
+			tag := ""
+			if m == cfg.OllamaModel {
+				tag = "  " + ui.Pill("actif", ui.Green)
+			}
+			modelLines = append(modelLines, fmt.Sprintf("  %s•%s %s%s%s%s", ui.Cyan, ui.Reset, ui.White, m, ui.Reset, tag))
+		}
+		ui.PrintCard(fmt.Sprintf("Modèles détectés sur le serveur (%d)", len(ping.InstalledModels)), modelLines, 0, ui.Green)
+	}
+}
+
+// runPythonCheckDiagnostic exécute la vérification de l'environnement Python [P].
+func runPythonCheckDiagnostic() {
+	spinner := ui.NewSpinner("Vérification approfondie de l'environnement Python et des dépendances...")
+	spinner.Start()
+	report, errVerify := bridge.VerifyPythonEnvironment("")
+	spinner.Stop("")
+
+	if errVerify != nil || (report != nil && !report.Success) {
+		mainMsg := "Environnement Python invalide."
+		var hints []string
+		if errVerify != nil {
+			mainMsg = fmt.Sprintf("Environnement Python invalide : %s", errVerify.Error())
+		} else if report != nil {
+			if len(report.MissingDeps) > 0 {
+				mainMsg = fmt.Sprintf("Environnement Python invalide : dépendance(s) manquante(s) : %s", strings.Join(report.MissingDeps, ", "))
+			} else if report.AppLoadError != "" {
+				mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
+			}
+		}
+		hints = append(hints, "Pour installer les dépendances requises : "+bridge.SetupEnvCommand())
+		hints = append(hints, "Pour modifier l'interpréteur ciblé : option [M] Modifier ou définir PYTHON_BIN dans le .env")
+		ui.PrintErrorCard("Environnement Python Invalide", mainMsg, hints...)
+		return
+	}
+
+	ui.PrintSuccess(fmt.Sprintf("Environnement Python opérationnel et complet (Python %s)", report.Version))
+	sections := []ui.CardSection{
+		{
+			Title: "🐍 Diagnostic Python",
+			Rows: []ui.KVRow{
+				{Label: "Binaire exécutable", Value: ui.Cyan + report.Executable + ui.Reset},
+				{Label: "Mode d'attribution", Value: ui.Yellow + report.Mode + ui.Reset},
+				{Label: "Dépendances requises", Value: ui.Green + "✔ Toutes installées (GitPython, PyYAML)" + ui.Reset},
+				{Label: "Chargement du backend", Value: ui.Green + "✔ Succès (git_commit_release_notes_generator)" + ui.Reset},
+			},
+		},
+	}
+	ui.PrintSectionedCard("Intégrité Environnement Python", sections, 0, ui.Green)
+}
+
+// runConfigEditForm guide l'utilisateur dans la modification structurée des paramètres [M].
+func runConfigEditForm(reader *bufio.Reader, client bridge.BackendClient, cfg *models.ConfigResponse, devMode bool) {
+	fmt.Println()
+	ui.PrintInfo("Modification des paramètres — appuyez sur Entrée pour conserver la valeur actuelle.")
+	fmt.Println()
+
+	if cfg.DockerLLM {
+		fmt.Printf("  %s(LLM via Docker actif : le backend utilisera %s)%s\n", ui.Muted, bridge.DockerOllamaBaseURL, ui.Reset)
+	}
+	fmt.Printf("  %sURL Serveur%s [%s] : ", ui.Bold, ui.Reset, cfg.OllamaBaseURL)
+	newURL, _ := reader.ReadString('\n')
+	if trimmed := strings.TrimSpace(newURL); trimmed != "" {
+		cfg.OllamaBaseURL = trimmed
+	}
+
+	fmt.Printf("  %sModèle%s [%s] : ", ui.Bold, ui.Reset, cfg.OllamaModel)
+	newModel, _ := reader.ReadString('\n')
+	if trimmed := strings.TrimSpace(newModel); trimmed != "" {
+		cfg.OllamaModel = trimmed
+	}
+
+	fmt.Printf("  %sTimeout (s)%s [%.0f] : ", ui.Bold, ui.Reset, cfg.TimeoutS)
+	newTimeoutStr, _ := reader.ReadString('\n')
+	if trimmed := strings.TrimSpace(newTimeoutStr); trimmed != "" {
+		if t, errConv := strconv.ParseFloat(trimmed, 64); errConv == nil {
+			cfg.TimeoutS = t
+		}
+	}
+
+	fmt.Printf("  %sNotifications IA (true/false)%s [%t] : ", ui.Bold, ui.Reset, cfg.EnableNotifications)
+	newNotifStr, _ := reader.ReadString('\n')
+	if trimmed := strings.TrimSpace(newNotifStr); trimmed != "" {
+		lower := strings.ToLower(trimmed)
+		cfg.EnableNotifications = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
+		ui.SetNotificationsEnabled(cfg.EnableNotifications)
+		_ = bridge.WriteNotificationsSetting("", cfg.EnableNotifications)
+	}
+
+	currentPyBinDisplay := cfg.PythonBin
+	if currentPyBinDisplay == "" {
+		currentPyBinDisplay = "auto"
+	}
+	fmt.Printf("  %sInterpréteur Python (PYTHON_BIN, 'auto' pour .venv)%s [%s] : ", ui.Bold, ui.Reset, currentPyBinDisplay)
+	newPyBin, _ := reader.ReadString('\n')
+	newPyBin = strings.TrimSpace(newPyBin)
+	pyBinUpdated := false
+	if newPyBin != "" {
+		isAuto := strings.ToLower(newPyBin) == "auto" || strings.ToLower(newPyBin) == "clear" || strings.ToLower(newPyBin) == "vide"
+		candidateBin := newPyBin
+		if isAuto {
+			candidateBin = ""
+		}
+
+		if !isAuto && filepath.Base(candidateBin) == "activate" {
+			companion := filepath.Join(filepath.Dir(candidateBin), "python")
+			if runtime.GOOS == "windows" {
+				companion = filepath.Join(filepath.Dir(candidateBin), "python.exe")
+			}
+			if fi, errStat := os.Stat(companion); errStat == nil && !fi.IsDir() {
+				candidateBin = companion
+			}
+		}
+
+		spinnerCheck := ui.NewSpinner("Vérification de l'interpréteur Python candidat...")
+		spinnerCheck.Start()
+		report, errCheck := bridge.VerifyPythonCandidate("", candidateBin, isAuto)
+		spinnerCheck.Stop("")
+
+		if errCheck != nil || (report != nil && !report.Success) {
+			mainMsg := "Environnement Python invalide."
+			if errCheck != nil {
+				mainMsg = fmt.Sprintf("Environnement Python invalide : %s", errCheck.Error())
+			} else if report != nil && len(report.MissingDeps) > 0 {
+				mainMsg = fmt.Sprintf("Environnement Python invalide : dépendance(s) manquante(s) : %s", strings.Join(report.MissingDeps, ", "))
+			} else if report != nil && report.AppLoadError != "" {
+				mainMsg = fmt.Sprintf("Environnement Python invalide : %s", report.AppLoadError)
+			}
+			ui.PrintErrorCard("Modification Python Refusée", mainMsg,
+				"L'interpréteur candidat ne respecte pas les prérequis applicatifs.",
+				"La modification est annulée : l'ancienne configuration Python est conservée sans modification.",
+			)
+		} else {
+			ui.PrintSuccess(fmt.Sprintf("Interpréteur candidat validé (Python %s) : prérequis satisfaits.", report.Version))
+			if isAuto {
+				if cfg.PythonBin != "" {
+					cfg.PythonBin = ""
+					pyBinUpdated = true
+				}
+			} else if candidateBin != cfg.PythonBin {
+				cfg.PythonBin = candidateBin
+				pyBinUpdated = true
+			}
+		}
+	}
+
+	if devMode {
+		fmt.Printf("  %sMock Interface (true/false)%s [%t] : ", ui.Bold, ui.Reset, cfg.MockInterface)
+		newMockInterfaceStr, _ := reader.ReadString('\n')
+		if trimmed := strings.TrimSpace(newMockInterfaceStr); trimmed != "" {
+			lower := strings.ToLower(trimmed)
+			cfg.MockInterface = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
+		}
+
+		fmt.Printf("  %sMock IA (true/false)%s [%t] : ", ui.Bold, ui.Reset, cfg.MockAI)
+		newMockAIStr, _ := reader.ReadString('\n')
+		if trimmed := strings.TrimSpace(newMockAIStr); trimmed != "" {
+			lower := strings.ToLower(trimmed)
+			cfg.MockAI = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
+		}
+	}
+
+	fmt.Printf("  %sLLM via Docker (true/false)%s [%t] : ", ui.Bold, ui.Reset, cfg.DockerLLM)
+	newDockerLLMStr, _ := reader.ReadString('\n')
+	if trimmed := strings.TrimSpace(newDockerLLMStr); trimmed != "" {
+		lower := strings.ToLower(trimmed)
+		cfg.DockerLLM = (lower == "true" || lower == "1" || lower == "yes" || lower == "oui")
+	}
+
+	spinnerSave := ui.NewSpinner("Sauvegarde des paramètres dans le .env...")
+	spinnerSave.Start()
+	res, saveErr := client.SaveConfigWithDockerLLM(cfg.OllamaBaseURL, cfg.OllamaModel, cfg.TimeoutS, cfg.MockInterface, cfg.DockerLLM, cfg.MockAI)
+	if saveErr == nil && pyBinUpdated {
+		_ = bridge.WritePythonBinSetting("", cfg.PythonBin)
+	}
+	spinnerSave.Stop("")
+
+	if saveErr != nil || res == nil || !res.Success {
+		detail := "réponse vide du backend"
+		if saveErr != nil {
+			detail = saveErr.Error()
+		} else if res != nil && res.Error != "" {
+			detail = res.Error
+		}
+		ui.PrintErrorCard("Sauvegarde Impossible", fmt.Sprintf("Échec de la sauvegarde dans le fichier .env : %s", detail))
+		return
+	}
+
+	ui.PrintSuccess(res.Message)
+
+	if cfg.DockerLLM {
+		fmt.Println()
+		if ui.Confirm(reader, "Le serveur Ollama via Docker est activé. Démarrer le conteneur maintenant ?", false) {
+			spinnerDocker := ui.NewSpinner("Lancement du conteneur Ollama via docker compose...")
+			spinnerDocker.Start()
+			resDocker, dockerErr := client.StartDockerOllama()
+			spinnerDocker.Stop("")
+			if dockerErr != nil || resDocker == nil || !resDocker.Success {
+				ui.PrintErrorCard("Erreur Docker", fmt.Sprintf("Impossible de démarrer le conteneur Ollama : %s", dockerErrorDetail(resDocker, dockerErr)))
+			} else {
+				ui.PrintSuccess(resDocker.Message)
+				ui.PrintInfo(fmt.Sprintf("Premier lancement : le téléchargement du modèle %s peut prendre plusieurs minutes. Suivez la progression avec : docker compose logs -f ollama", cfg.OllamaModel))
+			}
+		}
+	} else {
+		fmt.Println()
+		if ui.Confirm(reader, "Le serveur Ollama via Docker est désactivé. Arrêter le conteneur Ollama si actif ?", false) {
+			spinnerDocker := ui.NewSpinner("Arrêt du conteneur Ollama via docker compose...")
+			spinnerDocker.Start()
+			resDocker, dockerErr := client.StopDockerOllama()
+			spinnerDocker.Stop("")
+			if dockerErr != nil || resDocker == nil || !resDocker.Success {
+				ui.PrintErrorCard("Erreur Docker", fmt.Sprintf("Impossible d'arrêter le conteneur Ollama : %s", dockerErrorDetail(resDocker, dockerErr)))
+			} else {
+				ui.PrintSuccess(resDocker.Message)
+			}
 		}
 	}
 }
@@ -438,14 +503,11 @@ func toggleDockerLLM(reader *bufio.Reader, client bridge.BackendClient, cfg *mod
 	targetEnabled := !cfg.DockerLLM
 
 	fmt.Println()
+	question := "Désactiver LLM via Docker et arrêter le conteneur Ollama ?"
 	if targetEnabled {
-		fmt.Print(ui.Bold + "  🐳 Activer LLM via Docker et démarrer le conteneur Ollama ? (o/N) : " + ui.Reset)
-	} else {
-		fmt.Print(ui.Bold + "  🐳 Désactiver LLM via Docker et arrêter le conteneur Ollama ? (o/N) : " + ui.Reset)
+		question = "Activer LLM via Docker et démarrer le conteneur Ollama ?"
 	}
-	answer, _ := reader.ReadString('\n')
-	answer = strings.ToLower(strings.TrimSpace(answer))
-	if answer != "o" && answer != "oui" {
+	if !ui.Confirm(reader, question, false) {
 		return
 	}
 

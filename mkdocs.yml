@@ -37,6 +37,7 @@ nav:
               - Mock de l'intégration de branches: doc_src_files/bridge/mock_integration.md
               - Client Python: doc_src_files/bridge/python_client.md
               - Annulation des générations: doc_src_files/bridge/cancel.md
+              - Logs Docker Ollama: doc_src_files/bridge/docker_logs.md
               - Modèles: doc_src_files/bridge/models/types.md
               - Notifications: doc_src_files/bridge/notifications/notification.md
           - CLI Go:
@@ -44,14 +45,38 @@ nav:
               - Version: doc_src_files/cli/version/version.md
               - Drapeaux CLI: doc_src_files/cli/flags/flags.md
               - Module Go: doc_src_files/cli/go_mod.md
+              - TUI (Bubble Tea):
+                  - Application Workbench: doc_src_files/cli/tui/app.md
+                  - Utilitaires styles: doc_src_files/cli/tui/styles.md
+                  - Messages & commandes: doc_src_files/cli/tui/messages.md
+                  - Noyau — Recherche floue: doc_src_files/cli/tui/core/fuzzy.md
+                  - Noyau — Tampon circulaire: doc_src_files/cli/tui/core/ringbuffer.md
+                  - Noyau — Flux annulables: doc_src_files/cli/tui/core/stream.md
+                  - Thèmes TrueColor: doc_src_files/cli/tui/theme/theme.md
+                  - Composant — Overlay ANSI: doc_src_files/cli/tui/components/overlay.md
+                  - Composant — Palette Ctrl+K: doc_src_files/cli/tui/components/palette.md
+                  - Composant — Diff unifié: doc_src_files/cli/tui/components/diffview.md
+                  - Composant — Conflits VS Code: doc_src_files/cli/tui/components/conflictview.md
+                  - Composant — Sparkline & télémétrie: doc_src_files/cli/tui/components/sparkline.md
+                  - Composant — Markdown typographique: doc_src_files/cli/tui/components/markdown.md
+                  - Studio Commit IA: doc_src_files/cli/tui/commit_model.md
+                  - Studio Release Notes: doc_src_files/cli/tui/release_notes_model.md
+                  - Studio Compte-rendu Sprint: doc_src_files/cli/tui/sprint_report_model.md
+                  - Studio Conflits: doc_src_files/cli/tui/conflict_model.md
+                  - Studio Merge / Rebase: doc_src_files/cli/tui/merge_model.md
+                  - Studio Configuration: doc_src_files/cli/tui/config_model.md
               - UI:
                   - Boîtes: doc_src_files/cli/ui/box.md
+                  - Confirmation interactive: doc_src_files/cli/ui/confirm.md
+                  - Markdown terminal: doc_src_files/cli/ui/markdown.md
                   - Notifications: doc_src_files/cli/ui/notification.md
                   - Progression temps réel: doc_src_files/cli/ui/progress.md
                   - Spinner: doc_src_files/cli/ui/spinner.md
                   - Styles: doc_src_files/cli/ui/styles.md
                   - Sélecteur: doc_src_files/cli/ui/selector.md
                   - Sélecteur de menu: doc_src_files/cli/ui/menu_selector.md
+                  - Terminal & mode raw: doc_src_files/cli/ui/terminal.md
+                  - Thème & Design System: doc_src_files/cli/ui/theme.md
                   - Aide: doc_src_files/cli/ui/help.md
               - Vues:
                   - Menu: doc_src_files/cli/views/menu_view.md
@@ -91,14 +116,19 @@ nav:
                   - mock_llm: doc_src_files/git_commit_release_notes_generator/ollama_client/mock_llm.md
                   - conflict_resolver: doc_src_files/git_commit_release_notes_generator/ollama_client/conflict_resolver.md
                   - release_notes: doc_src_files/git_commit_release_notes_generator/ollama_client/release_notes.md
+                  - pr_reviewer: doc_src_files/git_commit_release_notes_generator/ollama_client/pr_reviewer.md
+                  - sprint_report: doc_src_files/git_commit_release_notes_generator/ollama_client/sprint_report.md
                   - vision: doc_src_files/git_commit_release_notes_generator/ollama_client/vision.md
                   - Prompt système: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/commit_message_system.md
                   - Prompt résolution de conflit: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/conflict_resolution_system.md
                   - Prompt release notes: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/release_notes_system.md
+                  - Prompt review PR: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/pr_review_system.md
+                  - Prompt sprint report: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/sprint_report_system.md
                   - Prompt description d'image: doc_src_files/git_commit_release_notes_generator/ollama_client/prompts/image_description_system.md
               - Services:
                   - __init__: doc_src_files/git_commit_release_notes_generator/service/__init__.md
                   - core: doc_src_files/git_commit_release_notes_generator/service/core.md
+                  - pr_review: doc_src_files/git_commit_release_notes_generator/service/pr_review.md
                   - git_wrapper: doc_src_files/git_commit_release_notes_generator/service/git_wrapper.md
                   - utils: doc_src_files/git_commit_release_notes_generator/service/utils.md
           - Scripts:
@@ -124,6 +154,8 @@ nav:
           - Mock IA: doc_test_files/test_mock_ai.md
           - Résolution de conflits: doc_test_files/test_conflict_resolver.md
           - Release notes: doc_test_files/test_release_notes.md
+          - Review PR / Branche: doc_test_files/test_pr_review.md
+          - Sprint Report: doc_test_files/sprint_report.md
           - Vision (images): doc_test_files/test_vision.md
           - Golden diffs: doc_test_files/fixtures/golden_diffs.md
           - Scénarios des prompts: doc_test_files/fixtures/prompt_scenarios.md
@@ -138,6 +170,18 @@ nav:
               - Fournisseurs LLM & secrets: doc_test_files/cli/llm_providers_test.md
               - Notifications: doc_test_files/cli/notification_test.md
               - Vues & UI: doc_test_files/cli/ui_views_test.md
+              - Composants TUI: doc_test_files/cli/tui_components_test.md
+              - Noyau & composants TUI: doc_test_files/cli/tui_core_test.md
+              - Application Bubble Tea: doc_test_files/cli/tui_app_test.md
+              - Studio Sprint Report TUI: doc_test_files/cli/tui_sprint_report_test.md
+              - Configuration TUI: doc_test_files/cli/tui_config_test.md
+              - Génération arrière-plan & studios: doc_test_files/cli/tui_background_gen_test.md
+              - Cas limites studios TUI: doc_test_files/cli/tui_studios_edge_test.md
+              - Composants & parcours TUI: doc_test_files/cli/tui_components_flow_test.md
+              - Branches d'erreur TUI: doc_test_files/cli/tui_error_branches_test.md
+              - Interactions complètes TUI: doc_test_files/cli/tui_interactions_test.md
+              - Studio Merge / Rebase TUI: doc_test_files/cli/tui/tui_merge_test.md
+              - Logs Docker Ollama: doc_test_files/cli/docker_logs_test.md
               - Annulation IA: doc_test_files/cli/cancel_test.md
               - Écran des conflits: doc_test_files/cli/conflict_view_test.md
               - Pont des conflits: doc_test_files/cli/conflict_bridge_test.md
@@ -147,6 +191,7 @@ nav:
               - Annulation des générations: doc_test_files/cli/cancel_generation_test.md
               - Aide CLI: doc_test_files/cli/help_test.md
               - Emplacement des release notes: doc_test_files/cli/release_notes_test.md
+              - Bridge Sprint Report: doc_test_files/cli/sprint_report_test.md
               - Module Go: doc_test_files/cli/go_mod.md
           - Tests E2E:
               - Fabrique de dépôts: doc_test_files/e2e/repo_factory.md

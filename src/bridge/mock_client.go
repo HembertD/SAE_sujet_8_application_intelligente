@@ -619,6 +619,31 @@ func (m *MockClient) GetRecentCommits(limit int) (*models.CommitsResponse, error
 	}, nil
 }
 
+// GetSprintReport génère un sprint report simulé
+func (m *MockClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
+	return m.GetSprintReportSync(sprintNumber, since, until)
+}
+
+// GetSprintReportSync version synchrone pour le mock
+func (m *MockClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+
+	m.sleep(500 * time.Millisecond)
+
+	markdown := fmt.Sprintf("# Sprint #%d : Sprint simulé\n\n**Période** : %s -> %s\n\n## Objectifs du Sprint\n- Objectif simulé 1\n- Objectif simulé 2\n\n## User Stories réalisées\n| ID | User Story | Commits | Auteur(s) |\n|----|------------|---------|-----------|\n| US-1 | User story simulée | `abc1234` | Auteur Test |\n\n## Livrables / DoR & DoD\n| Livrable | Description | DoR | DoD |\n|----------|-------------|-----|-----|\n| Livrable simulé | Description simulée | Oui | Oui |\n\n## Métriques du Sprint\n- **Commits** : 3\n- **Auteurs** : Auteur Test\n- **Fichiers modifiés** : 5\n- **Lignes ajoutées** : +100\n- **Lignes supprimées** : -50\n", sprintNumber, since, until)
+
+	return &models.SprintReportResponse{
+		Success:      true,
+		SprintNumber: sprintNumber,
+		Since:        since,
+		Until:        until,
+		Markdown:     markdown,
+		CommitCount:  3,
+	}, nil
+}
+
 // GetConfig lit la configuration actuelle depuis le fichier .env applicatif.
 func (m *MockClient) GetConfig() (*models.ConfigResponse, error) {
 	return LoadConfigFromEnv(m.appRoot, true), nil
@@ -690,10 +715,19 @@ func (m *MockClient) StartDockerOllama() (*models.ActionResult, error) {
 
 // StopDockerOllama arrête le conteneur Ollama (opération no-op en mock).
 func (m *MockClient) StopDockerOllama() (*models.ActionResult, error) {
+	return m.StopDockerOllamaWithVolumes(false)
+}
+
+// StopDockerOllamaWithVolumes arrête le conteneur Ollama en mode mock.
+func (m *MockClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
 	m.dockerRunning = false
+	msg := "Mode mock : arrêt du conteneur Ollama simulé."
+	if removeVolumes {
+		msg = "Mode mock : arrêt du conteneur Ollama et suppression des volumes simulés."
+	}
 	return &models.ActionResult{
 		Success: true,
-		Message: "Mode mock : arrêt du conteneur Ollama simulé.",
+		Message: msg,
 	}, nil
 }
 

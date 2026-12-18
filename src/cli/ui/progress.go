@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -38,11 +37,11 @@ func NewLiveProgress(title string) *LiveProgress {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &LiveProgress{
 		title:      title,
-		width:      defaultProgressWidth,
+		width:      LayoutWidth(),
 		progressCh: make(chan models.GenerationProgress, 64),
 		stopCh:     make(chan struct{}),
 		doneCh:     make(chan struct{}),
-		isTTY:      isTerminalStdout(),
+		isTTY:      IsInteractiveStdout(),
 		ctx:        ctx,
 		cancel:     cancel,
 	}
@@ -91,14 +90,6 @@ func (lp *LiveProgress) watchCancel() {
 	activeProgress.Lock()
 	activeProgress.current = lp
 	activeProgress.Unlock()
-}
-
-func isTerminalStdout() bool {
-	info, err := os.Stdout.Stat()
-	if err != nil {
-		return false
-	}
-	return (info.Mode() & os.ModeCharDevice) != 0
 }
 
 // Start lance la goroutine de rendu temps réel pilotée par un Ticker à 80ms.

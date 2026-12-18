@@ -50,7 +50,7 @@ L’écran de configuration affiche deux informations distinctes :
 ./git-generator --docker-llm
 ```
 
-Le drapeau force l’utilisation de `http://localhost:11434`, même si le `.env` contient une autre URL.
+Le drapeau force l’utilisation de `http://localhost:11435`, même si le `.env` contient une autre URL.
 
 ### Commandes Docker utiles
 

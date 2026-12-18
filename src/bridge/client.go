@@ -12,7 +12,7 @@ import (
 // DockerOllamaBaseURL est l'adresse locale exposée par le conteneur Ollama
 // lancé via docker compose. Elle est utilisée à la place de l'URL distante du
 // .env lorsque USE_DOCKER_LLM est actif.
-const DockerOllamaBaseURL = "http://localhost:11434"
+const DockerOllamaBaseURL = "http://localhost:11435"
 
 // EffectiveOllamaBaseURL renvoie l'URL réellement utilisée pour joindre Ollama.
 // En mode Docker, le conteneur local expose le service sur localhost ; sinon,
@@ -50,6 +50,7 @@ type BackendClient interface {
 	DockerOllamaStatus() (*models.DockerStatusResponse, error)
 	StartDockerOllama() (*models.ActionResult, error)
 	StopDockerOllama() (*models.ActionResult, error)
+	StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error)
 	RestartDockerOllama() (*models.ActionResult, error)
 	GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error)
 
@@ -58,6 +59,10 @@ type BackendClient interface {
 	// celui de la génération. Celle-ci renvoie alors ErrGenerationCanceled.
 	// Renvoie false si aucune génération n'était en cours.
 	CancelGeneration() bool
+
+	// Sprint Report : génération de compte-rendu de sprint structuré.
+	GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error)
+	GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error)
 
 	// Résolution des conflits (merge, rebase, cherry-pick, revert).
 	// Seules ApplyConflict, TakeSide et AbortOperation modifient le dépôt :
@@ -220,6 +225,16 @@ func (b *BridgeClient) GetRecentCommits(limit int) (*models.CommitsResponse, err
 	return b.activeDelegate().GetRecentCommits(limit)
 }
 
+// GetSprintReport délègue la génération du compte-rendu de sprint au client actif
+func (b *BridgeClient) GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error) {
+	return b.activeDelegate().GetSprintReport(sprintNumber, since, until, onProgress)
+}
+
+// GetSprintReportSync délègue la génération du compte-rendu de sprint (synchrone) au client actif
+func (b *BridgeClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	return b.activeDelegate().GetSprintReportSync(sprintNumber, since, until)
+}
+
 // PingOllama délègue le ping du serveur Ollama au client actif
 func (b *BridgeClient) PingOllama() (*models.PingResponse, error) {
 	return b.activeDelegate().PingOllama()
@@ -302,6 +317,12 @@ func (b *BridgeClient) StartDockerOllama() (*models.ActionResult, error) {
 // au client actif (no-op en mode mock).
 func (b *BridgeClient) StopDockerOllama() (*models.ActionResult, error) {
 	return b.activeDelegate().StopDockerOllama()
+}
+
+// StopDockerOllamaWithVolumes arrête le conteneur Ollama via docker compose,
+// avec suppression optionnelle des volumes (-v).
+func (b *BridgeClient) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	return b.activeDelegate().StopDockerOllamaWithVolumes(removeVolumes)
 }
 
 // RestartDockerOllama redémarre le conteneur Ollama via docker compose.

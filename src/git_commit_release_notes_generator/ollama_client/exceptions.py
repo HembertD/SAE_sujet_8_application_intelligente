@@ -35,3 +35,13 @@ class ReleaseNotesError(RuntimeError):
 class ImageDescriptionError(RuntimeError):
     """La description d'image générée par le modèle de vision est invalide, même
     après retry (contenu vide ou réponse non exploitable)."""
+
+
+class PRReviewError(RuntimeError):
+    """La review de Pull Request ou de branche générée par le modèle est invalide,
+    même après retry (verdict invalide, résumé vide ou réponse non exploitable)."""
+
+
+class SprintReportError(RuntimeError):
+    """Le compte-rendu de sprint généré par le modèle est invalide, même après retry
+    (contenu vide ou réponse non exploitable)."""

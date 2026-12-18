@@ -71,3 +71,5 @@ git-generator
 git-gui
 *.exe
 site/
+release-notes/
+sprint/

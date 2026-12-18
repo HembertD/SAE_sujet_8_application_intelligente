@@ -12,6 +12,7 @@ import (
 
 	bridge "gitelligence-bridge"
 	"gitelligence-cli/flags"
+	"gitelligence-cli/tui"
 	"gitelligence-cli/ui"
 	"gitelligence-cli/views"
 )
@@ -73,7 +74,10 @@ func main() {
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigChan)
 	go handleSystemSignals(sigChan)
-	defer fmt.Print(ui.ShowCursor + ui.Reset + "\n")
+	defer func() {
+		ui.RestoreTerminal()
+		fmt.Print("\n")
+	}()
 
 	forceMockInterface := *mockInterfaceFlag
 	forceMockIA := *mockIAFlag
@@ -135,14 +139,37 @@ func main() {
 	} else if bridge.ReadModelFromEnvFile(appRoot) != "" {
 		modelSource = views.ModelFromEnvFile
 	}
+
+	// Si --sprint est fourni, on génère le rapport et on quitte sans entrer dans le TUI.
+	if *flags.Sprint {
+		runSprintReport(client, appRoot)
+		return
+	}
+
 	if !views.CheckModelAtStartup(reader, client, modelSource) {
 		fmt.Printf("\n  %s👋 Aucun modèle sélectionné : arrêt de Gitelligence.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 		return
 	}
 
-	// Boucle principale du TUI
+	// Lancement de l'application TUI plein écran (Bubble Tea + Lipgloss + Bubbles)
+	// en mode terminal interactif, avec repli automatique en mode classique hors TTY.
+	if ui.IsInteractiveStdin() && os.Getenv("GITELLIGENCE_CLASSIC_CLI") != "1" {
+		switcher := func(rawPath string) (bridge.BackendClient, error) {
+			targetAbs, errResolve := tui.ResolveDirectoryPath(rawPath)
+			if errResolve != nil {
+				return nil, errResolve
+			}
+			return bridge.NewBackendClientWithAppRoot(targetAbs, appRoot, forceMockInterface, forceMockIA, forceDockerLLM), nil
+		}
+		if runErr := tui.RunWithOptions(client, *devFlag, appRoot, switcher); runErr != nil {
+			ui.PrintErrorCard("Erreur Interface TUI", runErr.Error())
+			os.Exit(1)
+		}
+		return
+	}
+
+	// Boucle classique de secours (pipelines / redirections non-TTY)
 	for {
-		// Récupération de l'état du dépôt auprès du backend Python
 		status, errStatus := client.GetRepoStatus()
 		if errStatus != nil {
 			status = nil
@@ -165,8 +192,6 @@ func main() {
 			ui.ClearTerminal()
 			fmt.Printf("\n  %s👋 Merci d'avoir utilisé Gitelligence ! À bientôt.%s\n\n", ui.Bold+ui.Cyan, ui.Reset)
 			return
-		default:
-			// Option non reconnue, retour direct au menu
 		}
 	}
 }
@@ -180,5 +205,49 @@ func handleSystemSignals(signals <-chan os.Signal) {
 		}
 		fmt.Print(ui.ShowCursor + ui.Reset + "\n\n  👋 Arrêt de Gitelligence. À bientôt !\n\n")
 		os.Exit(0)
+	}
+}
+
+// runSprintReport génère et affiche/sauvegarde un compte-rendu de sprint.
+func runSprintReport(client bridge.BackendClient, appRoot string) {
+	sprintNumber := *flags.SprintNumber
+	if sprintNumber <= 0 {
+		sprintNumber = 1
+	}
+	outputFile := *flags.SprintOutput
+
+	fmt.Printf("  Génération du sprint #%d (%s → %s)...\n", sprintNumber, *flags.SprintSince, *flags.SprintUntil)
+
+	res, err := client.GetSprintReportSync(sprintNumber, *flags.SprintSince, *flags.SprintUntil)
+	if err != nil {
+		ui.PrintErrorCard("Échec Sprint Report", fmt.Sprintf("Impossible de générer le compte-rendu : %v", err),
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
+			"Vérifiez la validité des dates --since et --until",
+		)
+		os.Exit(1)
+	}
+
+	if !res.Success {
+		ui.PrintErrorCard("Échec Sprint Report", res.Error,
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [4] Configuration)",
+			"Vérifiez la validité des dates --since et --until",
+		)
+		os.Exit(1)
+	}
+
+	if res.Markdown == "" {
+		ui.PrintWarning("Aucun contenu généré.")
+		return
+	}
+
+	if outputFile != "" {
+		err := os.WriteFile(outputFile, []byte(res.Markdown), 0644)
+		if err != nil {
+			ui.PrintErrorCard("Échec écriture fichier", fmt.Sprintf("Impossible d'écrire dans %s : %v", outputFile, err))
+			os.Exit(1)
+		}
+		fmt.Printf("  ✓ Sprint report sauvegardé dans %s\n", outputFile)
+	} else {
+		fmt.Println(res.Markdown)
 	}
 }

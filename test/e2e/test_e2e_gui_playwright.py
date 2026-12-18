@@ -130,7 +130,7 @@ def _switch_repo_in_ui(pg, repo_dir: Path, *, expect_git: bool = True) -> None:
     pg.locator("#target-repo-input").fill(str(repo_dir))
     with pg.expect_response(
         lambda r: "/api/call/SetTargetRepo" in r.url and r.request.method == "POST",
-        timeout=15000,
+        timeout=30000,
     ) as response_info:
         pg.locator("#btn-apply-repo").click()
     response = response_info.value

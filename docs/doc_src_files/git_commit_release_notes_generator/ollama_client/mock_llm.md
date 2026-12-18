@@ -13,6 +13,7 @@ Ce module simule le serveur HTTP Ollama lui-même au niveau du transport (`urlli
 - Simuler l'endpoint `POST /api/chat` en inspectant le corps JSON de la requête (`messages` et schéma `format`) pour produire une enveloppe Ollama complète (`done: true`, `done_reason: "stop"`, `message.content` sérialisé en JSON) adaptée à chaque cas d'usage :
   - génération de message de commit (`type`, `scope`, `subject`, `body`, avec prise en compte de la consigne utilisateur) ;
   - génération de release notes (`markdown`, avec extraction des tags source/cible) ;
+  - review de Pull Request ou de branche (`summary`, `positives`, `blocking_issues`, `suggestions`, `verdict` et `markdown`) ;
   - résolution de conflit de merge (`resolved_code` conservant `"ours"`, `explanation`) ;
   - description d'image par modèle de vision (`description`, différenciant ajout/suppression et comparaison avant/après) ;
 - Retourner des erreurs HTTP réalistes (`HTTPError` 400 sur JSON invalide, 404 sur endpoint inconnu) ;
@@ -33,7 +34,7 @@ Permet de simuler des pannes et cas limites (défaut : `normal`) :
 - `http_500` : `/api/version` et `/api/tags` retournent `200 OK`, mais `POST /api/chat` lève `HTTPError(500)` ;
 - `malformed_once` : `POST /api/chat` renvoie `"réponse brute non JSON"` au 1er appel (aucun message `assistant` dans `messages`), puis une réponse JSON valide au 2e appel (après retry) ;
 - `malformed_always` : `POST /api/chat` renvoie toujours `"réponse brute non JSON"` ;
-- `invalid_schema_once` : `POST /api/chat` renvoie au 1er appel un JSON syntaxiquement valide mais invalide métier pour le schéma demandé (commit invalide, markdown vide, description vide ou marqueurs de conflit conservés), puis une réponse valide au retry ;
+- `invalid_schema_once` : `POST /api/chat` renvoie au 1er appel un JSON syntaxiquement valide mais invalide métier pour le schéma demandé (commit invalide, markdown vide, description vide, verdict/résumé de review invalides ou marqueurs de conflit conservés), puis une réponse valide au retry ;
 - `incomplete_done` : `POST /api/chat` renvoie `done=False` et `done_reason="length"`.
 
 ### `MOCK_AI_CONTEXTUAL_RESPONSES`

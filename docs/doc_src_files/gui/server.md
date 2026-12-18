@@ -17,3 +17,4 @@ Expose le frontend compilé (`frontend/dist`) ainsi que l'ensemble des méthodes
 
 - Écrit `LISTENING http://<host>:<port>` sur `stdout` dès que le socket TCP est prêt.
 - Gère proprement `SIGINT` / `SIGTERM` avec arrêt gracieux du serveur HTTP afin de garantir l'écriture des fichiers de couverture Go (`GOCOVERDIR`).
+- Remplace l'expéditeur de notifications système par un expéditeur inoffensif pendant le mode `--serve`. Les tests E2E peuvent activer et vérifier le réglage `ENABLE_NOTIFICATIONS` sans afficher de notifications sur le poste du développeur.

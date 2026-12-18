@@ -15,6 +15,7 @@ let selectedConflictPath = "";
 let currentConflictRawContent = "";
 let isDevMode = false;
 let lastLoadedConfig = null;
+let repoSelectionGeneration = 0;
 
 // Initialisation au chargement du DOM ou immédiate si déjà chargé
 function boot() {
@@ -611,8 +612,10 @@ async function refreshAll() {
 
 async function changeRepository(newPath) {
     if (!appApi) return;
+    const generation = ++repoSelectionGeneration;
     try {
         const status = await appApi.SetTargetRepo(newPath);
+        if (generation !== repoSelectionGeneration) return;
         showToast("Dépôt cible mis à jour : " + newPath, "success");
 
         // Réinitialisation des caches et panneaux liés au dépôt précédent
@@ -640,11 +643,14 @@ async function changeRepository(newPath) {
 
 async function refreshDashboard() {
     if (!appApi) return;
+    const generation = repoSelectionGeneration;
     
     // 1. Récupération résiliente de l'état du dépôt
     try {
         const status = await appApi.GetRepoStatus();
-        updateRepoStatusDisplay(status);
+        if (generation === repoSelectionGeneration) {
+            updateRepoStatusDisplay(status);
+        }
     } catch (err) {
         console.warn("Erreur GetRepoStatus :", err);
     }
@@ -653,7 +659,7 @@ async function refreshDashboard() {
     try {
         const currentRepo = await appApi.GetTargetRepo();
         const input = document.getElementById('target-repo-input');
-        if (input && currentRepo) {
+        if (generation === repoSelectionGeneration && input && currentRepo) {
             input.value = currentRepo;
         }
     } catch (err) {

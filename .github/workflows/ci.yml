@@ -334,7 +334,7 @@ jobs:
           venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-gui-e2e"
           venv.create(venv_dir, with_pip=True)
           venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt", "playwright"], check=True)
+          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt"], check=True)
           PY
 
       - name: Activate .venv-gui-e2e

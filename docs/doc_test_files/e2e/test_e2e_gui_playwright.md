@@ -6,6 +6,18 @@ Fichier source associé : `test/e2e/test_e2e_gui_playwright.py`
 
 Suite de 19 tests end-to-end Playwright (`@pytest.mark.e2e`) compilant le binaire Go `gitelligence-gui` (avec instrumentation `GOCOVERDIR` lorsque actif), démarrant le serveur HTTP `--serve 127.0.0.1:0` et pilotant Chromium headless contre de **vrais dépôts Git générés via `test/e2e/repo_factory.py`** (et en mode mock pour Docker/RPC).
 
+## Prérequis
+
+La dépendance Python Playwright est déclarée dans `requirements-dev.txt`. Après avoir installé ces dépendances, téléchargez Chromium pour l'environnement courant :
+
+```bash
+.venv/bin/python -m playwright install chromium
+```
+
+Le navigateur Chromium n'est pas inclus dans le paquet Python et doit être installé séparément.
+
+Le helper de changement de dépôt vérifie le succès de la réponse HTTP avant d'attendre jusqu'à 30 secondes la mise à jour du nom du dépôt dans l'interface, afin de tolérer le ralentissement des tests instrumentés par la couverture.
+
 ## Scénarios couverts
 
 1. `test_gui_cli_refuses_mock_without_dev` (`--mockInterface`, `--mockIA`) : garde-fou `--dev`.

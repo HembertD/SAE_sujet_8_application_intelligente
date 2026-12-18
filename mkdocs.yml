@@ -130,6 +130,8 @@ nav:
           - Contrôles qualité des prompts: doc_test_files/test_prompt_scenarios.md
           - Golden diffs (slow, réseau réel): doc_test_files/test_golden_diffs_slow.md
           - Entrypoint Docker: doc_test_files/test_entrypoint.md
+          - Bridge Go:
+              - Notifications système: doc_src_files/bridge/notifications/notification_test.md
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
               - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md

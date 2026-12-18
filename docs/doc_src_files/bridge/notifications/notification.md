@@ -13,3 +13,4 @@ Ce module centralise le système de notifications de bureau multi-plateforme (Li
 - `NotifyCommitGenerated` / `NotifyReleaseNotesGenerated` : notifications dédiées de fin d'inférence LLM ;
 - `SetNotificationsEnabled` / `IsNotificationsEnabled` : contrôle dynamique de l'activation selon `ENABLE_NOTIFICATIONS` dans `.env` ;
 - `SetNotifySender` / `ResetNotifySender` : injection d'un délégué mocké pour les tests automatisés sans serveur d'affichage.
+- `GITELLIGENCE_DISABLE_DESKTOP_NOTIFICATIONS=true` : désactive l'expéditeur système dans les commandes de couverture et leurs sous-processus ; un expéditeur injecté reste actif pour que les tests de notification puissent vérifier leur comportement.

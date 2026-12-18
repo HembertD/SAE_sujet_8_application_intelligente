@@ -16,3 +16,4 @@ Contrôleur JavaScript principal de l'interface graphique, compatible avec trois
 - Thème sombre/clair et 5 couleurs d'accentuation persistés dans `localStorage`.
 - Progression LLM temps réel (`handleGenerationProgress` / `formatProgressLabel`) mettant à jour les compteurs de phase, modèle, tokens, débit (`tok/s`) et durée.
 - Gestion complète des vues Dashboard, Diffs, Commits (feedback + type imposé + apply + push), Release Notes (presets, recherche, rendu Markdown, export), Conflits (`ResolveConflict`, `ApplyConflictResolution`, `TakeSide`, `AbortOperation`) et Configuration (Ollama avec sélection de modèle par clic sur les chips, diagnostic/sauvegarde Python, cycle de vie et polling des logs Docker).
+- Le Dashboard ignore les réponses de rafraîchissement devenues obsolètes après un changement de dépôt, afin qu'une requête démarrée auparavant ne réaffiche pas l'ancien dépôt.

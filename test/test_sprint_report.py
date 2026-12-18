@@ -324,48 +324,43 @@ class TestActionSprintReport:
         """Teste le cas où la génération LLM échoue."""
         fake_commits = [FakeCommit("a1b2c3d", "feat: test", "Alice", "2024-01-01")]
 
-        from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
-        monkeypatch.setattr(GitWrapper, "get_commits_since", lambda self, since, until, limit: fake_commits)
-
-        from git_commit_release_notes_generator.ollama_client import llm
-        monkeypatch.setattr(llm, "check_ollama_reachable", lambda timeout, validate_model: (True, None))
-
-        import git_commit_release_notes_generator.ollama_client.sprint_report as sr_module
-        sr_module.generate_sprint_report = lambda *args, **kwargs: (_ for _ in ()).throw(Exception("LLM failed"))
-
         from git_commit_release_notes_generator.service import core
+        from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
 
-        original = core.track_generation
+        monkeypatch.setattr(GitWrapper, "get_commits_since", lambda self, since, until, limit: fake_commits)
+        monkeypatch.setattr(core, "check_ollama_reachable", lambda timeout=3.0, validate_model=True: (True, None))
+
+        def _raise_llm_error(*args, **kwargs):
+            raise RuntimeError("LLM failed")
+
+        monkeypatch.setattr(core, "generate_sprint_report", _raise_llm_error)
+
         @contextmanager
         def mock_tracker(on_progress=None, stream=False):
             class MockTracker:
-                def set_phase(self, phase, detail="", force=True): pass
-                def record_stream_chunk(self, thinking, content): pass
+                def set_phase(self, phase, detail="", force=True):
+                    pass
+
+                def record_stream_chunk(self, thinking, content):
+                    pass
+
                 def to_metrics(self):
                     class Metrics:
                         duration_ms = 100
-                        total_tokens = 0
-                        prompt_tokens = 0
-                        completion_tokens = 0
-                        thinking_tokens = 0
-                        output_tokens = 0
-                        server_duration_ns = 0
-                        load_duration_ns = 0
-                        prompt_eval_duration_ns = 0
-                        eval_duration_ns = 0
-                        def to_dict(self): return {"duration_ms": 100}
+
+                        def to_dict(self):
+                            return {"duration_ms": 100}
+
                     return Metrics()
+
             yield MockTracker()
 
-        core.track_generation = mock_tracker
-        try:
-            result = core.action_sprint_report(repo_path=".", sprint_number=1, since="7 days ago", until="now")
-        finally:
-            core.track_generation = original
+        monkeypatch.setattr(core, "track_generation", mock_tracker)
+
+        result = core.action_sprint_report(repo_path=".", sprint_number=1, since="7 days ago", until="now")
 
         assert result["success"] is False
-        # Le message d'erreur peut varier, on vérifie juste que success=False
-        assert result["success"] is False
+        assert "LLM failed" in result["error"]
 
 
 if __name__ == "__main__":

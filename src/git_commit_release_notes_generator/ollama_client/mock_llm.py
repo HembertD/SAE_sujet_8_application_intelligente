@@ -231,6 +231,36 @@ def _build_chat_content(
             "body": body,
         }
 
+    if "verdict" in schema_props and "blocking_issues" in schema_props:
+        summary = "Revue mockée générée pour test hors ligne : les changements analysés semblent cohérents."
+        positives = [
+            "Découpage clair des responsabilités entre les modules.",
+            "Respect des conventions de nommage et de typage.",
+        ]
+        blocking_issues: list[str] = []
+        suggestions = [
+            "Vérifier la couverture des cas limites dans les tests unitaires.",
+        ]
+        verdict = "approve"
+        markdown = (
+            "# Review de branche (Mode Mock)\n\n"
+            f"**Verdict :** `{verdict}`\n\n"
+            f"## Résumé\n{summary}\n\n"
+            "## Points positifs\n"
+            + "\n".join(f"- {p}" for p in positives)
+            + "\n\n## Points bloquants\n- Aucun point bloquant identifié.\n\n"
+            "## Suggestions\n"
+            + "\n".join(f"- {s}" for s in suggestions)
+        )
+        return {
+            "summary": summary,
+            "positives": positives,
+            "blocking_issues": blocking_issues,
+            "suggestions": suggestions,
+            "verdict": verdict,
+            "markdown": markdown,
+        }
+
     if "markdown" in schema_props:
         from_tag, to_tag = _extract_release_tags(messages)
         commits = _extract_release_commits(messages) if contextual else []
@@ -270,6 +300,15 @@ def _build_invalid_schema_content(json_schema: dict[str, Any]) -> dict[str, Any]
     schema_props = json_schema.get("properties") or {}
     if "type" in schema_props and "subject" in schema_props:
         return {"type": "invalid", "subject": ""}
+    if "verdict" in schema_props and "blocking_issues" in schema_props:
+        return {
+            "summary": "",
+            "positives": [],
+            "blocking_issues": [],
+            "suggestions": [],
+            "verdict": "invalid_verdict",
+            "markdown": "",
+        }
     if "markdown" in schema_props:
         return {"markdown": "   "}
     if "description" in schema_props:

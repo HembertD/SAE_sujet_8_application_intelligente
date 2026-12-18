@@ -99,11 +99,14 @@ Exemples :
 │     │  ├─ exceptions.py
 │     │  ├─ llm.py
 │     │  ├─ mock_llm.py
+│     │  ├─ pr_reviewer.py
 │     │  └─ prompts/
-│     │     └─ commit_message_system.txt
+│     │     ├─ commit_message_system.txt
+│     │     └─ pr_review_system.txt
 │     └─ service/
 │        ├─ __init__.py
 │        ├─ core.py
+│        ├─ pr_review.py
 │        ├─ git_wrapper.py
 │        └─ utils.py
 ├─ docs/
@@ -169,11 +172,14 @@ Exemples :
 │  │     │  ├─ exceptions.md
 │  │     │  ├─ llm.md
 │  │     │  ├─ mock_llm.md
+│  │     │  ├─ pr_reviewer.md
 │  │     │  └─ prompts/
-│  │     │     └─ commit_message_system.md
+│  │     │     ├─ commit_message_system.md
+│  │     │     └─ pr_review_system.md
 │  │     └─ service/
 │  │        ├─ __init__.md
 │  │        ├─ core.md
+│  │        ├─ pr_review.md
 │  │        ├─ git_wrapper.md
 │  │        └─ utils.md
 │  └─ doc_test_files/
@@ -187,6 +193,7 @@ Exemples :
 │     │  ├─ release_notes_test.md
 │     │  └─ ui_views_test.md
 │     ├─ test_core.md
+│     ├─ test_pr_review.md
 │     ├─ test_git_wrapper.md
 │     ├─ test_ollama_llm.md
 │     ├─ test_mock_ai.md
@@ -203,6 +210,7 @@ Exemples :
 ├─ test/
 │  ├─ __init__.py
 │  ├─ conftest.py
+│  ├─ test_pr_review.py
 │  ├─ cli/
 │  │  ├─ go.mod
 │  │  ├─ bridge_test.go

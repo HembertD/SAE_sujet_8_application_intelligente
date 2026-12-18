@@ -46,6 +46,11 @@ from git_commit_release_notes_generator.ollama_client.vision import (
     describe_image_change,
 )
 from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
+from git_commit_release_notes_generator.service.pr_review import (
+    list_review_targets,
+    publish_pr_review,
+    review_pr,
+)
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s: %(message)s")
@@ -848,6 +853,112 @@ def action_save_config(base_url: str = "", model: str = "", timeout: str = "", l
     }
 
 
+def action_list_review_targets(repo_path: str = ".") -> dict:
+    """Liste les Pull Requests ouvertes (si gh dispo) et les branches du dépôt.
+
+    Format attendu côté Go :
+    {"success": bool, "gh_available": bool, "gh_warning": str, "prs": [...],
+     "local_branches": [str], "remote_branches": [str], "current_branch": str,
+     "recommended_base": str}
+    """
+    try:
+        return list_review_targets(repo_path)
+    except Exception as e:
+        logger.error(f"action_list_review_targets error: {e}")
+        return {
+            "success": False,
+            "error": str(e),
+            "gh_available": False,
+            "prs": [],
+            "local_branches": [],
+            "remote_branches": [],
+            "current_branch": "",
+            "recommended_base": "",
+        }
+
+
+def action_review_pr(
+    repo_path: str = ".",
+    *,
+    base_ref: str = "",
+    head_ref: str = "",
+    pr_number: int = 0,
+    run_checks: bool = False,
+    check_cmd: str = "",
+    use_worktree: bool = True,
+    stream_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict:
+    """Analyse une branche ou Pull Request et génère une review structurée via le LLM."""
+    start_wall = time.perf_counter()
+
+    reachable, ping_error = check_ollama_reachable(validate_model=True)
+    if not reachable:
+        logger.warning(f"Serveur Ollama non joignable ou modèle absent : {ping_error}")
+        return {
+            "success": False,
+            "error": ping_error or "Serveur Ollama non joignable.",
+        }
+
+    with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
+        detail = f"PR #{pr_number}" if pr_number > 0 else f"{base_ref}...{head_ref}"
+        tracker.set_phase("prompt", detail=f"Analyse de {detail}...")
+        try:
+            result = review_pr(
+                repo_path,
+                base_ref=base_ref,
+                head_ref=head_ref,
+                pr_number=pr_number,
+                run_checks=run_checks,
+                check_cmd=check_cmd,
+                use_worktree=use_worktree,
+            )
+        except Exception as e:
+            logger.warning(f"Échec de la review PR : {e}")
+            metrics = tracker.to_metrics()
+            metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+            return {
+                "success": False,
+                "error": str(e),
+                "base_ref": base_ref,
+                "head_ref": head_ref,
+                "pr_number": pr_number,
+                "metrics": metrics.to_dict(),
+            }
+
+    metrics = tracker.to_metrics()
+    metrics.duration_ms = max(metrics.duration_ms, int((time.perf_counter() - start_wall) * 1000))
+    result["metrics"] = metrics.to_dict()
+    return result
+
+
+def action_publish_pr_review(
+    repo_path: str = ".",
+    *,
+    pr_number: int = 0,
+    verdict: str = "",
+    body_file: str = "",
+    message: str = "",
+) -> dict:
+    """Publie une review validée sur GitHub via `gh pr review` (action explicite uniquement)."""
+    body = message
+    if body_file.strip():
+        try:
+            body = Path(body_file).read_text(encoding="utf-8")
+        except Exception as e:
+            return {"success": False, "error": f"Impossible de lire le fichier de review '{body_file}' : {e}"}
+
+    try:
+        return publish_pr_review(
+            repo_path,
+            pr_number=pr_number,
+            verdict=verdict,
+            body=body,
+        )
+    except Exception as e:
+        logger.error(f"action_publish_pr_review error: {e}")
+        return {"success": False, "error": str(e)}
+
+
 def action_ping_ollama() -> dict:
     """Teste la connexion avec le serveur Ollama.
 
@@ -909,6 +1020,20 @@ def main() -> None:
     parser.add_argument("--sprint-number", type=int, default=0, help="Numéro du sprint (0 = auto)")
     parser.add_argument("--since", default="", help="Date de début (ex: 7 days ago, 2024-01-01)")
     parser.add_argument("--until", default="", help="Date de fin (ex: now, 2024-01-14)")
+    # PR review args
+    parser.add_argument("--base", dest="base_ref", default="", help="Branche ou révision de base pour la review")
+    parser.add_argument("--head", dest="head_ref", default="", help="Branche ou révision cible pour la review")
+    parser.add_argument("--pr-number", type=int, default=0, help="Numéro de la Pull Request GitHub")
+    parser.add_argument("--run-checks", action="store_true", help="Exécute une commande de vérification avant la review")
+    parser.add_argument("--check-cmd", default="", help="Commande de vérification (tests/lint) à exécuter")
+    parser.add_argument(
+        "--use-worktree",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Isole les vérifications dans une worktree temporaire (activé par défaut)",
+    )
+    parser.add_argument("--verdict", default="", help="Verdict de la review : approve, request-changes ou comment")
+    parser.add_argument("--body-file", default="", help="Fichier Markdown contenant le corps de la review à publier")
 
     args = parser.parse_args()
 
@@ -948,6 +1073,24 @@ def main() -> None:
         "analyze-integration": lambda: action_analyze_integration(args.repo, target=args.target),
         "integrate": lambda: action_integrate(args.repo, target=args.target, strategy=args.strategy),
         "continue-rebase": lambda: action_continue_rebase(args.repo),
+        "list-review-targets": lambda: action_list_review_targets(args.repo),
+        "review-pr": lambda: action_review_pr(
+            args.repo,
+            base_ref=args.base_ref,
+            head_ref=args.head_ref,
+            pr_number=args.pr_number,
+            run_checks=args.run_checks,
+            check_cmd=args.check_cmd,
+            use_worktree=args.use_worktree,
+            stream_callback=stream_cb,
+        ),
+        "publish-pr-review": lambda: action_publish_pr_review(
+            args.repo,
+            pr_number=args.pr_number,
+            verdict=args.verdict,
+            body_file=args.body_file,
+            message=args.message,
+        ),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,
         "check-env": action_check_env,

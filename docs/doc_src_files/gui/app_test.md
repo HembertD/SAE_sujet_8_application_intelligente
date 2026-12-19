@@ -20,4 +20,5 @@ Suite de tests unitaires et d'intégration Go validant l'orchestrateur `App` en 
 - `TestAppConflictPreviewRealAndSecurity` : lecture réelle de fichier texte, binaire, troncature > 512 Ko, fichier absent, chemin vide et blocage de traversée de chemin (`../`).
 - `TestAppLifecycleProgressDesktopEntryAndNilClient` : cycle de vie `startup`, abonnement/émission `subscribeProgress`, garde-fous `client == nil` sur toutes les méthodes `App`.
 - `TestAppErrorBranchesAndProgressCallbacks` : `stubBackendClient` couvrant l'auto-staging et les erreurs de `GenerateCommit`, les callbacks et erreurs de `GetReleaseNotes`, `ResolveConflict`, `TakeSide`, `AbortOperation`, `SaveConfig` hors `--dev`, la saturation du buffer `subscribeProgress`, les erreurs d'écriture `SaveNotifications` et le mode `SavePythonBin` automatique.
+- `TestAppMergeRebaseMockAndDispatch` : `ListBranches`, `AnalyzeIntegration`, `Integrate`, `RunMergeQuickFix` et leur routage HTTP via `dispatchAppCall`.
 - `TestAppRealPythonEnvironment` : validation réelle contre `.venv` (`GetRepoStatus`, `GetDiff`, `VerifyPythonEnvironment`, `VerifyPythonCandidate`, `ImposeCommitType`).

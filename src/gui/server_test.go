@@ -257,6 +257,9 @@ func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
 		{"StopDockerOllama", nil, http.StatusOK},
 		{"RestartDockerOllama", nil, http.StatusOK},
 		{"GetDockerLogs", []interface{}{20}, http.StatusOK},
+		{"ListPRBranches", nil, http.StatusOK},
+		{"GeneratePR", []interface{}{"dev", "test"}, http.StatusOK},
+		{"CreatePR", []interface{}{map[string]interface{}{"base_branch": "dev", "title": "feat: test", "body": "ok", "draft": false}}, http.StatusOK},
 		{"GetSystemSpecs", nil, http.StatusOK},
 	}
 
@@ -300,6 +303,9 @@ func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
 		{"SavePythonBin", []interface{}{123, false}},
 		{"SavePythonBin", []interface{}{"py", "bad-bool"}},
 		{"GetDockerLogs", []interface{}{"bad-int"}},
+		{"GeneratePR", []interface{}{123, "ok"}},
+		{"GeneratePR", []interface{}{"dev", 123}},
+		{"CreatePR", []interface{}{"not-an-object"}},
 	}
 
 	for _, tc := range badArgCalls {

@@ -785,3 +785,50 @@ func TestAppMergeRebaseMockAndDispatch(t *testing.T) {
 		t.Fatalf("RunMergeQuickFix devrait rejeter une action inconnue")
 	}
 }
+
+func TestAppPRCreationWorkflowAndGuards(t *testing.T) {
+	// Garde-fous client == nil
+	nilApp := &App{}
+	if _, err := nilApp.ListPRBranches(); err == nil {
+		t.Error("ListPRBranches sans client doit échouer")
+	}
+	if _, err := nilApp.GeneratePR("dev", ""); err == nil {
+		t.Error("GeneratePR sans client doit échouer")
+	}
+	if _, err := nilApp.CreatePR(models.CreatePRRequest{BaseBranch: "dev", Title: "feat: test"}); err == nil {
+		t.Error("CreatePR sans client doit échouer")
+	}
+
+	// Flux nominal en mode mock
+	app := NewApp(t.TempDir(), t.TempDir(), true, true, true, false)
+
+	branches, err := app.ListPRBranches()
+	if err != nil || branches == nil || !branches.Success {
+		t.Fatalf("ListPRBranches a échoué : %+v (%v)", branches, err)
+	}
+
+	proposal, err := app.GeneratePR("dev", "accent sur la GUI")
+	if err != nil || proposal == nil || !proposal.Success {
+		t.Fatalf("GeneratePR a échoué : %+v (%v)", proposal, err)
+	}
+
+	// Validations de saisie côté App.CreatePR
+	if _, err := app.CreatePR(models.CreatePRRequest{BaseBranch: "", Title: "feat: test"}); err == nil {
+		t.Error("CreatePR sans base_branch doit échouer")
+	}
+	if _, err := app.CreatePR(models.CreatePRRequest{BaseBranch: "dev", Title: "   "}); err == nil {
+		t.Error("CreatePR sans titre doit échouer")
+	}
+
+	res, err := app.CreatePR(models.CreatePRRequest{
+		BaseBranch: "dev",
+		Title:      "feat(gui): créer une PR",
+		Body:       "Description Markdown",
+		Draft:      true,
+		Reviewers:  []string{"HembertD"},
+		Labels:     []string{"enhancement"},
+	})
+	if err != nil || res == nil || !res.Success {
+		t.Fatalf("CreatePR a échoué : %+v (%v)", res, err)
+	}
+}

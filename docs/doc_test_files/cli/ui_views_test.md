@@ -8,7 +8,7 @@ Couvre les composants d'affichage terminal (`src/cli/ui/`) et les flux interacti
 
 `fakeViewClient` implémente aussi les actions de conflit (`ListConflicts`, `ResolveConflict`, `ApplyConflict`, `TakeSide`, `AbortOperation`). Il enregistre leurs arguments (fichier, contenu appliqué, côté gardé, message de commit) pour les tests de `conflict_view_test.go`.
 
-Les scénarios capturent la sortie réelle du TUI et comptabilisent les appels au client (`ApplyCommit`, `Push`, `SaveConfig`, `SaveMarkdownFile`, démarrage/arrêt Docker) : ils vérifient les messages utilisateur et les effets attendus (par exemple, aucun commit créé après une annulation), pas seulement l'absence de panique. Les faux interpréteurs Python passent par `writeFakePython`, compatible Windows et Linux.
+Les scénarios capturent la sortie réelle du TUI et comptabilisent les appels au client (`ApplyCommit`, `Push`, `SaveConfig`, `SaveMarkdownFile`, publication de review et actions Docker) : ils vérifient les messages utilisateur et les effets attendus (par exemple, aucune review publiée sans confirmation et remontée des erreurs de publication), pas seulement l'absence de panique. Les faux interpréteurs Python passent par `writeFakePython`, compatible Windows et Linux.
 
 ## Tests couverts
 

@@ -15,7 +15,7 @@ Ce module implémente le pont de communication entre l'interface TUI Go et le ba
 ## Architecture & Responsabilités
 
 1. **`BackendClient` (Interface)** :
-   - Définit le contrat haut niveau et fortement typé (`GetRepoStatus`, `GetDiff`, `StageAll`, `GenerateCommit`, `ApplyCommit`, `Push`, `GetReleaseNotes`, `GetConfig`, `SaveConfig`, `SaveConfigWithDockerLLM`, `PingOllama`, `DockerOllamaStatus`, `StartDockerOllama`, `StopDockerOllama`, `SaveMarkdownFile`, `IsMock`, `IsDockerLLM`, et pour les conflits `ListConflicts`, `ResolveConflict`, `ApplyConflict`, `TakeSide`, `AbortOperation`, pour l'intégration de branches `ListBranches`, `AnalyzeIntegration`, `Integrate`, `ContinueRebase`, et `CancelGeneration` pour interrompre une génération LLM en cours).
+   - Définit le contrat haut niveau et fortement typé pour Git, configuration, conflits, intégration de branches et review assistée (`ListReviewTargets`, `GeneratePRReview`, `GeneratePRReviewWithProgress`, `PublishPRReview`).
 
 2. **`PythonClient` (Mode Standard)** :
    - Exécute les commandes en sous-processus via `exec.Command` (`python3 -m git_commit_release_notes_generator.service.core`) ;
@@ -36,6 +36,10 @@ Ce module implémente le pont de communication entre l'interface TUI Go et le ba
    - Résolution stricte à la racine (`FindAppEnvPath`) : garantit que le fichier `.env` est toujours à la racine du projet (`<racine de Gitelligence>/.env`), jamais dans `src/` ni dans le dépôt cible analysé (`repoRoot`) ;
    - Persistance sécurisée (`WriteEnvFile`) : écriture atomique du `.env` à la racine et suppression automatique de tout résidu dans `src/` ;
    - Tests automatisés (`test/cli/bridge_test.go`) : validation de l'isolation du dépôt cible (`TestAppEnvIsolationFromTargetRepo`) et interdiction stricte de tout fichier `.env` dans `src/` (`TestAppEnvNeverInSrc`).
+
+6. **Review PR** :
+   - Les appels Go mappent les trois actions backend `list-review-targets`, `review-pr` et `publish-pr-review` (détails dans `pr_review_client.md`).
+   - La publication reste distincte de la génération et n'est effectuée qu'après confirmation de l'utilisateur.
 
 ## Points clés
 

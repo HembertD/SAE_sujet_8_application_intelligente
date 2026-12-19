@@ -30,7 +30,7 @@ func TestAppBackgroundGenerationNavigationAndBusyPopup(t *testing.T) {
 	}
 
 	// Naviguer librement vers [4] Configuration pendant que [1] génère
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 	cfgView := stripANSI(app.View())
 	if !strings.Contains(cfgView, "Choisissez un parcours") {
 		t.Fatalf("navigation libre vers Configuration attendue pendant la génération :\n%s", cfgView)
@@ -56,6 +56,9 @@ func TestAppBackgroundGenerationNavigationAndBusyPopup(t *testing.T) {
 
 	// Aller à l'accueil Workbench (alt+0) -> vérifier le badge "Génération…" sur la carte [1]
 	sendKey(app, "alt+0")
+	for i := 0; i < 6; i++ {
+		sendKey(app, "left")
+	}
 	homeView := stripANSI(app.View())
 	if !strings.Contains(homeView, "Génération") {
 		t.Fatalf("indicateur Génération attendu sur l'accueil Workbench :\n%s", homeView)

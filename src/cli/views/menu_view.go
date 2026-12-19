@@ -9,8 +9,7 @@ import (
 	"gitelligence-cli/ui"
 )
 
-// ShowMainMenu affiche le tableau de bord interactif principal avec les 5 options
-// navigables au clavier (↑/↓, touches 1-5, q/Échap) et retourne le choix utilisateur.
+// ShowMainMenu affiche le tableau de bord interactif principal et retourne le choix utilisateur.
 func ShowMainMenu(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) string {
 	ui.ClearTerminal()
 	ui.PrintAppHeader(status, "Accueil")
@@ -89,20 +88,26 @@ func ShowMainMenu(reader *bufio.Reader, client bridge.BackendClient, status *mod
 		},
 		{
 			Key:    "5",
+			Label:  "🔍 Review de branche / PR (IA)",
+			Detail: "Analyser une Pull Request ou une branche, exporter ou publier le rapport.",
+			Color:  ui.Magenta,
+		},
+		{
+			Key:    "6",
 			Label:  "⚙️  Configuration",
 			Detail: "Serveur Ollama, modèle IA, conteneur Docker, Python et notifications.",
 			Color:  ui.Cyan,
 			Badge:  configBadge,
 		},
 		{
-			Key:    "6",
+			Key:    "7",
 			Label:  "🚪 Quitter",
 			Detail: "Fermer Gitelligence proprement (raccourci : q ou Échap).",
 			Color:  ui.Red,
 		},
 	}
 
-	choice, selErr := ui.SelectMenuItem(reader, "Menu Principal", items, 0, "6")
+	choice, selErr := ui.SelectMenuItem(reader, "Menu Principal", items, 0, "7")
 	if selErr != nil {
 		return "q"
 	}

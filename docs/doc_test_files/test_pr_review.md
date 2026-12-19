@@ -7,4 +7,5 @@ Suite de tests unitaires Pytest couvrant la review assistée de branche / Pull R
 - Dégradation gracieuse lorsque `gh` est absent et parsing JSON de `gh pr list`.
 - Création et nettoyage garanti de `isolated_worktree()` sans altérer la branche courante.
 - Exécution bout-en-bout de `action_review_pr` avec `MOCK_AI=true` et vérifications locales.
+- Absence d'exécution de vérifications lorsqu'aucune commande n'est fournie.
 - Publication via `gh pr review` mockée et rejet des verdicts invalides.

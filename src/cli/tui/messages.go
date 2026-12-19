@@ -88,6 +88,27 @@ type sprintReportSavedMsg struct {
 	err  error
 }
 
+type reviewTargetsLoadedMsg struct {
+	targets *models.ReviewTargetsResponse
+	err     error
+}
+
+type prReviewGeneratedMsg struct {
+	streamID uint64
+	review   *models.PRReviewResult
+	err      error
+}
+
+type prReviewSavedMsg struct {
+	path string
+	err  error
+}
+
+type prReviewPublishedMsg struct {
+	result *models.ActionResult
+	err    error
+}
+
 type conflictsLoadedMsg struct {
 	list *models.ConflictListResponse
 	err  error

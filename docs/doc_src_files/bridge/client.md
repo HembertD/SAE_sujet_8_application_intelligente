@@ -17,6 +17,7 @@ Ce fichier définit l'interface maîtresse `BackendClient` et le coordinateur ad
 - Assurer le routage dynamique vers le délégué actif en fonction du drapeau `--mockInterface` ou du paramètre `MOCK_INTERFACE` du `.env`.
 - Fournir les méthodes de consultation et modification de la configuration (`GetConfig`, `SaveConfig`).
 - Exposer la résolution des conflits (`ListConflicts`, `ResolveConflict`, `ResolveConflictWithProgress`, `ApplyConflict`, `TakeSide`, `AbortOperation`), déléguée au client actif. Seules `ApplyConflict`, `TakeSide` et `AbortOperation` modifient le dépôt : l'écran `conflict_view.go` ne les appelle qu'après une confirmation explicite.
+- Déléguer les actions de review PR (`ListReviewTargets`, `GeneratePRReview`, `GeneratePRReviewWithProgress`, `PublishPRReview`) au client actif; la publication n'est appelée qu'après confirmation explicite par le frontend.
 
 ## Points clés
 
@@ -72,3 +73,5 @@ Précisions issues des commentaires retirés de `client.go` :
 - `BridgeClient.CancelGeneration()` : Interrompt la génération LLM en cours (commit, release notes, conflit). Les deux délégués sont sollicités, le mode mock ayant pu être basculé pendant la génération. Renvoie `false` si rien n'était en cours. À ne pas confondre avec `AbortOperation`, qui annule un merge ou un rebase Git.
 - `BridgeClient.GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error)` : Génère un compte-rendu de sprint structuré (objectifs, user stories, livrables/DoR&DoD, métriques) sur une plage de dates. `sprintNumber=0` = auto. `since`/`until` acceptent formats relatifs (`7 days ago`) ou ISO (`YYYY-MM-DD`). Supporte le streaming de progression NDJSON via `onProgress`.
 - `BridgeClient.GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error)` : Version synchrone (sans callback de progression).
+- `BridgeClient.ListReviewTargets()` / `GeneratePRReview*()` : Délèguent la sélection des PR/branches et la génération au backend Python ou au mock.
+- `BridgeClient.PublishPRReview(prNumber, verdict, body)` : Délègue la publication explicite à GitHub via le backend.

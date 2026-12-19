@@ -34,6 +34,15 @@ Structures des actions `branches`, `analyze-integration`, `integrate` et `contin
 - `IntegrationAnalysis` : écarts (`Ahead` = commits propres, `Behind` = commits à intégrer), `CanFastForward`, `CurrentPublished`, `UsesMergeCommits`, les blocages (`Blockers`) et la stratégie recommandée (`Recommended` : `merge`, `rebase` ou `none`) avec sa raison (`Reason`) ;
 - `IntegrationResult` : `Status` (`up_to_date`, `done` ou `conflicts`), `Strategy`, `Sha`, `FastForward`, `ConflictCount` et `Message`.
 
+### Review PR : ReviewTargetsResponse, PRReviewOptions & PRReviewResult
+
+- `ReviewTargetsResponse` : PR ouvertes, branches locales/distantes, branche courante, base recommandée et avertissement éventuel de `gh`.
+- `PRReviewOptions` : références `BaseRef` / `HeadRef`, numéro de PR éventuel, choix d'exécuter des vérifications, commande et isolation en worktree.
+- `PRReviewResult` : champs structurés du rapport, verdict (`approve`, `request-changes`, `comment`), Markdown, métriques et résumé facultatif des vérifications.
+- `PRReviewCheckSummary` : commande exécutée, code de retour, réussite et sortie bornée.
+
+La publication n'est pas incluse dans `PRReviewResult` : elle utilise l'action distincte `PublishPRReview`.
+
 ### DiffFile
 Détail d'un fichier extrait du diff Git par le backend :
 - `Path` (`string`) : chemin relatif du fichier modifié ;

@@ -82,6 +82,12 @@ type BackendClient interface {
 	AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error)
 	Integrate(target, strategy string) (*models.IntegrationResult, error)
 	ContinueRebase() (*models.IntegrationResult, error)
+
+	// Review assistée de branche ou Pull Request par IA.
+	ListReviewTargets() (*models.ReviewTargetsResponse, error)
+	GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error)
+	GeneratePRReviewWithProgress(opts models.PRReviewOptions, onProgress func(models.GenerationProgress)) (*models.PRReviewResult, error)
+	PublishPRReview(prNumber int, verdict, body string) (*models.ActionResult, error)
 }
 
 // BridgeClient coordonne l'accès au backend en déléguant à PythonClient ou MockClient.
@@ -392,4 +398,24 @@ func (b *BridgeClient) Integrate(target, strategy string) (*models.IntegrationRe
 // ContinueRebase délègue la poursuite du rebase en cours au client actif.
 func (b *BridgeClient) ContinueRebase() (*models.IntegrationResult, error) {
 	return b.activeDelegate().ContinueRebase()
+}
+
+// ListReviewTargets délègue la liste des PRs ouvertes et branches disponibles.
+func (b *BridgeClient) ListReviewTargets() (*models.ReviewTargetsResponse, error) {
+	return b.activeDelegate().ListReviewTargets()
+}
+
+// GeneratePRReview délègue la génération d'une review IA.
+func (b *BridgeClient) GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error) {
+	return b.activeDelegate().GeneratePRReview(opts)
+}
+
+// GeneratePRReviewWithProgress délègue la génération avec progression en direct.
+func (b *BridgeClient) GeneratePRReviewWithProgress(opts models.PRReviewOptions, onProgress func(models.GenerationProgress)) (*models.PRReviewResult, error) {
+	return b.activeDelegate().GeneratePRReviewWithProgress(opts, onProgress)
+}
+
+// PublishPRReview délègue la publication explicitement demandée d'une review.
+func (b *BridgeClient) PublishPRReview(prNumber int, verdict, body string) (*models.ActionResult, error) {
+	return b.activeDelegate().PublishPRReview(prNumber, verdict, body)
 }

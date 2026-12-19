@@ -444,8 +444,8 @@ def review_pr(
         raise ValueError(f"Aucune différence détectée entre '{resolved_base}' et '{resolved_head}'.")
 
     check_summary: dict[str, Any] | None = None
-    effective_check_cmd = check_cmd.strip() or "make test-unit"
-    if run_checks:
+    effective_check_cmd = check_cmd.strip()
+    if run_checks and effective_check_cmd:
         if use_worktree:
             with isolated_worktree(root, resolved_head) as wt_dir:
                 check_summary = run_verification_command(wt_dir, effective_check_cmd)

@@ -864,3 +864,63 @@ func TestAppSprintReport(t *testing.T) {
 		t.Error("SaveSprintReportMarkdown avec client nil aurait dû retourner une erreur")
 	}
 }
+
+func TestAppPRReviewWorkflowAndGuards(t *testing.T) {
+	tmp := t.TempDir()
+	app := NewApp(tmp, tmp, true, true, true, false)
+
+	// Liste des cibles en mode mock
+	targets, err := app.ListReviewTargets()
+	if err != nil {
+		t.Fatalf("ListReviewTargets a échoué : %v", err)
+	}
+	if targets == nil || !targets.Success {
+		t.Fatalf("ListReviewTargets devrait réussir en mode mock : %+v", targets)
+	}
+
+	// Génération d'une review en mode mock
+	review, err := app.GeneratePRReview(models.PRReviewOptions{
+		BaseRef:     "dev",
+		HeadRef:     "feat/pr-review-gui-154",
+		PRNumber:    154,
+		UseWorktree: true,
+	})
+	if err != nil {
+		t.Fatalf("GeneratePRReview a échoué : %v", err)
+	}
+	if review == nil || !review.Success {
+		t.Fatalf("GeneratePRReview devrait réussir en mode mock : %+v", review)
+	}
+
+	// Garde-fous de publication
+	if _, err := app.PublishPRReview(0, "comment", "ok"); err == nil {
+		t.Error("PublishPRReview avec prNumber <= 0 aurait dû retourner une erreur")
+	}
+	if _, err := app.PublishPRReview(154, "   ", "ok"); err == nil {
+		t.Error("PublishPRReview avec verdict vide aurait dû retourner une erreur")
+	}
+	if _, err := app.PublishPRReview(154, "comment", "   "); err == nil {
+		t.Error("PublishPRReview avec body vide aurait dû retourner une erreur")
+	}
+
+	// Publication nominale en mode mock
+	pubRes, err := app.PublishPRReview(154, "comment", "## Résumé\n\nRAS.")
+	if err != nil {
+		t.Fatalf("PublishPRReview a échoué : %v", err)
+	}
+	if pubRes == nil || !pubRes.Success {
+		t.Fatalf("PublishPRReview devrait réussir en mode mock : %+v", pubRes)
+	}
+
+	// Client nil -> erreur explicite
+	nilApp := &App{}
+	if _, err := nilApp.ListReviewTargets(); err == nil {
+		t.Error("ListReviewTargets avec client nil aurait dû retourner une erreur")
+	}
+	if _, err := nilApp.GeneratePRReview(models.PRReviewOptions{}); err == nil {
+		t.Error("GeneratePRReview avec client nil aurait dû retourner une erreur")
+	}
+	if _, err := nilApp.PublishPRReview(154, "comment", "ok"); err == nil {
+		t.Error("PublishPRReview avec client nil aurait dû retourner une erreur")
+	}
+}

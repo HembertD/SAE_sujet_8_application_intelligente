@@ -260,6 +260,9 @@ func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
 		{"ListPRBranches", nil, http.StatusOK},
 		{"GeneratePR", []interface{}{"dev", "test"}, http.StatusOK},
 		{"CreatePR", []interface{}{map[string]interface{}{"base_branch": "dev", "title": "feat: test", "body": "ok", "draft": false}}, http.StatusOK},
+		{"ListReviewTargets", nil, http.StatusOK},
+		{"GeneratePRReview", []interface{}{map[string]interface{}{"BaseRef": "dev", "HeadRef": "feat/test", "PRNumber": 154, "UseWorktree": true}}, http.StatusOK},
+		{"PublishPRReview", []interface{}{154, "comment", "## Résumé\n\nRAS."}, http.StatusOK},
 		{"GetSystemSpecs", nil, http.StatusOK},
 	}
 
@@ -306,6 +309,10 @@ func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
 		{"GeneratePR", []interface{}{123, "ok"}},
 		{"GeneratePR", []interface{}{"dev", 123}},
 		{"CreatePR", []interface{}{"not-an-object"}},
+		{"GeneratePRReview", []interface{}{"not-an-object"}},
+		{"PublishPRReview", []interface{}{"bad-int", "comment", "ok"}},
+		{"PublishPRReview", []interface{}{154, 123, "ok"}},
+		{"PublishPRReview", []interface{}{154, "comment", 123}},
 	}
 
 	for _, tc := range badArgCalls {

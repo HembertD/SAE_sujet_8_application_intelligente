@@ -11,7 +11,7 @@ Expose le frontend compilé (`frontend/dist`) ainsi que l'ensemble des méthodes
 - `GET /` : sert les assets statiques embarqués (`frontend/dist`).
 - `GET /api/health` : renvoie `{"status": "ok", "repo": "..."}` utilisé par le frontend pour détecter le mode HTTP bridge.
 - `GET /api/events` : flux **Server-Sent Events (SSE)** diffusant les événements `generation:progress` en temps réel.
-- `POST /api/call/<MethodName>` : point d'entrée RPC JSON (`{"args": [...]}` → `{"result": ...}` ou `{"error": ...}`) dispatché vers toutes les méthodes publiques de `App` (dont `ListPRBranches`, `GeneratePR`, `CreatePR`, `GetSprintReport` et `SaveSprintReportMarkdown`).
+- `POST /api/call/<MethodName>` : point d'entrée RPC JSON (`{"args": [...]}` → `{"result": ...}` ou `{"error": ...}`) dispatché vers toutes les méthodes publiques de `App` (dont `ListPRBranches`, `GeneratePR`, `CreatePR`, `ListReviewTargets`, `GeneratePRReview`, `PublishPRReview`, `GetSprintReport` et `SaveSprintReportMarkdown`).
 
 ## Cycle de vie
 

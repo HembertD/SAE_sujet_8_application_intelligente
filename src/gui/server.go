@@ -469,6 +469,28 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 			return nil, err
 		}
 		return app.CreatePR(req)
+	case "ListReviewTargets":
+		return app.ListReviewTargets()
+	case "GeneratePRReview":
+		opts, err := decodeArg[models.PRReviewOptions](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return app.GeneratePRReview(opts)
+	case "PublishPRReview":
+		prNumber, err := decodeArg[int](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		verdict, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		body, err := decodeArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		return app.PublishPRReview(prNumber, verdict, body)
 	case "GetSystemSpecs":
 		return app.GetSystemSpecs(), nil
 	default:

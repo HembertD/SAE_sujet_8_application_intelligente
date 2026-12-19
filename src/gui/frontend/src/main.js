@@ -127,6 +127,14 @@ function initNavigation() {
             } else if (subtab === 'sr-preview' || subtab === 'sr-raw') {
                 document.getElementById('sr-subtab-preview')?.classList.toggle('active', subtab === 'sr-preview');
                 document.getElementById('sr-subtab-raw')?.classList.toggle('active', subtab === 'sr-raw');
+            } else if (subtab === 'pr-review-preview' || subtab === 'pr-review-raw') {
+                document.getElementById('pr-review-subtab-preview')?.classList.toggle('active', subtab === 'pr-review-preview');
+                document.getElementById('pr-review-subtab-raw')?.classList.toggle('active', subtab === 'pr-review-raw');
+                if (subtab === 'pr-review-preview') {
+                    const md = document.getElementById('pr-review-markdown-input')?.value || '';
+                    const rendered = document.getElementById('pr-review-rendered-html');
+                    if (rendered) rendered.innerHTML = renderMarkdownBasic(md);
+                }
             }
         });
     });
@@ -143,6 +151,8 @@ function onTabActivated(tabName) {
         initMergeTab();
     } else if (tabName === 'pr') {
         refreshPRBranches();
+    } else if (tabName === 'pr-review') {
+        refreshPRReviewTargets();
     } else if (tabName === 'conflicts') {
         refreshConflicts();
     } else if (tabName === 'config') {
@@ -294,6 +304,7 @@ function handleGenerationProgress(ev) {
         commit: 'commit-progress-meta',
         'release-notes': 'rn-progress-meta',
         pr: 'pr-progress-meta',
+        'pr-review': 'pr-review-progress-meta',
         'sprint-report': 'sr-progress-meta',
         conflict: 'conflicts-progress-meta',
     };
@@ -388,6 +399,7 @@ function initEventListeners() {
     // Onglet Merge / Rebase
     initMergeEventListeners();
     initPREventListeners();
+    initPRReviewEventListeners();
     // Bouton de rafraîchissement global
     document.getElementById('btn-global-refresh')?.addEventListener('click', () => {
         refreshAll();
@@ -2971,6 +2983,42 @@ function setupFallbackApi() {
             draft: Boolean(req && req.draft),
             message: "Pull Request simulée créée avec succès."
         }),
+        ListReviewTargets: async () => ({
+            success: true,
+            gh_available: true,
+            gh_warning: "",
+            current_branch: "feat/pr-review-gui-154",
+            recommended_base: "dev",
+            local_branches: ["dev", "main", "feat/pr-review-gui-154"],
+            remote_branches: ["origin/dev", "origin/main"],
+            prs: [
+                {
+                    number: 154,
+                    title: "feat(gui): ajouter l'interface graphique de review de Pull Request",
+                    author: "MaxenceLAURENCE",
+                    base_ref: "dev",
+                    head_ref: "feat/pr-review-gui-154",
+                    url: "https://github.com/HembertD/SAE_sujet_8_application_intelligente/pull/154"
+                }
+            ]
+        }),
+        GeneratePRReview: async (opts) => ({
+            success: true,
+            base_ref: (opts && opts.BaseRef) || "dev",
+            head_ref: (opts && opts.HeadRef) || "feat/pr-review-gui-154",
+            pr_number: (opts && opts.PRNumber) || 0,
+            commit_count: 2,
+            summary: "Review simulée : l'implémentation respecte les conventions du projet.",
+            positives: ["Réutilise le bridge Go existant", "Structure UI alignée sur l'onglet Pull Request"],
+            blocking_issues: [],
+            suggestions: ["Vérifier la couverture des tests E2E Playwright"],
+            verdict: "approve",
+            markdown: "## Résumé\n\nReview simulée de la Pull Request.\n\n### Verdict\n`APPROVE`"
+        }),
+        PublishPRReview: async (prNumber, verdict) => ({
+            success: true,
+            message: `Review simulée (${verdict}) publiée sur la PR #${prNumber}.`
+        }),
         GetGenerationProgress: async () => null,
         GetSprintReport: async (sprintNumber, since, until) => ({
             success: true,
@@ -3833,6 +3881,357 @@ function initPREventListeners() {
     document.getElementById('btn-pr-generate')?.addEventListener('click', () => generatePRProposal());
     document.getElementById('btn-pr-create')?.addEventListener('click', submitCreatePR);
     document.getElementById('btn-pr-reset')?.addEventListener('click', resetPRForm);
+}
+
+// =========================================================================
+// REVIEW DE PULL REQUEST (PR REVIEW)
+// =========================================================================
+
+let prReviewSelectedNumber = 0;
+let prReviewLastVerdict = 'comment';
+
+function setPRReviewStatusBanner(type, message) {
+    const banner = document.getElementById('pr-review-status-banner');
+    const icon = document.getElementById('pr-review-status-icon');
+    const text = document.getElementById('pr-review-status-text');
+    if (!banner || !icon || !text) return;
+    if (!message) {
+        banner.style.display = 'none';
+        return;
+    }
+    banner.className = 'banner-alert';
+    if (type === 'success') {
+        banner.classList.add('banner-alert-success');
+        icon.textContent = '✅';
+    } else if (type === 'error') {
+        banner.classList.add('banner-alert-danger');
+        icon.textContent = '❌';
+    } else {
+        icon.textContent = 'ℹ️';
+    }
+    text.textContent = message;
+    banner.style.display = 'flex';
+}
+
+function renderPRReviewList(containerId, groupId, items) {
+    const list = document.getElementById(containerId);
+    const group = document.getElementById(groupId);
+    if (!list || !group) return;
+    list.innerHTML = '';
+    if (!Array.isArray(items) || items.length === 0) {
+        group.style.display = 'none';
+        return;
+    }
+    items.forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        list.appendChild(li);
+    });
+    group.style.display = 'block';
+}
+
+async function refreshPRReviewTargets() {
+    if (!appApi || typeof appApi.ListReviewTargets !== 'function') return;
+    const warning = document.getElementById('pr-review-gh-warning');
+    const warningText = document.getElementById('pr-review-gh-warning-text');
+    const prsList = document.getElementById('pr-review-prs-list');
+    const baseSelect = document.getElementById('pr-review-base-select');
+    const headSelect = document.getElementById('pr-review-head-select');
+
+    if (prsList) {
+        prsList.innerHTML = '<div class="empty-state">Chargement des Pull Requests...</div>';
+    }
+    setPRReviewStatusBanner('', '');
+
+    try {
+        const res = await appApi.ListReviewTargets();
+        if (!res || res.success === false) {
+            setPRReviewStatusBanner('error', (res && res.error) || 'Impossible de charger les cibles de review.');
+            return;
+        }
+
+        if (warning && warningText) {
+            if (res.gh_available === false) {
+                warningText.textContent = res.gh_warning || "GitHub CLI (gh) n'est pas disponible. Vous pouvez toujours analyser des branches locales.";
+                warning.style.display = 'flex';
+            } else if (res.gh_warning) {
+                warningText.textContent = res.gh_warning;
+                warning.style.display = 'flex';
+            } else {
+                warning.style.display = 'none';
+            }
+        }
+
+        const localBranches = Array.isArray(res.local_branches) ? res.local_branches : [];
+        const remoteBranches = Array.isArray(res.remote_branches) ? res.remote_branches : [];
+        const branches = Array.from(new Set([...localBranches, ...remoteBranches]));
+        if (baseSelect) {
+            const currentBase = baseSelect.value;
+            baseSelect.innerHTML = '<option value="">— Sélectionner —</option>';
+            branches.forEach((b) => {
+                const opt = document.createElement('option');
+                opt.value = b;
+                opt.textContent = b;
+                baseSelect.appendChild(opt);
+            });
+            baseSelect.value = currentBase || res.recommended_base || '';
+        }
+        if (headSelect) {
+            const currentHead = headSelect.value;
+            headSelect.innerHTML = '<option value="">— Sélectionner —</option>';
+            branches.forEach((b) => {
+                const opt = document.createElement('option');
+                opt.value = b;
+                opt.textContent = b;
+                headSelect.appendChild(opt);
+            });
+            headSelect.value = currentHead || res.current_branch || '';
+        }
+
+        if (prsList) {
+            const openPRs = Array.isArray(res.prs) ? res.prs : [];
+            if (openPRs.length === 0) {
+                prsList.innerHTML = '<div class="empty-state">Aucune Pull Request ouverte détectée. Sélectionnez deux branches ci-dessous.</div>';
+            } else {
+                prsList.innerHTML = '';
+                openPRs.forEach((pr) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'pr-review-pr-card';
+                    if (prReviewSelectedNumber && prReviewSelectedNumber === pr.number) {
+                        btn.classList.add('selected');
+                    }
+
+                    const main = document.createElement('div');
+                    main.className = 'pr-review-pr-main';
+
+                    const header = document.createElement('div');
+                    header.className = 'pr-review-pr-header';
+
+                    const num = document.createElement('span');
+                    num.className = 'pr-review-pr-number';
+                    num.textContent = `#${pr.number}`;
+
+                    const title = document.createElement('span');
+                    title.className = 'pr-review-pr-title';
+                    title.textContent = pr.title || `Pull Request #${pr.number}`;
+
+                    header.appendChild(num);
+                    header.appendChild(title);
+
+                    const meta = document.createElement('div');
+                    meta.className = 'pr-review-pr-meta';
+
+                    const headPill = document.createElement('span');
+                    headPill.className = 'pr-review-branch-pill';
+                    headPill.textContent = pr.head_ref || '?';
+
+                    const arrow = document.createElement('span');
+                    arrow.textContent = '→';
+
+                    const basePill = document.createElement('span');
+                    basePill.className = 'pr-review-branch-pill';
+                    basePill.textContent = pr.base_ref || '?';
+
+                    meta.appendChild(headPill);
+                    meta.appendChild(arrow);
+                    meta.appendChild(basePill);
+
+                    if (pr.author) {
+                        const author = document.createElement('span');
+                        author.textContent = `· par @${pr.author}`;
+                        meta.appendChild(author);
+                    }
+
+                    main.appendChild(header);
+                    main.appendChild(meta);
+
+                    const cta = document.createElement('span');
+                    cta.className = 'pr-review-pr-cta';
+                    cta.textContent = 'Analyser →';
+
+                    btn.appendChild(main);
+                    btn.appendChild(cta);
+
+                    btn.addEventListener('click', () => {
+                        prReviewSelectedNumber = pr.number || 0;
+                        if (baseSelect) baseSelect.value = pr.base_ref || '';
+                        if (headSelect) headSelect.value = pr.head_ref || '';
+                        prsList.querySelectorAll('.pr-review-pr-card').forEach((el) => el.classList.remove('selected'));
+                        btn.classList.add('selected');
+                        generatePRReviewReport();
+                    });
+                    prsList.appendChild(btn);
+                });
+            }
+        }
+    } catch (err) {
+        setPRReviewStatusBanner('error', `Erreur lors du chargement des cibles : ${err.message || err}`);
+        if (prsList) {
+            prsList.innerHTML = '<div class="empty-state">Impossible de charger les Pull Requests.</div>';
+        }
+    }
+}
+
+async function generatePRReviewReport() {
+    if (!appApi || typeof appApi.GeneratePRReview !== 'function') return;
+    const baseRef = document.getElementById('pr-review-base-select')?.value?.trim() || '';
+    const headRef = document.getElementById('pr-review-head-select')?.value?.trim() || '';
+    const runChecks = Boolean(document.getElementById('pr-review-run-checks')?.checked);
+    const checkCmd = document.getElementById('pr-review-check-cmd')?.value?.trim() || '';
+    const useWorktree = true;
+
+    if (!baseRef || !headRef) {
+        setPRReviewStatusBanner('error', 'Veuillez sélectionner une branche de base et une branche à analyser.');
+        return;
+    }
+
+    const loading = document.getElementById('pr-review-loading');
+    const progressMeta = document.getElementById('pr-review-progress-meta');
+    const targetStep = document.getElementById('pr-review-target-step');
+    const resultCard = document.getElementById('pr-review-result-card');
+
+    if (loading) loading.style.display = 'flex';
+    if (progressMeta) progressMeta.textContent = '';
+    setPRReviewStatusBanner('', '');
+
+    try {
+        const res = await appApi.GeneratePRReview({
+            BaseRef: baseRef,
+            HeadRef: headRef,
+            PRNumber: prReviewSelectedNumber,
+            RunChecks: runChecks,
+            CheckCmd: checkCmd,
+            UseWorktree: useWorktree,
+        });
+
+        if (!res || res.success === false) {
+            setPRReviewStatusBanner('error', (res && res.error) || 'Échec de la génération de la review.');
+            return;
+        }
+
+        const targetEl = document.getElementById('pr-review-result-target');
+        const verdictBadge = document.getElementById('pr-review-verdict-badge');
+        const summaryEl = document.getElementById('pr-review-summary');
+        const markdownInput = document.getElementById('pr-review-markdown-input');
+        const checkGroup = document.getElementById('pr-review-check-summary-group');
+        const checkEl = document.getElementById('pr-review-check-summary');
+        const publishBtn = document.getElementById('btn-pr-review-publish');
+
+        if (targetEl) {
+            targetEl.textContent = res.pr_number > 0
+                ? `PR #${res.pr_number} (${res.head_ref} → ${res.base_ref})`
+                : `${res.head_ref} → ${res.base_ref}`;
+        }
+
+        const verdict = (res.verdict || 'comment').toLowerCase();
+        prReviewLastVerdict = ['comment', 'approve', 'request_changes'].includes(verdict) ? verdict : 'comment';
+        if (verdictBadge) {
+            verdictBadge.textContent = verdict.toUpperCase();
+            verdictBadge.className = 'badge';
+            if (verdict === 'approve') {
+                verdictBadge.classList.add('badge-success');
+            } else if (verdict === 'request_changes') {
+                verdictBadge.classList.add('badge-danger');
+            } else {
+                verdictBadge.classList.add('badge-info');
+            }
+        }
+
+        if (summaryEl) {
+            summaryEl.textContent = res.summary || 'Aucun résumé fourni.';
+        }
+
+        renderPRReviewList('pr-review-blocking', 'pr-review-blocking-group', res.blocking_issues);
+
+        if (checkGroup && checkEl) {
+            if (res.check_summary) {
+                const status = res.check_summary.passed ? 'SUCCÈS' : 'ÉCHEC';
+                checkEl.textContent = `[${status}] ${res.check_summary.command || ''} — ${res.check_summary.output || ''}`;
+                checkGroup.style.display = 'block';
+            } else {
+                checkGroup.style.display = 'none';
+            }
+        }
+
+        if (markdownInput) {
+            markdownInput.value = res.markdown || '';
+        }
+        const renderedEl = document.getElementById('pr-review-rendered-html');
+        if (renderedEl) {
+            renderedEl.innerHTML = renderMarkdownBasic(res.markdown || '');
+        }
+
+        const canPublish = (res.pr_number || prReviewSelectedNumber) > 0;
+        if (publishBtn) publishBtn.style.display = canPublish ? 'inline-flex' : 'none';
+
+        if (targetStep) targetStep.style.display = 'none';
+        if (resultCard) resultCard.style.display = 'block';
+        setPRReviewStatusBanner('success', 'Analyse de la Pull Request terminée.');
+    } catch (err) {
+        setPRReviewStatusBanner('error', `Erreur lors de l'analyse : ${err.message || err}`);
+    } finally {
+        if (loading) loading.style.display = 'none';
+    }
+}
+
+async function submitPublishPRReview() {
+    if (!appApi || typeof appApi.PublishPRReview !== 'function') return;
+    const verdict = prReviewLastVerdict || 'comment';
+    const body = document.getElementById('pr-review-markdown-input')?.value?.trim() || '';
+    if (prReviewSelectedNumber <= 0) {
+        setPRReviewStatusBanner('error', 'Aucune Pull Request sélectionnée pour la publication.');
+        return;
+    }
+    if (!body) {
+        setPRReviewStatusBanner('error', 'Le contenu de la review ne peut pas être vide.');
+        return;
+    }
+    try {
+        const res = await appApi.PublishPRReview(prReviewSelectedNumber, verdict, body);
+        if (!res || res.success === false) {
+            setPRReviewStatusBanner('error', (res && res.error) || 'Échec de la publication sur GitHub.');
+            return;
+        }
+        setPRReviewStatusBanner('success', res.message || `Review publiée sur la PR #${prReviewSelectedNumber}.`);
+    } catch (err) {
+        setPRReviewStatusBanner('error', `Erreur de publication : ${err.message || err}`);
+    }
+}
+
+function resetPRReviewForm() {
+    prReviewSelectedNumber = 0;
+    const targetStep = document.getElementById('pr-review-target-step');
+    const resultCard = document.getElementById('pr-review-result-card');
+    const progressMeta = document.getElementById('pr-review-progress-meta');
+    if (targetStep) targetStep.style.display = 'block';
+    if (resultCard) resultCard.style.display = 'none';
+    if (progressMeta) progressMeta.textContent = '';
+    document.querySelectorAll('#pr-review-prs-list .pr-review-pr-card').forEach((el) => el.classList.remove('selected'));
+    setPRReviewStatusBanner('', '');
+}
+
+function initPRReviewEventListeners() {
+    document.getElementById('btn-pr-review-refresh')?.addEventListener('click', refreshPRReviewTargets);
+    document.getElementById('btn-pr-review-generate')?.addEventListener('click', generatePRReviewReport);
+    document.getElementById('btn-pr-review-publish')?.addEventListener('click', submitPublishPRReview);
+    document.getElementById('btn-pr-review-reset')?.addEventListener('click', resetPRReviewForm);
+    document.getElementById('pr-review-run-checks')?.addEventListener('change', (e) => {
+        const cmdGroup = document.getElementById('pr-review-check-cmd-group');
+        if (cmdGroup) {
+            cmdGroup.style.display = e.target.checked ? 'block' : 'none';
+        }
+    });
+    document.getElementById('btn-pr-review-copy')?.addEventListener('click', async () => {
+        const body = document.getElementById('pr-review-markdown-input')?.value || '';
+        if (!body) return;
+        try {
+            await navigator.clipboard.writeText(body);
+            showToast('Markdown de la review copié !', 'success');
+        } catch (_) {
+            showToast('Impossible de copier dans le presse-papiers.', 'error');
+        }
+    });
 }
 
 // =========================================================================

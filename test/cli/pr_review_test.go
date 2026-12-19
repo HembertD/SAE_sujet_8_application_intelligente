@@ -324,14 +324,14 @@ esac
 func TestPRReviewTargetLoadFailureAndGenerationCancellation(t *testing.T) {
 	loadFailure := &prReviewTestClient{targetsErr: errors.New("gh indisponible")}
 	app := newPRReviewTestApp(t, loadFailure)
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 	if rendered := stripANSI(app.View()); !strings.Contains(rendered, "gh indisponible") {
 		t.Fatalf("l'erreur de chargement des cibles devrait être visible :\n%s", rendered)
 	}
 
 	cancelClient := &prReviewTestClient{}
 	app = newPRReviewTestApp(t, cancelClient)
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
 	_ = sendKey(app, "enter")
 	if rendered := stripANSI(app.View()); !strings.Contains(rendered, "Génération") {
@@ -349,7 +349,7 @@ func TestPRReviewTargetLoadFailureAndGenerationCancellation(t *testing.T) {
 func TestPRReviewTargetCancellationDoesNotGenerate(t *testing.T) {
 	client := &prReviewTestClient{}
 	app := newPRReviewTestApp(t, client)
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 	runCmdDepth(t, app, sendKey(app, "down"), 0)
 	runCmdDepth(t, app, sendKey(app, "down"), 0)
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
@@ -365,7 +365,7 @@ func TestPRReviewViewerShowsGenerationExportAndPublicationErrors(t *testing.T) {
 	t.Run("erreur de génération", func(t *testing.T) {
 		client := &prReviewTestClient{reviewErr: errors.New("review backend refusée")}
 		app := newPRReviewTestApp(t, client)
-		runCmdDepth(t, app, sendKey(app, "6"), 0)
+		runCmdDepth(t, app, sendKey(app, "7"), 0)
 		runCmdDepth(t, app, sendKey(app, "enter"), 0)
 		runCmdDepth(t, app, sendKey(app, "enter"), 0)
 		if rendered := stripANSI(app.View()); !strings.Contains(rendered, "review backend refusée") {
@@ -386,7 +386,7 @@ func TestPRReviewViewerShowsGenerationExportAndPublicationErrors(t *testing.T) {
 			publishErr: errors.New("publication refusée"),
 		}
 		app := newPRReviewTestApp(t, client)
-		runCmdDepth(t, app, sendKey(app, "6"), 0)
+		runCmdDepth(t, app, sendKey(app, "7"), 0)
 		runCmdDepth(t, app, sendKey(app, "enter"), 0)
 		runCmdDepth(t, app, sendKey(app, "enter"), 0)
 		runCmdDepth(t, app, sendKey(app, "s"), 0)
@@ -432,7 +432,7 @@ func TestPRReviewViewerRejectsUnusableGenerationResults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &prReviewTestClient{review: tt.review}
 			app := newPRReviewTestApp(t, client)
-			runCmdDepth(t, app, sendKey(app, "6"), 0)
+			runCmdDepth(t, app, sendKey(app, "7"), 0)
 			runCmdDepth(t, app, sendKey(app, "enter"), 0)
 			runCmdDepth(t, app, sendKey(app, "enter"), 0)
 			if rendered := stripANSI(app.View()); !strings.Contains(rendered, tt.wantMessage) {
@@ -448,7 +448,7 @@ func TestPRReviewHomeAndTargetSelection(t *testing.T) {
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
 
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 	if rendered := stripANSI(app.View()); !strings.Contains(rendered, "PR #121") {
 		t.Fatalf("la liste des cibles PR devrait apparaître dans le studio :\n%s", rendered)
 	}
@@ -574,7 +574,7 @@ func TestPRReviewPublishConfirmationAcceptsEnter(t *testing.T) {
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
 
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
 	runCmdDepth(t, app, sendKey(app, "enter"), 0)
 	if rendered := stripANSI(app.View()); !strings.Contains(rendered, "PR #121") || !strings.Contains(rendered, "verdict : approve") {

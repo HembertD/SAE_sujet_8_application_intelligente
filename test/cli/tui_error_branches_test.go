@@ -333,7 +333,7 @@ func TestConfigCloudSaveAndPaletteNavigationAll(t *testing.T) {
 	}
 
 	// Assistant IA : navigation complète boutons étape 1 -> 2 -> 3 -> Précédent -> 2 -> Précédent -> 1 -> Annuler
-	runCmdDepth(t, app, sendKey(app, "7"), 0)
+	runCmdDepth(t, app, sendKey(app, "8"), 0)
 	sendKey(app, "enter") // étape 1
 	sendKey(app, "tab")
 	sendKey(app, "shift+tab")

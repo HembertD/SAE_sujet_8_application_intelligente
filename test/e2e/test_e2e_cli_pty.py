@@ -201,7 +201,7 @@ def test_cli_pty_commit_full_interactions_unstaged_to_apply(cli_binary: Path, tm
 
         # Quitter proprement avec [7]
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -288,7 +288,7 @@ def test_cli_pty_release_notes_select_commit_and_save_file(cli_binary: Path, tmp
         child.send("\r")
 
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -314,7 +314,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
     child = _spawn_cli(cli_binary, repo_dir, app_dir)
     try:
         child.expect("Menu Principal")
-        child.send("6\r")
+        child.send("7\r")
 
         # [T] Ping Ollama mocké
         child.expect("Actions de Configuration")
@@ -359,7 +359,7 @@ def test_cli_pty_config_ping_python_check_and_save_env(cli_binary: Path, tmp_pat
         child.expect("Actions de Configuration")
         child.send("R\r")
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -382,7 +382,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
     child = _spawn_cli(cli_binary, repo_dir, app_dir, trace_file=trace_file)
     try:
         child.expect("Menu Principal")
-        child.send("6\r")
+        child.send("7\r")
 
         # [L] Liste des modèles installés : le modèle courant est signalé
         child.expect("Actions de Configuration")
@@ -411,7 +411,7 @@ def test_cli_pty_config_choose_model_from_server_list(cli_binary: Path, tmp_path
         child.expect("Actions de Configuration")
         child.send("R\r")
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -440,7 +440,7 @@ def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) ->
     try:
         child.expect("Menu Principal")
         chunks.append(child.before or "")
-        child.send("6\r")
+        child.send("7\r")
 
         child.expect("Actions de Configuration")
         chunks.append(child.before or "")
@@ -475,7 +475,7 @@ def test_cli_pty_config_api_key_masked_echo(cli_binary: Path, tmp_path: Path) ->
         child.send("R\r")
         child.expect("Menu Principal")
         chunks.append(child.before or "")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
         chunks.append(child.before or "")
     finally:
@@ -503,7 +503,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_err.expect("Appuyez sur Entrée pour continuer")
         child_err.send("\r")
         child_err.expect("Menu Principal")
-        child_err.send("7\r")
+        child_err.send("8\r")
         child_err.expect(pexpect.EOF)
     finally:
         child_err.close()
@@ -529,7 +529,7 @@ def test_cli_pty_error_unreachable_and_retry_malformed_once(cli_binary: Path, tm
         child_ok.expect("Appuyez sur Entrée pour continuer")
         child_ok.send("\r")
         child_ok.expect("Menu Principal")
-        child_ok.send("7\r")
+        child_ok.send("8\r")
         child_ok.expect(pexpect.EOF)
     finally:
         child_ok.close()
@@ -566,7 +566,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child1.expect("Appuyez sur Entrée pour continuer")
         child1.send("\r")
         child1.expect("Menu Principal")
-        child1.send("7\r")
+        child1.send("8\r")
         child1.expect(pexpect.EOF)
     finally:
         child1.close()
@@ -608,7 +608,7 @@ def test_cli_pty_chained_pdf_image_large_into_release_notes(cli_binary: Path, tm
         child2.send("\r")
 
         child2.expect("Menu Principal")
-        child2.send("7\r")
+        child2.send("8\r")
         child2.expect(pexpect.EOF)
     finally:
         child2.close()
@@ -698,7 +698,7 @@ def test_cli_pty_select_commit_arrows_scroll_and_cancel(cli_binary: Path, tmp_pa
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -729,7 +729,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -758,7 +758,7 @@ def test_cli_pty_commit_with_real_push_and_mock_interface(cli_binary: Path, tmp_
         mock_child.expect("Appuyez sur Entrée pour continuer")
         mock_child.send("\r")
         mock_child.expect("Menu Principal")
-        mock_child.send("7\r")
+        mock_child.send("8\r")
         mock_child.expect(pexpect.EOF)
     finally:
         mock_child.close()
@@ -816,7 +816,7 @@ def test_cli_pty_main_flags_signal_and_selector_step2_cancel(cli_binary: Path, t
         child.expect("Appuyez sur Entrée pour continuer")
         child.send("\r")
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -911,7 +911,7 @@ def test_cli_pty_conflict_ai_resolution_then_merge_commit(cli_binary: Path, tmp_
         child.send("\r")
 
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -974,7 +974,7 @@ def test_cli_pty_conflict_blocks_commit_then_take_side_and_abort(cli_binary: Pat
         child.send("\r")
 
         child.expect("Menu Principal")
-        child.send("7\r")
+        child.send("8\r")
         child.expect(pexpect.EOF)
     finally:
         child.close()
@@ -1004,8 +1004,8 @@ def test_cli_pty_bubbletea_fullscreen_app_end_to_end(cli_binary: Path, tmp_path:
         child.send("\x1b")
         time.sleep(0.15)
 
-        # 3. Ouverture de [7] Configuration -> [T] Ping -> Esc -> [R] Accueil
-        child.send("7")
+        # 3. Ouverture de [8] Configuration -> [T] Ping -> Esc -> [R] Accueil
+        child.send("8")
         child.expect("Choisissez un parcours")
         child.send("t")
         child.expect("Serveur :")

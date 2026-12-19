@@ -14,7 +14,7 @@ func newReadyConfigApp(t *testing.T, devMode bool, w, h int) *tui.AppModel {
 	app := tui.NewAppWithAppRoot(bridge.NewBackendClient(".", true, true), devMode, t.TempDir())
 	app.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	runCmdDepth(t, app, app.Init(), 0)
-	runCmdDepth(t, app, sendKey(app, "7"), 0)
+	runCmdDepth(t, app, sendKey(app, "8"), 0)
 	return app
 }
 

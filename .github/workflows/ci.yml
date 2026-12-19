@@ -397,7 +397,7 @@ jobs:
           JSCOV_DIR: ${{ runner.temp }}/jscov
         run: |
           mkdir -p "$GOCOVERDIR" "$JSCOV_DIR"
-          python -m pytest -n auto test/e2e/test_e2e_gui_playwright.py -m e2e -v
+          python -m pytest -n 2 test/e2e/test_e2e_gui_playwright.py -m e2e -v
 
       - name: Publish GUI Go and JS coverage summary
         run: |

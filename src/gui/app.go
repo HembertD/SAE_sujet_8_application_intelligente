@@ -894,6 +894,61 @@ func (a *App) CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, er
 	return res, err
 }
 
+// ListReviewTargets récupère les Pull Requests ouvertes et les branches candidates
+// pour lancer une review de code assistée par IA.
+func (a *App) ListReviewTargets() (*models.ReviewTargetsResponse, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	return client.ListReviewTargets()
+}
+
+// GeneratePRReview lance l'analyse et la génération du rapport de review de Pull Request
+// via le backend en émettant les événements de progression (contexte "pr-review").
+func (a *App) GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	opts.UseWorktree = true
+	res, err := client.GeneratePRReviewWithProgress(opts, func(p models.GenerationProgress) {
+		a.emitProgress("pr-review", p)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// PublishPRReview publie le rapport de review sur GitHub via gh pour une Pull Request donnée.
+func (a *App) PublishPRReview(prNumber int, verdict, body string) (*models.ActionResult, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	if prNumber <= 0 {
+		return nil, fmt.Errorf("le numéro de Pull Request doit être strictement positif")
+	}
+	if strings.TrimSpace(verdict) == "" {
+		return nil, fmt.Errorf("le verdict de la review est obligatoire")
+	}
+	if strings.TrimSpace(body) == "" {
+		return nil, fmt.Errorf("le contenu de la review est obligatoire")
+	}
+	res, err := client.PublishPRReview(prNumber, verdict, body)
+	if err == nil && res != nil && res.Success {
+		notifications.NotifySuccess(fmt.Sprintf("Review publiée sur la Pull Request #%d !", prNumber))
+	}
+	return res, err
+}
+
 // GetSystemSpecs renvoie des métriques matérielles et d'exécution du système.
 func (a *App) GetSystemSpecs() map[string]interface{} {
 	var mem stdRuntime.MemStats

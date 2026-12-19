@@ -57,6 +57,10 @@
                     <span class="nav-icon">🚀</span>
                     <span class="nav-label">Pull Request</span>
                 </button>
+                <button class="nav-item" data-tab="pr-review">
+                    <span class="nav-icon">🔍</span>
+                    <span class="nav-label">Review PR</span>
+                </button>
                 <button class="nav-item" data-tab="sprint-report">
                     <span class="nav-icon">📋</span>
                     <span class="nav-label">Compte rendu de sprint</span>
@@ -1128,6 +1132,139 @@
                                     <div class="banner-content">
                                         <span class="banner-icon" id="pr-status-icon">ℹ️</span>
                                         <div class="banner-text" id="pr-status-text"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET : REVIEW DE PULL REQUEST                           -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-pr-review">
+                    <div class="merge-view-container">
+                        <!-- Bandeau d'état (gh indisponible / non authentifié) -->
+                        <div class="banner-alert banner-alert-danger" id="pr-review-gh-warning" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">⚠️</span>
+                                <div class="banner-text" id="pr-review-gh-warning-text"></div>
+                            </div>
+                        </div>
+
+                        <div class="panel">
+                            <div class="panel-header">
+                                <h2 class="panel-title">🔍 Review de Pull Request</h2>
+                                <div class="panel-actions">
+                                    <button class="btn btn-secondary btn-sm" id="btn-pr-review-refresh">↻ Rafraîchir</button>
+                                </div>
+                            </div>
+                            <div class="panel-body">
+                                <!-- Indicateur de chargement IA / analyse -->
+                                <div class="pr-review-loading-box" id="pr-review-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text" id="pr-review-loading-text">Analyse de la Pull Request en cours...</p>
+                                    <span id="pr-review-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                </div>
+
+                                <!-- Étape 1 : Choix de la cible (PR ouverte ou comparaison de branches) -->
+                                <div class="merge-step-card" id="pr-review-target-step">
+                                    <div class="merge-step-title">Choisir la cible à reviewer</div>
+
+                                    <div class="form-group">
+                                        <label>Pull Requests ouvertes (via <code>gh</code>) — cliquez pour analyser :</label>
+                                        <div class="pr-review-pr-list" id="pr-review-prs-list">
+                                            <div class="empty-state">Chargement des Pull Requests...</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pr-review-divider">ou comparer deux branches</div>
+
+                                    <div class="pr-review-branch-grid">
+                                        <div>
+                                            <label for="pr-review-base-select">Branche de base :</label>
+                                            <select id="pr-review-base-select" class="form-control">
+                                                <option value="">— Sélectionner —</option>
+                                            </select>
+                                        </div>
+                                        <div class="pr-review-branch-arrow" aria-hidden="true">←</div>
+                                        <div>
+                                            <label for="pr-review-head-select">Branche à analyser (head) :</label>
+                                            <select id="pr-review-head-select" class="form-control">
+                                                <option value="">— Sélectionner —</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="pr-review-options-box">
+                                        <div class="switch-row" style="margin-bottom: 10px;">
+                                            <div>
+                                                <div class="switch-title">Exécuter les vérifications (tests / linter)</div>
+                                                <div class="switch-desc">Lance une commande de validation avant le verdict de l'IA.</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="pr-review-run-checks"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+
+                                        <div class="form-group" id="pr-review-check-cmd-group" style="display: none; margin-bottom: 0;">
+                                            <label for="pr-review-check-cmd">Commande de vérification (optionnel) :</label>
+                                            <input type="text" id="pr-review-check-cmd" class="form-control font-mono" placeholder="Ex: make test ou pytest"/>
+                                        </div>
+                                    </div>
+
+                                    <div class="merge-confirm-bar">
+                                        <button class="btn btn-primary" id="btn-pr-review-generate">🔍 Lancer la review</button>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 2 : Résultat de la review & publication -->
+                                <div class="merge-step-card" id="pr-review-result-card" style="display: none;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+                                        <div class="merge-step-title" style="margin-bottom: 0;">Rapport de review : <span id="pr-review-result-target" class="font-mono">...</span></div>
+                                        <span id="pr-review-verdict-badge" class="badge badge-info">COMMENT</span>
+                                    </div>
+
+                                    <div class="pr-review-summary-box" id="pr-review-summary"></div>
+
+                                    <div class="pr-review-findings-grid">
+                                        <div class="pr-review-finding-card pr-review-finding-blocking" id="pr-review-blocking-group" style="display: none;">
+                                            <h4>🛑 Points bloquants</h4>
+                                            <ul id="pr-review-blocking"></ul>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group" id="pr-review-check-summary-group" style="display: none;">
+                                        <label>🧪 Résultat des vérifications :</label>
+                                        <div id="pr-review-check-summary" class="pr-review-check-bar font-mono"></div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <div class="rn-preview-tabs">
+                                            <button type="button" class="subtab-btn active" data-subtab="pr-review-preview">Rendu Formaté</button>
+                                            <button type="button" class="subtab-btn" data-subtab="pr-review-raw">Markdown Brut</button>
+                                        </div>
+
+                                        <div class="rn-subtab-content active" id="pr-review-subtab-preview">
+                                            <div class="markdown-body" id="pr-review-rendered-html"></div>
+                                        </div>
+                                        <div class="rn-subtab-content" id="pr-review-subtab-raw">
+                                            <textarea id="pr-review-markdown-input" class="form-control font-mono" rows="12"></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div class="merge-confirm-bar">
+                                        <button class="btn btn-success" id="btn-pr-review-publish" style="display: none;">📤 Publier sur GitHub</button>
+                                        <button class="btn btn-secondary" id="btn-pr-review-copy">📋 Copier le Markdown</button>
+                                        <button class="btn btn-ghost" id="btn-pr-review-reset">← Nouvelle review</button>
+                                    </div>
+                                </div>
+
+                                <div class="banner-alert" id="pr-review-status-banner" style="display: none; margin-top: 14px;">
+                                    <div class="banner-content">
+                                        <span class="banner-icon" id="pr-review-status-icon">ℹ️</span>
+                                        <div class="banner-text" id="pr-review-status-text"></div>
                                     </div>
                                 </div>
                             </div>

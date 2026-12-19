@@ -388,8 +388,8 @@ def test_gui_dashboard_navigation_shortcuts_theme_and_accents(
         assert "active" in (btn.get_attribute("class") or "")
         assert pg.evaluate("() => localStorage.getItem('gitelligence_accent')") == color
 
-    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+8
-    expected_tabs = ("dashboard", "commit", "release-notes", "merge", "pr", "sprint-report", "conflicts", "config")
+    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+9
+    expected_tabs = ("dashboard", "commit", "release-notes", "merge", "pr", "pr-review", "sprint-report", "conflicts", "config")
     for idx, tab in enumerate(expected_tabs, start=1):
         pg.keyboard.press(f"Control+{idx}")
         assert pg.locator(f"#view-{tab}").is_visible(), f"Ctrl+{idx} n'a pas ouvert #view-{tab}"
@@ -1811,3 +1811,343 @@ def test_gui_merge_rebase_flow_and_diagnostics(
         assert errors == [], f"Erreurs JS dans Merge / Rebase : {errors}"
     finally:
         _close_page(context, cdp)
+
+
+def test_gui_pr_review_flow_and_error_branches(mock_page) -> None:
+    """Couvre l'onglet Review PR : cartes PR, verdict, checks, onglets Markdown, publication et erreurs."""
+    pg, errors = mock_page
+    if True:
+        # 1. Chargement nominal avec une PR ouverte
+        pg.route(
+            "**/api/call/ListReviewTargets",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "gh_available": True,
+                        "gh_warning": "",
+                        "current_branch": "feat/pr-review-gui-154",
+                        "recommended_base": "dev",
+                        "local_branches": ["dev", "main", "feat/pr-review-gui-154"],
+                        "remote_branches": ["origin/dev", "origin/main"],
+                        "prs": [
+                            {
+                                "number": 154,
+                                "title": "feat(gui): ajouter la review de PR",
+                                "author": "MaxenceLAURENCE",
+                                "base_ref": "dev",
+                                "head_ref": "feat/pr-review-gui-154",
+                                "url": "https://github.com/example/repo/pull/154",
+                            }
+                        ],
+                    }
+                }),
+            ),
+        )
+        pg.route(
+            "**/api/call/GeneratePRReview",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "pr_number": 154,
+                        "base_ref": "dev",
+                        "head_ref": "feat/pr-review-gui-154",
+                        "commit_count": 3,
+                        "summary": "Review complète sans bloquant.",
+                        "blocking_issues": ["Manque un test de bord"],
+                        "verdict": "approve",
+                        "markdown": "## Résumé\n\nTout est propre.",
+                        "check_summary": {
+                            "command": "pytest",
+                            "exit_code": 0,
+                            "passed": True,
+                            "output": "20 passed",
+                        },
+                    }
+                }),
+            ),
+        )
+        pg.route(
+            "**/api/call/PublishPRReview",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"result": {"success": True, "message": "Review publiée !"}}),
+            ),
+        )
+
+        pg.locator(".nav-item[data-tab='pr-review']").click()
+        assert pg.locator("#view-pr-review").is_visible()
+        pg.wait_for_selector("#pr-review-prs-list .pr-review-pr-card", timeout=5000)
+        assert "#154" in pg.locator("#pr-review-prs-list").inner_text()
+
+        # Activation des vérifications (affiche le champ de commande)
+        pg.evaluate("""() => {
+            const cb = document.getElementById('pr-review-run-checks');
+            cb.checked = true;
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        assert pg.locator("#pr-review-check-cmd-group").is_visible()
+        pg.locator("#pr-review-check-cmd").fill("pytest -q")
+
+        # Clic sur la carte PR -> lance immédiatement la review
+        pg.locator("#pr-review-prs-list .pr-review-pr-card").first.click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-result-card')?.style.display === 'block'",
+            timeout=5000,
+        )
+        assert "PR #154" in pg.locator("#pr-review-result-target").inner_text()
+        assert pg.locator("#pr-review-verdict-badge").inner_text().strip() == "APPROVE"
+        assert "Manque un test de bord" in pg.locator("#pr-review-blocking").inner_text()
+        assert "SUCCÈS" in pg.locator("#pr-review-check-summary").inner_text()
+
+        # Bascule Markdown Brut -> édition -> retour Rendu Formaté
+        pg.locator("#view-pr-review .subtab-btn[data-subtab='pr-review-raw']").click()
+        assert pg.locator("#pr-review-subtab-raw").is_visible()
+        pg.locator("#pr-review-markdown-input").fill("## Edité\n\nContenu modifié.")
+        pg.locator("#view-pr-review .subtab-btn[data-subtab='pr-review-preview']").click()
+        assert "Contenu modifié." in pg.locator("#pr-review-rendered-html").inner_text()
+
+        # Copie et publication sur GitHub
+        pg.locator("#btn-pr-review-copy").click()
+        pg.locator("#btn-pr-review-publish").click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-status-banner')?.textContent?.includes('Review publiée')",
+            timeout=5000,
+        )
+
+        # Publication avec contenu vide -> erreur
+        pg.locator("#view-pr-review .subtab-btn[data-subtab='pr-review-raw']").click()
+        pg.locator("#pr-review-markdown-input").fill("   ")
+        pg.locator("#btn-pr-review-publish").click()
+        assert "ne peut pas être vide" in pg.locator("#pr-review-status-text").inner_text()
+
+        # Reset -> retour au formulaire
+        pg.locator("#btn-pr-review-reset").click()
+        assert pg.locator("#pr-review-target-step").is_visible()
+
+        # Publication sans PR sélectionnée -> erreur
+        pg.evaluate("() => document.getElementById('btn-pr-review-publish')?.click()")
+
+        # 2. Branches request_changes et comment + erreur de génération
+        pg.unroute("**/api/call/GeneratePRReview")
+        pg.route(
+            "**/api/call/GeneratePRReview",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "pr_number": 0,
+                        "base_ref": "dev",
+                        "head_ref": "main",
+                        "summary": "Modifications requises.",
+                        "blocking_issues": [],
+                        "verdict": "request_changes",
+                        "markdown": "## Changes",
+                        "check_summary": {
+                            "command": "pytest",
+                            "exit_code": 1,
+                            "passed": False,
+                            "output": "1 failed",
+                        },
+                    }
+                }),
+            ),
+        )
+        pg.locator("#btn-pr-review-generate").click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-result-card')?.style.display === 'block'",
+            timeout=5000,
+        )
+        assert pg.locator("#pr-review-verdict-badge").inner_text().strip() == "REQUEST_CHANGES"
+        assert "ÉCHEC" in pg.locator("#pr-review-check-summary").inner_text()
+        assert not pg.locator("#btn-pr-review-publish").is_visible()
+        pg.locator("#btn-pr-review-reset").click()
+
+        # 3. Erreur si base/head manquants
+        pg.locator("#pr-review-base-select").select_option("")
+        pg.locator("#btn-pr-review-generate").click()
+        assert "sélectionner une branche" in pg.locator("#pr-review-status-text").inner_text()
+
+        # 4. ListReviewTargets : gh indisponible + aucune PR
+        pg.unroute("**/api/call/ListReviewTargets")
+        pg.route(
+            "**/api/call/ListReviewTargets",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "gh_available": False,
+                        "gh_warning": "gh absent",
+                        "local_branches": ["dev", "main"],
+                        "remote_branches": [],
+                        "prs": [],
+                    }
+                }),
+            ),
+        )
+        pg.locator("#btn-pr-review-refresh").click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-gh-warning')?.style.display === 'flex'",
+            timeout=5000,
+        )
+        assert "Aucune Pull Request ouverte" in pg.locator("#pr-review-prs-list").inner_text()
+
+        # 5. ListReviewTargets : échec backend et exception réseau
+        pg.unroute("**/api/call/ListReviewTargets")
+        pg.route(
+            "**/api/call/ListReviewTargets",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"result": {"success": False, "error": "refus backend"}}),
+            ),
+        )
+        pg.locator("#btn-pr-review-refresh").click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-status-text')?.textContent?.includes('refus backend')",
+            timeout=5000,
+        )
+
+        pg.unroute("**/api/call/ListReviewTargets")
+        pg.route("**/api/call/ListReviewTargets", lambda route: route.abort())
+        pg.locator("#btn-pr-review-refresh").click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-status-text')?.textContent?.includes('Erreur lors du chargement')",
+            timeout=5000,
+        )
+
+        pg.unroute("**/api/call/ListReviewTargets")
+        pg.unroute("**/api/call/GeneratePRReview")
+        pg.unroute("**/api/call/PublishPRReview")
+        assert errors == [], f"Erreurs JS dans Review PR : {errors}"
+
+
+def test_gui_pr_creation_and_sprint_report_flows(mock_page) -> None:
+    """Couvre les onglets Pull Request et Compte rendu de sprint pour la couverture JS."""
+    pg, errors = mock_page
+    if True:
+        # --- Onglet Pull Request (#view-pr) ---
+        pg.route(
+            "**/api/call/ListPRBranches",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "current_branch": "feat/demo",
+                        "is_pushed": True,
+                        "default_base": "dev",
+                        "base_branches": ["dev", "main"],
+                        "gh_available": True,
+                        "gh_authenticated": True,
+                    }
+                }),
+            ),
+        )
+        pg.route(
+            "**/api/call/GeneratePR",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "title": "feat: demo pr",
+                        "body": "## Contexte\n\nDemo.",
+                        "base_branch": "dev",
+                        "head_branch": "feat/demo",
+                        "commit_count": 2,
+                    }
+                }),
+            ),
+        )
+        pg.route(
+            "**/api/call/CreatePR",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "url": "https://github.com/example/repo/pull/42",
+                        "draft": False,
+                        "message": "PR créée !",
+                    }
+                }),
+            ),
+        )
+        pg.locator(".nav-item[data-tab='pr']").click()
+        pg.wait_for_selector("#pr-branches-list .merge-branch-item", timeout=5000)
+        pg.locator("#pr-branches-list .merge-branch-item").first.click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-review-card')?.style.display === 'block'",
+            timeout=5000,
+        )
+        pg.locator("#pr-feedback").fill("Plus concis")
+        pg.locator("#btn-pr-generate").click()
+        pg.wait_for_timeout(150)
+        pg.locator("#btn-pr-create").click()
+        pg.wait_for_function(
+            "() => document.getElementById('pr-status-banner')?.style.display !== 'none'",
+            timeout=5000,
+        )
+        pg.locator("#btn-pr-reset").click()
+        pg.unroute("**/api/call/ListPRBranches")
+        pg.unroute("**/api/call/GeneratePR")
+        pg.unroute("**/api/call/CreatePR")
+
+        # --- Onglet Compte rendu de sprint (#view-sprint-report) ---
+        pg.route(
+            "**/api/call/GetSprintReport",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "sprint_number": 3,
+                        "since": "2026-12-01",
+                        "until": "2026-12-08",
+                        "commit_count": 4,
+                        "markdown": "# Sprint 3\n\n- Tâche réalisée",
+                    }
+                }),
+            ),
+        )
+        pg.route(
+            "**/api/call/SaveSprintReportMarkdown",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"result": None}),
+            ),
+        )
+        pg.locator(".nav-item[data-tab='sprint-report']").click()
+        assert pg.locator("#view-sprint-report").is_visible()
+        pg.locator("#sr-number-input").fill("3")
+        pg.locator("#sr-generate-btn").click()
+        pg.wait_for_function(
+            "() => document.getElementById('sr-raw-markdown')?.value?.includes('Sprint 3')",
+            timeout=5000,
+        )
+        pg.locator("#view-sprint-report .subtab-btn[data-subtab='sr-raw']").click()
+        assert pg.locator("#sr-subtab-raw").is_visible()
+        pg.locator("#view-sprint-report .subtab-btn[data-subtab='sr-preview']").click()
+        pg.evaluate("() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true }); }")
+        pg.locator("#sr-copy-btn").click()
+        pg.locator("#sr-save-file-btn").click()
+        pg.unroute("**/api/call/GetSprintReport")
+        pg.unroute("**/api/call/SaveSprintReportMarkdown")
+
+        assert errors == [], f"Erreurs JS dans PR / Sprint Report : {errors}"

@@ -43,7 +43,7 @@ func TestConfigUltraLoadingMessagesDockerActiveAndAllButtons(t *testing.T) {
 	app := tui.NewAppWithAppRoot(&dockerActiveStubClient{BackendClient: bridge.NewBackendClient(".", true, true)}, true, t.TempDir())
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
-	runCmdDepth(t, app, sendKey(app, "7"), 0)
+	runCmdDepth(t, app, sendKey(app, "8"), 0)
 	_ = app.View()
 
 	// Rendre cfgModeLoading pour chaque label (loadingMessage)
@@ -142,7 +142,7 @@ func TestCommitConflictReleaseNotesAllButtonsAndKeys(t *testing.T) {
 	sendKey(app, "enter")
 	sendKey(app, "down")
 	_ = sendKey(app, "enter") // reste en rnGenerating
-	sendKey(app, "7")
+	sendKey(app, "8")
 	sendKey(app, "ctrl+o") // popup avec "[2] Release Notes"
 	if out := stripANSI(app.View()); !strings.Contains(out, "Release Notes") {
 		t.Fatalf("popup doit mentionner Release Notes :\n%s", out)
@@ -163,7 +163,7 @@ func TestCommitConflictReleaseNotesAllButtonsAndKeys(t *testing.T) {
 	runCmdDepth(t, app, sendKey(app, "3"), 0)
 	sendKey(app, "enter")
 	_ = sendKey(app, "i") // reste en cfGenerating
-	sendKey(app, "7")
+	sendKey(app, "8")
 	sendKey(app, "ctrl+o") // popup avec "[3] Conflits"
 	if out := stripANSI(app.View()); !strings.Contains(out, "Conflits") {
 		t.Fatalf("popup doit mentionner Conflits :\n%s", out)
@@ -264,7 +264,7 @@ func TestDockerPrepProgressBarReadyAndErrorViews(t *testing.T) {
 	app := tui.NewAppWithAppRoot(&dockerActiveStubClient{BackendClient: bridge.NewBackendClient(".", true, true)}, false, appDir)
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
-	runCmdDepth(t, app, sendKey(app, "7"), 0)
+	runCmdDepth(t, app, sendKey(app, "8"), 0)
 
 	// Modale Docker : runCmdAll exécute dockerStatusMsg -> loadDockerLogsCmd -> dockerLogsLoadedMsg !
 	runCmdAll(t, app, sendKey(app, "d"), 3)
@@ -336,7 +336,7 @@ func TestConfigSaveErrorsAndModelPickerKeys(t *testing.T) {
 	app := tui.NewAppWithAppRoot(&failingSaveConfigClient{BackendClient: bridge.NewBackendClient(".", true, true)}, true, t.TempDir())
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
-	runCmdDepth(t, app, sendKey(app, "7"), 0)
+	runCmdDepth(t, app, sendKey(app, "8"), 0)
 
 	// 1. Erreur sauvegarde Docker toggle
 	runCmdDepth(t, app, sendKey(app, "d"), 0)
@@ -638,7 +638,7 @@ func TestConfigPingNoModelsAndProviderSaveError(t *testing.T) {
 	app := tui.NewAppWithAppRoot(stub, true, t.TempDir())
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
-	runCmdDepth(t, app, sendKey(app, "7"), 0)
+	runCmdDepth(t, app, sendKey(app, "8"), 0)
 
 	// [L] Modèle quand le serveur répond 0 modèle -> bascule en saisie manuelle
 	runCmdAll(t, app, sendKey(app, "l"), 2)

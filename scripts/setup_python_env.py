@@ -73,6 +73,13 @@ def main() -> None:
         check=True,
     )
 
+    if args.dev:
+        print("Installation du navigateur Chromium pour Playwright...")
+        subprocess.run(
+            [str(venv_python), "-m", "playwright", "install", "chromium"],
+            check=True,
+        )
+
     print(f"\nEnvironnement prêt : {venv_python}")
     print("Le pont Go détecte automatiquement cet environnement (.venv à la racine).")
     print("Pour forcer un autre interpréteur, renseigne PYTHON_BIN dans le .env.")

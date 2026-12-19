@@ -473,3 +473,150 @@ func TestShowCreatePRFlowClassicEdgeCases(t *testing.T) {
 		}
 	})
 }
+
+func TestPRStudioExtraStatesCoverage(t *testing.T) {
+	// Test du rendu des modales (feedback, titre, confirmation draft) et états d'attente
+	c := &prFrontendTestClient{
+		branches: &models.PRBranchesResponse{
+			Success: true, CurrentBranch: "feat/cov", IsPushed: true,
+			DefaultBase: "dev", BaseBranches: []string{"dev"},
+			GHAvailable: false, GHError: "",
+		},
+	}
+	app := newPRTestApp(t, c)
+	runCmdDepth(t, app, sendKey(app, "6"), 0)
+
+	// Rendu prSelectBase avec avertissement gh par défaut (GHError vide)
+	if out := stripANSI(app.View()); !strings.Contains(out, "indisponible") {
+		t.Fatalf("avertissement gh par défaut attendu :\n%s", out)
+	}
+	// Curseur sur "Annuler"
+	sendKey(app, "down")
+	if out := stripANSI(app.View()); !strings.Contains(out, "Annuler") {
+		t.Fatalf("option Annuler attendue :\n%s", out)
+	}
+	// Retour sur "dev" puis génération
+	sendKey(app, "up")
+	runCmdDepth(t, app, sendKey(app, "enter"), 0)
+
+	// Ouverture et rendu de prFeedbackModal
+	sendKey(app, "r")
+	if out := stripANSI(app.View()); !strings.Contains(out, "consigne") {
+		t.Fatalf("modale feedback attendue :\n%s", out)
+	}
+	sendKey(app, "esc")
+
+	// Ouverture et rendu de prTitleModal
+	sendKey(app, "t")
+	if out := stripANSI(app.View()); !strings.Contains(out, "Éditer le titre") {
+		t.Fatalf("modale titre attendue :\n%s", out)
+	}
+	sendKey(app, "esc")
+
+	// Ouverture et rendu de prConfirmCreate en mode draft
+	sendKey(app, "d")
+	if out := stripANSI(app.View()); !strings.Contains(out, "draft") {
+		t.Fatalf("modale de confirmation draft attendue :\n%s", out)
+	}
+	// Bascule confirmYes via left/right
+	sendKey(app, "left")
+	_ = app.View()
+	sendKey(app, "right")
+	_ = app.View()
+	sendKey(app, "esc")
+
+	// Erreurs sans err Go (res.Error) sur createPR
+	cNoMsg := &prFrontendTestClient{
+		createRes: &models.CreatePRResponse{Success: true, URL: "", Message: ""},
+	}
+	app2 := newPRTestApp(t, cNoMsg)
+	runCmdDepth(t, app2, sendKey(app2, "6"), 0)
+	runCmdDepth(t, app2, sendKey(app2, "enter"), 0)
+	sendKey(app2, "v")
+	runCmdDepth(t, app2, sendKey(app2, "y"), 0)
+	if out := stripANSI(app2.View()); !strings.Contains(out, "créée avec succès") {
+		t.Fatalf("message de succès par défaut attendu :\n%s", out)
+	}
+
+	cErrMsg := &prFrontendTestClient{
+		createRes: &models.CreatePRResponse{Success: false, Error: "refus github"},
+	}
+	app3 := newPRTestApp(t, cErrMsg)
+	runCmdDepth(t, app3, sendKey(app3, "6"), 0)
+	runCmdDepth(t, app3, sendKey(app3, "enter"), 0)
+	sendKey(app3, "v")
+	runCmdDepth(t, app3, sendKey(app3, "y"), 0)
+	if out := stripANSI(app3.View()); !strings.Contains(out, "refus github") {
+		t.Fatalf("erreur res.Error attendue :\n%s", out)
+	}
+
+	// Erreur de génération via proposal.Error (sans err Go)
+	cGenResErr := &prFrontendTestClient{
+		proposal: &models.PRProposal{Success: false, Error: "prop invalide"},
+	}
+	app4 := newPRTestApp(t, cGenResErr)
+	runCmdDepth(t, app4, sendKey(app4, "6"), 0)
+	runCmdDepth(t, app4, sendKey(app4, "enter"), 0)
+	if out := stripANSI(app4.View()); !strings.Contains(out, "prop invalide") {
+		t.Fatalf("erreur proposal.Error attendue :\n%s", out)
+	}
+}
+
+func TestShowCreatePRFlowClassicPushAndBranches(t *testing.T) {
+	ui.SetNotificationsEnabled(false)
+	defer ui.SetNotificationsEnabled(true)
+
+	t.Run("branche non poussée : refus push puis succès push", func(t *testing.T) {
+		c := &prFrontendTestClient{
+			branches: &models.PRBranchesResponse{
+				Success: true, CurrentBranch: "feat/unpushed", IsPushed: false,
+				DefaultBase: "dev", BaseBranches: []string{"dev"},
+				GHAvailable: true, GHAuthenticated: true,
+			},
+			pushRes:   &models.ActionResult{Success: true, Message: "Push OK"},
+			createRes: &models.CreatePRResponse{Success: true, Message: "PR créée sans URL"},
+		}
+		// Choix 1 (dev) -> n (refus push initial) -> V -> n (refus push) -> V -> o (push) -> o (confirm) -> enter
+		input := strings.Join([]string{"1", "n", "V", "n", "V", "o", "o", ""}, "\n") + "\n"
+		out := captureStdout(t, func() {
+			views.ShowCreatePRFlow(bufio.NewReader(strings.NewReader(input)), c, nil)
+		})
+		if !strings.Contains(out, "doit être poussée") || !strings.Contains(out, "Push OK") || !strings.Contains(out, "PR créée sans URL") {
+			t.Fatalf("scénario push classique incomplet :\n%s", out)
+		}
+	})
+
+	t.Run("branche non poussée : échec du push", func(t *testing.T) {
+		c := &prFrontendTestClient{
+			branches: &models.PRBranchesResponse{
+				Success: true, CurrentBranch: "feat/unpushed", IsPushed: false,
+				DefaultBase: "dev", BaseBranches: []string{"dev"},
+				GHAvailable: true, GHAuthenticated: true,
+			},
+			pushRes: &models.ActionResult{Success: false, Error: "remote rejeté"},
+		}
+		// Choix 1 (dev) -> n (refus push initial) -> V -> o (tente push et échoue) -> enter
+		input := strings.Join([]string{"1", "n", "V", "o", ""}, "\n") + "\n"
+		out := captureStdout(t, func() {
+			views.ShowCreatePRFlow(bufio.NewReader(strings.NewReader(input)), c, nil)
+		})
+		if !strings.Contains(out, "remote rejeté") {
+			t.Fatalf("erreur échec du push attendue :\n%s", out)
+		}
+	})
+
+	t.Run("régénération avec feedback vide", func(t *testing.T) {
+		c := &prFrontendTestClient{
+			genErr:    errors.New("panne llm"),
+			createRes: &models.CreatePRResponse{Success: false, Error: "gh refuse"},
+		}
+		// Choix 1 -> R (feedback vide) -> A
+		input := strings.Join([]string{"1", "R", "", "A", ""}, "\n") + "\n"
+		out := captureStdout(t, func() {
+			views.ShowCreatePRFlow(bufio.NewReader(strings.NewReader(input)), c, nil)
+		})
+		if !strings.Contains(out, "Régénération de la Pull Request") {
+			t.Fatalf("régénération attendue :\n%s", out)
+		}
+	})
+}

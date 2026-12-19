@@ -68,18 +68,38 @@ Installez d'abord les dépendances de développement dans l'environnement utilis
 .venv/bin/python -m pip install -r requirements-dev.txt
 ```
 
+La dépendance Python Playwright est incluse dans `requirements-dev.txt`. Installez aussi Chromium une fois par environnement de développement (le navigateur n'est pas installé par pip) :
+
+```bash
+.venv/bin/python -m playwright install chromium
+```
+
 Un `Makefile` à la racine regroupe les commandes standard :
 
 ```bash
-# Couverture Python (unitaires + E2E + sous-processus) et Go (unitaires + binaire E2E)
+# Couverture complète Python, Go et JS (unitaires + E2E)
 make coverage
 
+# Couverture locale rapide Python + Go, sans tests E2E ni rapport JS
+make coverage-quick
+
+# Étapes indépendantes, également appelées dans l'ordre par make coverage
+make coverage-py      # tests unitaires Python, sans e2e ni slow
+make coverage-go      # tests unitaires Go CLI et GUI
+make coverage-e2e     # E2E hors Playwright GUI
+make coverage-js
+make coverage-report  # synthèse des données collectées par les étapes précédentes
+
 # Uniquement Python (avec lignes manquantes)
-COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" .venv/bin/pytest -m "not slow" --cov=src/git_commit_release_notes_generator --cov-report=term-missing
+COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" .venv/bin/pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-report=term-missing
 
 # Tests lents contre le vrai serveur Ollama
 .venv/bin/pytest -m slow -q
 ```
+
+`make coverage` compile le frontend une seule fois puis exécute en parallèle les étapes Python unitaire, Go unitaire (`test/cli`, `src/gui`, `src/bridge`), E2E hors GUI et Playwright GUI/JS (avec `pytest-xdist`, configurable via `PYTEST_WORKERS=4`, `E2E_WORKERS=4` et `PLAYWRIGHT_WORKERS=4`), avant de fusionner les fichiers de couverture Python (`coverage combine`) et d'afficher les totaux Python, Go et JS. `make coverage-quick` exécute en parallèle les tests unitaires Python et Go sans les E2E : il est adapté aux itérations locales rapides mais ne représente pas la couverture complète. La cible dédiée `make coverage-js` exécute les tests Playwright et exige Playwright, Chromium et des traces V8.
+
+Toutes les cibles `coverage-*` neutralisent les notifications système, y compris dans les binaires lancés par les scénarios E2E. Les tests qui injectent un expéditeur factice continuent de tester le comportement des notifications.
 
 `pytest` sans option exclut désormais les tests `slow` et `e2e` (`pytest.ini`) : c'est la commande rapide à lancer avant de pousser. `make test-e2e` exécute la suite E2E complète.
 

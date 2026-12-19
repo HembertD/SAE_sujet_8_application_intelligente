@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"gitelligence-bridge/notifications"
 )
 
 type rpcRequest struct {
@@ -29,6 +31,7 @@ type rpcResponse struct {
 
 // runHTTPServer expose le frontend compilé et les méthodes App via HTTP pour les tests E2E Playwright.
 func runHTTPServer(app *App, embeddedAssets embed.FS, listenAddr string) error {
+	useNoopNotificationSender()
 	app.startup(context.Background())
 
 	distFS, err := fs.Sub(embeddedAssets, "frontend/dist")
@@ -65,6 +68,12 @@ func runHTTPServer(app *App, embeddedAssets embed.FS, listenAddr string) error {
 		return nil
 	}
 	return err
+}
+
+func useNoopNotificationSender() {
+	notifications.SetNotifySender(func(string, string, any) error {
+		return nil
+	})
 }
 
 // isAllowedLocalHost vérifie que l'hôte HTTP correspond exclusivement à une adresse loopback locale

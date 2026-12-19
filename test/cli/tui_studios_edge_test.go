@@ -127,7 +127,7 @@ func TestConfigValidationErrorsPingUnreachableAndRepoSwitch(t *testing.T) {
 	app := tui.NewAppWithAppRoot(unreachableClient, true, t.TempDir())
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmdDepth(t, app, app.Init(), 0)
-	runCmdDepth(t, app, sendKey(app, "6"), 0)
+	runCmdDepth(t, app, sendKey(app, "7"), 0)
 
 	// Ping rapide [T] avec serveur injoignable -> [M] Modifier l'IA
 	runCmdDepth(t, app, sendKey(app, "t"), 0)

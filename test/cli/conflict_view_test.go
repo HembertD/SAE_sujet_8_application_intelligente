@@ -401,8 +401,9 @@ func TestMainMenuShowsConflictEntry(t *testing.T) {
 		t.Errorf("ShowMainMenu = %q, attendu 3", choice)
 	}
 	plain := stripANSI(out)
-	assertContains(t, plain, "[3] ⚔️  Résoudre les conflits", "[4] 🔀 Intégrer une branche", "[5] ⚙️  Configuration", "[6] 🚪 Quitter",
-		"Votre choix (1-6)", "Le merge en cours : 3 fichier(s) en conflit → option [3]", "Opération en cours : merge")
+	assertContains(t, plain, "[3] ⚔️  Résoudre les conflits", "[4] 🔀 Intégrer une branche", "[5] 🔍 Review de branche / PR (IA)",
+		"[6] ⚙️  Configuration", "[7] 🚪 Quitter", "Votre choix (1-7)",
+		"Le merge en cours : 3 fichier(s) en conflit → option [3]", "Opération en cours : merge")
 }
 
 func TestEditorCommandPriorityAndQuotes(t *testing.T) {

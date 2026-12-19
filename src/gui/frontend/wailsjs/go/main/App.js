@@ -78,6 +78,22 @@ export function IsDevMode() {
   return window['go']['main']['App']['IsDevMode']();
 }
 
+export function AnalyzeIntegration(arg1) {
+  return window['go']['main']['App']['AnalyzeIntegration'](arg1);
+}
+
+export function Integrate(arg1, arg2) {
+  return window['go']['main']['App']['Integrate'](arg1, arg2);
+}
+
+export function ListBranches() {
+  return window['go']['main']['App']['ListBranches']();
+}
+
+export function RunMergeQuickFix(arg1, arg2) {
+  return window['go']['main']['App']['RunMergeQuickFix'](arg1, arg2);
+}
+
 export function ListConflicts() {
   return window['go']['main']['App']['ListConflicts']();
 }

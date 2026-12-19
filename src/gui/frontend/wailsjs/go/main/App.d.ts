@@ -41,6 +41,14 @@ export function ImposeCommitType(arg1:string,arg2:string):Promise<models.CommitP
 
 export function IsDevMode():Promise<boolean>;
 
+export function AnalyzeIntegration(arg1:string):Promise<any>;
+
+export function Integrate(arg1:string,arg2:string):Promise<any>;
+
+export function ListBranches():Promise<any>;
+
+export function RunMergeQuickFix(arg1:string,arg2:string):Promise<string>;
+
 export function ListConflicts():Promise<models.ConflictListResponse>;
 
 export function PingOllama():Promise<models.PingResponse>;

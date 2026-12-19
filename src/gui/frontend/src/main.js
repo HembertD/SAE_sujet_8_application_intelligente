@@ -16,6 +16,10 @@ let currentConflictRawContent = "";
 let isDevMode = false;
 let lastLoadedConfig = null;
 let repoSelectionGeneration = 0;
+let mergeSelectedTarget = "";
+let mergeSelectedStrategy = "merge";
+let mergeCurrentAnalysis = null;
+let mergeListenersBound = false;
 
 // Initialisation au chargement du DOM ou immédiate si déjà chargé
 function boot() {
@@ -127,6 +131,8 @@ function onTabActivated(tabName) {
         refreshDiffs();
     } else if (tabName === 'release-notes') {
         loadReleaseNotesCommits();
+    } else if (tabName === 'merge') {
+        initMergeTab();
     } else if (tabName === 'conflicts') {
         refreshConflicts();
     } else if (tabName === 'config') {
@@ -367,6 +373,9 @@ function onWailsReady() {
 function initEventListeners() {
     if (eventListenersInitialized) return;
     eventListenersInitialized = true;
+    // Onglet Merge / Rebase
+    initMergeEventListeners();
+
     // Bouton de rafraîchissement global
     document.getElementById('btn-global-refresh')?.addEventListener('click', () => {
         refreshAll();
@@ -2888,7 +2897,602 @@ function setupFallbackApi() {
             success: true,
             message: "Opération Git annulée (simulation)."
         }),
+        ListBranches: async () => ({
+            success: true,
+            current: "feat/demo",
+            local: ["feat/demo", "dev", "main"],
+            remote: ["origin/dev", "origin/main"]
+        }),
+        AnalyzeIntegration: async (target) => ({
+            success: true,
+            current_branch: "feat/demo",
+            target,
+            ahead: 2,
+            behind: 1,
+            can_fast_forward: false,
+            current_published: false,
+            recommended: "rebase",
+            reason: "Branche locale uniquement : rebase recommandé pour un historique linéaire.",
+            blockers: []
+        }),
+        Integrate: async (target, strategy) => ({
+            success: true,
+            status: "ok",
+            strategy,
+            message: `Intégration simulée (${strategy}) de '${target}' terminée.`
+        }),
+        RunMergeQuickFix: async (action) => `Action '${action}' simulée avec succès.`,
         GetGenerationProgress: async () => null,
         IsDevMode: async () => true
     };
+}
+
+// --------------------------------------------------------------------------
+// MODULE MERGE / REBASE (INTÉGRATION DE BRANCHES)
+// --------------------------------------------------------------------------
+
+function initMergeEventListeners() {
+    if (mergeListenersBound) return;
+    mergeListenersBound = true;
+
+    document.getElementById('merge-refresh-branches-btn')?.addEventListener('click', () => {
+        initMergeTab();
+    });
+
+    document.querySelectorAll('.merge-strategy-option').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const strat = btn.dataset.strategy;
+            if (!strat) return;
+            selectMergeStrategy(strat);
+        });
+    });
+
+    document.getElementById('merge-execute-btn')?.addEventListener('click', () => {
+        executeMergeIntegration();
+    });
+
+    document.getElementById('merge-goto-conflicts-btn')?.addEventListener('click', () => {
+        switchToTab('conflicts');
+    });
+
+    document.getElementById('merge-result-conflicts-btn')?.addEventListener('click', () => {
+        switchToTab('conflicts');
+    });
+
+    document.getElementById('merge-banner-abort-btn')?.addEventListener('click', () => {
+        abortMergeOperation();
+    });
+
+    document.getElementById('merge-result-abort-btn')?.addEventListener('click', () => {
+        abortMergeOperation();
+    });
+
+    document.getElementById('merge-result-reset-btn')?.addEventListener('click', () => {
+        initMergeTab();
+    });
+}
+
+function switchToTab(tabName) {
+    const btn = document.querySelector(`.nav-item[data-tab="${tabName}"]`);
+    if (btn) btn.click();
+}
+
+function setMergeLoading(loading, text = "Chargement en cours...") {
+    const el = document.getElementById('merge-loading');
+    const txt = document.getElementById('merge-loading-text');
+    if (el) el.style.display = loading ? 'flex' : 'none';
+    if (txt) txt.textContent = text;
+}
+
+function showMergeError(msg) {
+    const banner = document.getElementById('merge-error-banner');
+    const text = document.getElementById('merge-error-text');
+    if (text) text.textContent = msg || "";
+    if (banner) banner.style.display = msg ? 'flex' : 'none';
+}
+
+function resetMergeCards() {
+    const analysisCard = document.getElementById('merge-analysis-card');
+    const strategyCard = document.getElementById('merge-strategy-card');
+    const resultCard = document.getElementById('merge-result-card');
+    const blockersBox = document.getElementById('merge-blockers-box');
+    const warnBox = document.getElementById('merge-rebase-warning');
+    if (analysisCard) analysisCard.style.display = 'none';
+    if (strategyCard) strategyCard.style.display = 'none';
+    if (resultCard) {
+        resultCard.style.display = 'none';
+        resultCard.classList.remove('success', 'warning');
+    }
+    if (blockersBox) blockersBox.style.display = 'none';
+    if (warnBox) warnBox.style.display = 'none';
+    mergeCurrentAnalysis = null;
+}
+
+async function initMergeTab() {
+    if (!appApi) return;
+    showMergeError("");
+    resetMergeCards();
+    mergeSelectedTarget = "";
+
+    const inProgressBanner = document.getElementById('merge-in-progress-banner');
+    const inProgressText = document.getElementById('merge-in-progress-text');
+    const currentBranchEl = document.getElementById('merge-current-branch');
+    const listEl = document.getElementById('merge-branches-list');
+
+    setMergeLoading(true, "Vérification de l'état du dépôt et chargement des branches...");
+    try {
+        const [status, branches] = await Promise.all([
+            appApi.GetRepoStatus().catch(() => null),
+            appApi.ListBranches()
+        ]);
+
+        const op = status?.operation || "";
+        const hasOp = op && op !== "none";
+        if (inProgressBanner) {
+            inProgressBanner.style.display = hasOp ? 'flex' : 'none';
+        }
+        if (hasOp && inProgressText) {
+            const count = status?.conflict_count ?? 0;
+            inProgressText.textContent = `Une opération (${op}) est déjà en cours${count > 0 ? ` (${count} conflit(s))` : ''}. Terminez-la ou annulez-la avant d'intégrer une autre branche.`;
+        }
+
+        const current = branches?.current || status?.branch || "...";
+        if (currentBranchEl) currentBranchEl.textContent = current;
+
+        if (!branches || !branches.success) {
+            showMergeError(branches?.error || "Impossible de lister les branches du dépôt.");
+            if (listEl) listEl.innerHTML = `<div class="empty-state">Aucune branche chargée.</div>`;
+            return;
+        }
+
+        renderMergeBranches(branches, current);
+    } catch (err) {
+        showMergeError(String(err));
+    } finally {
+        setMergeLoading(false);
+    }
+}
+
+function renderMergeBranches(branchesResp, currentBranch) {
+    const listEl = document.getElementById('merge-branches-list');
+    if (!listEl) return;
+
+    const seen = new Set();
+    const items = [];
+    (branchesResp.local || []).forEach(name => {
+        if (!name || name === currentBranch || seen.has(name)) return;
+        seen.add(name);
+        items.push({ name, isRemote: false });
+    });
+    (branchesResp.remote || []).forEach(name => {
+        if (!name || name === currentBranch || seen.has(name)) return;
+        seen.add(name);
+        items.push({ name, isRemote: true });
+    });
+
+    if (items.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">Aucune autre branche disponible à intégrer dans <strong>${escapeHtml(currentBranch)}</strong>.</div>`;
+        return;
+    }
+
+    listEl.innerHTML = "";
+    items.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'merge-branch-item';
+        btn.dataset.branch = item.name;
+        const badgeClass = item.isRemote ? 'badge-info' : 'badge-success';
+        const badgeLabel = item.isRemote ? 'distante' : 'locale';
+        btn.innerHTML = `<span class="merge-branch-name" title="${escapeHtml(item.name)}">🌿 ${escapeHtml(item.name)}</span><span class="badge ${badgeClass}">${badgeLabel}</span>`;
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.merge-branch-item').forEach(el => el.classList.remove('selected'));
+            btn.classList.add('selected');
+            analyzeMergeTarget(item.name);
+        });
+        listEl.appendChild(btn);
+    });
+}
+
+async function analyzeMergeTarget(target) {
+    if (!appApi || !target) return;
+    mergeSelectedTarget = target;
+    showMergeError("");
+    resetMergeCards();
+    setMergeLoading(true, `Analyse de l'intégration de '${target}'...`);
+
+    try {
+        const analysis = await appApi.AnalyzeIntegration(target);
+        if (!analysis || !analysis.success) {
+            showMergeError(analysis?.error || `Impossible d'analyser l'intégration de '${target}'.`);
+            return;
+        }
+        mergeCurrentAnalysis = analysis;
+        renderMergeAnalysis(analysis);
+    } catch (err) {
+        showMergeError(String(err));
+    } finally {
+        setMergeLoading(false);
+    }
+}
+
+function renderMergeAnalysis(a) {
+    const analysisCard = document.getElementById('merge-analysis-card');
+    const summaryEl = document.getElementById('merge-analysis-summary');
+    const reasonEl = document.getElementById('merge-analysis-reason');
+    const blockersBox = document.getElementById('merge-blockers-box');
+    const strategyCard = document.getElementById('merge-strategy-card');
+
+    if (analysisCard) analysisCard.style.display = 'block';
+    if (summaryEl) {
+        const ffBadge = a.can_fast_forward ? `<span class="badge badge-success">fast-forward possible</span>` : '';
+        const pubBadge = a.current_published ? `<span class="badge badge-warning">branche publiée</span>` : `<span class="badge badge-info">locale uniquement</span>`;
+        summaryEl.innerHTML = `
+            <strong>${escapeHtml(a.current_branch)}</strong>
+            <span>←</span>
+            <strong>${escapeHtml(a.target)}</strong>
+            <span class="badge badge-info">${a.ahead} en avance</span>
+            <span class="badge badge-warning">${a.behind} en retard</span>
+            ${ffBadge}
+            ${pubBadge}
+        `;
+    }
+    if (reasonEl) {
+        reasonEl.textContent = a.reason ? `Analyse : ${a.reason}` : '';
+    }
+
+    const blockers = a.blockers || [];
+    if (blockers.length > 0) {
+        if (blockersBox) {
+            blockersBox.style.display = 'block';
+            renderMergeDiagnosticCard(blockersBox, blockers.join('\n'));
+        }
+        if (strategyCard) strategyCard.style.display = 'none';
+        return;
+    }
+
+    if (blockersBox) blockersBox.style.display = 'none';
+
+    if ((a.behind || 0) === 0) {
+        if (strategyCard) strategyCard.style.display = 'none';
+        return;
+    }
+
+    if (strategyCard) strategyCard.style.display = 'block';
+
+    document.querySelectorAll('.merge-rec-badge').forEach(badge => {
+        badge.style.display = badge.dataset.rec === a.recommended ? 'inline-flex' : 'none';
+    });
+
+    const initialStrat = (a.recommended === 'rebase' || a.recommended === 'merge-no-ff' || a.recommended === 'merge')
+        ? a.recommended
+        : 'merge';
+    selectMergeStrategy(initialStrat);
+}
+
+function selectMergeStrategy(strategy) {
+    mergeSelectedStrategy = strategy;
+    document.querySelectorAll('.merge-strategy-option').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.strategy === strategy);
+    });
+
+    const a = mergeCurrentAnalysis;
+    const warnBox = document.getElementById('merge-rebase-warning');
+    const warnText = document.getElementById('merge-rebase-warning-text');
+    const questionEl = document.getElementById('merge-confirm-question');
+
+    if (warnBox && warnText) {
+        const showWarn = strategy === 'rebase' && a && a.current_published;
+        warnBox.style.display = showWarn ? 'flex' : 'none';
+        if (showWarn) {
+            warnText.textContent = `La branche '${a.current_branch}' est déjà poussée sur le dépôt distant. Un rebase réécrit ${a.ahead} commit(s) déjà partagés et nécessitera un « git push --force-with-lease ».`;
+        }
+    }
+
+    if (questionEl && a) {
+        if (strategy === 'rebase') {
+            questionEl.textContent = `Rebaser '${a.current_branch}' sur '${a.target}' ?`;
+        } else if (strategy === 'merge-no-ff') {
+            questionEl.textContent = `Fusionner '${a.target}' dans '${a.current_branch}' (--no-ff) ?`;
+        } else {
+            questionEl.textContent = `Fusionner '${a.target}' dans '${a.current_branch}' ?`;
+        }
+    }
+}
+
+async function executeMergeIntegration() {
+    if (!appApi || !mergeSelectedTarget || !mergeSelectedStrategy) return;
+    showMergeError("");
+    const execBtn = document.getElementById('merge-execute-btn');
+    if (execBtn) execBtn.disabled = true;
+
+    setMergeLoading(true, `Exécution de ${mergeSelectedStrategy} avec '${mergeSelectedTarget}'...`);
+    try {
+        const res = await appApi.Integrate(mergeSelectedTarget, mergeSelectedStrategy);
+        if (!res || !res.success) {
+            showMergeError(res?.error || "Échec de l'intégration.");
+            return;
+        }
+        renderMergeResult(res);
+        refreshAll();
+    } catch (err) {
+        showMergeError(String(err));
+    } finally {
+        setMergeLoading(false);
+        if (execBtn) execBtn.disabled = false;
+    }
+}
+
+function renderMergeResult(res) {
+    const resultCard = document.getElementById('merge-result-card');
+    const titleEl = document.getElementById('merge-result-title');
+    const bodyEl = document.getElementById('merge-result-body');
+    const conflictsBtn = document.getElementById('merge-result-conflicts-btn');
+    const abortBtn = document.getElementById('merge-result-abort-btn');
+    const strategyCard = document.getElementById('merge-strategy-card');
+
+    if (strategyCard) strategyCard.style.display = 'none';
+    if (!resultCard) return;
+
+    resultCard.style.display = 'block';
+    resultCard.classList.remove('success', 'warning');
+
+    if (res.status === 'conflicts') {
+        resultCard.classList.add('warning');
+        if (titleEl) titleEl.textContent = `⚔️ Conflits détectés (${res.conflict_count || 0} fichier(s))`;
+        if (bodyEl) bodyEl.textContent = res.message || "Des conflits doivent être résolus avant de finaliser l'intégration.";
+        if (conflictsBtn) conflictsBtn.style.display = 'inline-flex';
+        if (abortBtn) abortBtn.style.display = 'inline-flex';
+        showToast("Conflits détectés lors de l'intégration", "warning");
+    } else {
+        resultCard.classList.add('success');
+        if (titleEl) titleEl.textContent = res.status === 'up_to_date' ? "ℹ️ Déjà à jour" : "✅ Intégration terminée";
+        const parts = [];
+        if (res.message) parts.push(res.message);
+        if (res.sha) parts.push(`SHA : ${res.sha}`);
+        if (res.fast_forward) parts.push("Mode : fast-forward");
+        if (bodyEl) bodyEl.textContent = parts.join(" — ");
+        if (conflictsBtn) conflictsBtn.style.display = 'none';
+        if (abortBtn) abortBtn.style.display = 'none';
+        showToast(res.message || "Intégration terminée !", "success");
+    }
+}
+
+async function abortMergeOperation() {
+    if (!appApi) return;
+    setMergeLoading(true, "Annulation de l'opération Git en cours...");
+    try {
+        const res = await appApi.AbortOperation();
+        if (!res || !res.success) {
+            showMergeError(res?.error || "Impossible d'annuler l'opération en cours.");
+            return;
+        }
+        showToast("Opération Git annulée avec succès.", "success");
+        await refreshAll();
+        await initMergeTab();
+    } catch (err) {
+        showMergeError(String(err));
+    } finally {
+        setMergeLoading(false);
+    }
+}
+
+// Diagnostic des 11 cas de blocage Git (parité avec src/cli/tui/merge_diagnosis.go)
+function diagnoseMergeIssue(raw) {
+    const text = String(raw || "");
+    const low = text.toLowerCase();
+
+    if (low.includes("would be overwritten by merge") && low.includes("untracked")) {
+        return {
+            title: "Fichiers non suivis en conflit",
+            cause: "Un fichier local non suivi par Git (untracked) porte le même chemin qu'un fichier ajouté dans la branche à merger.",
+            solution: "Sauvegardez le fichier avec « git stash -u », ou commitez-le avant de relancer.",
+            actions: [
+                { id: "stash_u", label: "Sauvegarder (git stash -u)", desc: "Met de côté les fichiers non suivis et relance l'analyse." },
+                { id: "commit", label: "Commiter les modifications", desc: "Bascule vers le studio Commit IA." }
+            ]
+        };
+    }
+
+    if (
+        low.includes("would be overwritten by merge") ||
+        low.includes("local changes") ||
+        low.includes("modifications locales") ||
+        low.includes("non commitées") ||
+        low.includes("working tree")
+    ) {
+        return {
+            title: "Modifications locales non commitées",
+            cause: "Des fichiers suivis (tracked) modifiés localement seraient écrasés par les changements entrants.",
+            solution: "Mettez de côté avec « git stash », commitez avec « git commit », ou restaurez les fichiers.",
+            actions: [
+                { id: "commit", label: "Commiter les modifications", desc: "Bascule directement vers le studio Commit IA." },
+                { id: "stash", label: "Mettre de côté (git stash)", desc: "Sauvegarde temporairement vos modifications locales." },
+                { id: "restore", label: "Annuler les modifications (git restore .)", desc: "Restaure l'état propre du dépôt (irréversible)." }
+            ]
+        };
+    }
+
+    if (low.includes("conflict")) {
+        return {
+            title: "Conflits de fusion",
+            cause: "Les deux branches ont modifié les mêmes lignes d'un fichier, ou l'une a supprimé/renommé un fichier modifié par l'autre.",
+            solution: "Résolvez les conflits dans le studio Conflits Git ou annulez l'opération.",
+            actions: [
+                { id: "conflicts", label: "Résoudre les conflits (IA)", desc: "Ouvre le studio Conflits Git." },
+                { id: "abort", label: "Annuler l'opération (abort)", desc: "Revient à l'état précédent." }
+            ]
+        };
+    }
+
+    if (low.includes("unrelated histories")) {
+        return {
+            title: "Historiques sans ancêtre commun",
+            cause: "Les deux branches proviennent de deux historiques distincts sans aucun commit parent en commun.",
+            solution: "Autorisez explicitement la fusion avec « --allow-unrelated-histories ».",
+            actions: [
+                { id: "unrelated", label: "Fusionner (--allow-unrelated-histories)", desc: "Lance git merge avec l'option --allow-unrelated-histories." }
+            ]
+        };
+    }
+
+    if (low.includes("not possible to fast-forward") || low.includes("fast-forward")) {
+        return {
+            title: "Fast-forward impossible",
+            cause: "L'option --ff-only (ou merge.ff=only) est active alors que les deux branches ont divergé.",
+            solution: "Créez un commit de merge (--no-ff) ou réalignez l'historique via rebase.",
+            actions: [
+                { id: "merge_noff", label: "Créer un commit de merge (--no-ff)", desc: "Relance l'intégration avec la stratégie merge --no-ff." },
+                { id: "rebase", label: "Rebaser la branche", desc: "Relance l'intégration avec la stratégie rebase." }
+            ]
+        };
+    }
+
+    if (
+        low.includes("merge_head exists") ||
+        low.includes("not concluded your merge") ||
+        (low.includes("opération") && low.includes("en cours"))
+    ) {
+        return {
+            title: "Opération précédente inachevée",
+            cause: "Un merge, un rebase ou un cherry-pick précédent a été interrompu et n'a jamais été finalisé ni annulé.",
+            solution: "Terminez l'opération en cours dans Conflits Git ou annulez-la.",
+            actions: [
+                { id: "conflicts", label: "Terminer dans Conflits Git", desc: "Ouvre le studio Conflits Git." },
+                { id: "abort", label: "Annuler l'opération (abort)", desc: "Annule le merge/rebase en cours." }
+            ]
+        };
+    }
+
+    if (low.includes("not something we can merge") || low.includes("introuvable")) {
+        return {
+            title: "Référence ou branche introuvable",
+            cause: "Nom de branche erroné, branche inexistante en local ou pas encore récupérée depuis le dépôt distant.",
+            solution: "Mettez à jour les références distantes avec « git fetch --all ».",
+            actions: [
+                { id: "fetch", label: "Actualiser les branches (git fetch --all)", desc: "Récupère les références distantes et recharge la liste." }
+            ]
+        };
+    }
+
+    if (low.includes("gpg failed") || low.includes("verify-signatures")) {
+        return {
+            title: "Échec de signature GPG / SSH",
+            cause: "L'agent GPG/SSH est verrouillé ou expiré pour signer le commit de merge, ou la vérification des signatures échoue.",
+            solution: "Déverrouillez votre agent GPG/SSH, vérifiez « git config user.signingkey », puis réessayez.",
+            actions: []
+        };
+    }
+
+    if (low.includes("pre-merge-commit") || low.includes("commit-msg") || low.includes("hook")) {
+        return {
+            title: "Hook Git en échec",
+            cause: "Un script local (Husky, linter, Commitlint) renvoie une erreur et bloque la création du commit de merge.",
+            solution: "Corrigez l'erreur remontée par le hook, ou contournez ponctuellement avec « git merge --no-verify ».",
+            actions: []
+        };
+    }
+
+    if (low.includes("must be run in a work tree") || low.includes("bare")) {
+        return {
+            title: "Dépôt nu (bare repository)",
+            cause: "Exécution de git merge dans un dépôt sans répertoire de travail.",
+            solution: "Clonez le dépôt dans un répertoire standard, effectuez le merge localement, puis poussez.",
+            actions: []
+        };
+    }
+
+    if (low.includes("merging is blocked")) {
+        return {
+            title: "Blocage sur forge (GitHub / GitLab)",
+            cause: "Règles de protection de branche : pipelines CI rouges, approbations manquantes, discussions non résolues ou branche en retard.",
+            solution: "Corrigez la CI, obtenez les reviews requises, clorez les discussions et mettez à jour la branche source.",
+            actions: []
+        };
+    }
+
+    return {
+        title: "Intégration refusée",
+        cause: text,
+        solution: "Vérifiez l'état du dépôt et réessayez.",
+        actions: []
+    };
+}
+
+function renderMergeDiagnosticCard(container, rawText) {
+    const diag = diagnoseMergeIssue(rawText);
+    const actionsHtml = (diag.actions && diag.actions.length > 0)
+        ? `
+            <div class="merge-diag-actions-title">Options disponibles :</div>
+            <div class="merge-diag-actions">
+                ${diag.actions.map(act => `
+                    <button type="button" class="merge-diag-action-btn" data-fix-action="${escapeHtml(act.id)}">
+                        <span class="merge-diag-action-label">▸ ${escapeHtml(act.label)}</span>
+                        <span class="merge-diag-action-desc">${escapeHtml(act.desc)}</span>
+                    </button>
+                `).join('')}
+            </div>
+        `
+        : '';
+
+    container.innerHTML = `
+        <div class="merge-diag-title">⛔ ${escapeHtml(diag.title)}</div>
+        <div class="merge-diag-row"><span class="merge-diag-label">Pourquoi :</span> ${escapeHtml(diag.cause)}</div>
+        <div class="merge-diag-row"><span class="merge-diag-label">Solution :</span> ${escapeHtml(diag.solution)}</div>
+        ${actionsHtml}
+    `;
+
+    container.querySelectorAll('.merge-diag-action-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const actionId = btn.dataset.fixAction;
+            if (!actionId) return;
+            executeMergeQuickFix(actionId);
+        });
+    });
+}
+
+async function executeMergeQuickFix(actionId) {
+    if (actionId === 'commit') {
+        switchToTab('commit');
+        return;
+    }
+    if (actionId === 'conflicts') {
+        switchToTab('conflicts');
+        return;
+    }
+    if (actionId === 'abort') {
+        await abortMergeOperation();
+        return;
+    }
+    if (actionId === 'merge_noff') {
+        selectMergeStrategy('merge-no-ff');
+        await executeMergeIntegration();
+        return;
+    }
+    if (actionId === 'rebase') {
+        selectMergeStrategy('rebase');
+        await executeMergeIntegration();
+        return;
+    }
+
+    if (!appApi || typeof appApi.RunMergeQuickFix !== 'function') {
+        showMergeError("L'action rapide n'est pas disponible dans ce mode.");
+        return;
+    }
+
+    showMergeError("");
+    setMergeLoading(true, `Exécution de l'action rapide '${actionId}'...`);
+    try {
+        await appApi.RunMergeQuickFix(actionId, mergeSelectedTarget || "");
+        showToast(`Action '${actionId}' effectuée avec succès.`, "success");
+        await refreshAll();
+        if (actionId === 'fetch' || !mergeSelectedTarget) {
+            await initMergeTab();
+        } else {
+            await analyzeMergeTarget(mergeSelectedTarget);
+        }
+    } catch (err) {
+        showMergeError(String(err));
+    } finally {
+        setMergeLoading(false);
+    }
 }

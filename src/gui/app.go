@@ -26,7 +26,7 @@ type ConflictFilePreview struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// GenerationProgressEvent associe un événement de progression LLM à son contexte UI (commit, release-notes, conflict).
+// GenerationProgressEvent associe un événement de progression LLM à son contexte UI (commit, release-notes, sprint-report, conflict).
 type GenerationProgressEvent struct {
 	Kind string `json:"kind"`
 	models.GenerationProgress
@@ -312,6 +312,51 @@ func (a *App) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesRespon
 		notifications.NotifyReleaseNotesGenerated(true)
 	}
 	return notes, nil
+}
+
+// GetSprintReport génère un compte rendu de sprint structuré en Markdown via le backend.
+func (a *App) GetSprintReport(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	if sprintNumber < 1 {
+		sprintNumber = 1
+	}
+	report, err := client.GetSprintReport(sprintNumber, since, until, func(p models.GenerationProgress) {
+		a.emitProgress("sprint-report", p)
+	})
+	if err != nil {
+		notifications.NotifyReleaseNotesGenerated(false, err.Error())
+		return nil, err
+	}
+	if report != nil && !report.Success {
+		notifications.NotifyReleaseNotesGenerated(false, report.Error)
+	} else {
+		notifications.NotifySuccess(fmt.Sprintf("Compte rendu du sprint %d généré avec succès !", sprintNumber))
+	}
+	return report, nil
+}
+
+// SaveSprintReportMarkdown enregistre le compte rendu de sprint dans le dépôt (ex. sprint/sprint-01.md).
+func (a *App) SaveSprintReportMarkdown(sprintNumber int, content string) error {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return fmt.Errorf("client non initialisé")
+	}
+	if sprintNumber < 1 {
+		sprintNumber = 1
+	}
+	relPath := filepath.Join("sprint", fmt.Sprintf("sprint-%02d.md", sprintNumber))
+	err := client.SaveMarkdownFile(relPath, content)
+	if err == nil {
+		notifications.NotifySuccess(fmt.Sprintf("Compte rendu %s enregistré avec succès !", relPath))
+	}
+	return err
 }
 
 // GetRecentCommits renvoie l'historique des commits récents du dépôt.

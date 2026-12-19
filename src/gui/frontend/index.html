@@ -49,6 +49,10 @@
                     <span class="nav-icon">📝</span>
                     <span class="nav-label">Release Notes</span>
                 </button>
+                <button class="nav-item" data-tab="sprint-report">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-label">Compte rendu de sprint</span>
+                </button>
                 <button class="nav-item" data-tab="conflicts">
                     <span class="nav-icon">⚔️</span>
                     <span class="nav-label">Conflits Git</span>
@@ -508,6 +512,81 @@
                                     </div>
                                     <div class="rn-subtab-content" id="rn-subtab-raw">
                                         <textarea id="rn-raw-markdown" rows="12" class="form-control font-mono"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET SPRINT REPORT : COMPTE RENDU DE SPRINT            -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-sprint-report">
+                    <div class="release-notes-container">
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">📋 Générateur de Compte Rendu de Sprint</div>
+                            </div>
+                            <div class="panel-body">
+                                <div class="sr-form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+                                    <div class="form-group">
+                                        <label for="sr-number-input">Numéro du sprint</label>
+                                        <input type="number" id="sr-number-input" class="form-control" min="1" value="1"/>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="sr-since-input">Date de début</label>
+                                        <input type="date" id="sr-since-input" class="form-control"/>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="sr-until-input">Date de fin</label>
+                                        <input type="date" id="sr-until-input" class="form-control"/>
+                                    </div>
+                                </div>
+
+                                <div class="rn-main-action-row" style="margin-bottom: 1rem;">
+                                    <button class="btn btn-primary btn-lg" id="sr-generate-btn">
+                                        ⚡ Générer le compte rendu de sprint
+                                    </button>
+                                    <button class="btn btn-danger btn-sm" id="sr-cancel-btn" style="display: none;">
+                                        ⛔ Annuler la génération
+                                    </button>
+                                </div>
+
+                                <div class="loading-state" id="sr-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text">Analyse de l'historique Git et rédaction du compte rendu de sprint via le LLM...</p>
+                                    <div class="loading-progress-meta" id="sr-progress-meta"></div>
+                                </div>
+
+                                <div class="error-banner-inline" id="sr-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⚠️</span>
+                                    <span id="sr-error-text"></span>
+                                </div>
+
+                                <div class="rn-result-area" id="sr-result-area" style="display: none;">
+                                    <div class="rn-result-toolbar">
+                                        <div class="rn-stats">
+                                            <span class="badge badge-info" id="sr-meta-badge">Sprint 1</span>
+                                            <span class="badge badge-success" id="sr-commits-badge">0 commits</span>
+                                        </div>
+                                        <div class="rn-save-group">
+                                            <span class="font-mono text-muted" id="sr-target-path-label">sprint/sprint-01.md</span>
+                                            <button class="btn btn-sm btn-success" id="sr-save-file-btn">💾 Enregistrer</button>
+                                            <button class="btn btn-sm btn-ghost" id="sr-copy-btn">📋 Copier</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="rn-preview-tabs">
+                                        <button class="subtab-btn active" data-subtab="sr-preview">Rendu Formaté</button>
+                                        <button class="subtab-btn" data-subtab="sr-raw">Markdown Brut</button>
+                                    </div>
+
+                                    <div class="rn-subtab-content active" id="sr-subtab-preview">
+                                        <div class="markdown-body" id="sr-rendered-html"></div>
+                                    </div>
+                                    <div class="rn-subtab-content" id="sr-subtab-raw">
+                                        <textarea id="sr-raw-markdown" rows="14" class="form-control font-mono"></textarea>
                                     </div>
                                 </div>
                             </div>

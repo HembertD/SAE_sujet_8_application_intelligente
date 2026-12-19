@@ -64,6 +64,7 @@ nav:
                   - Studio Commit IA: doc_src_files/cli/tui/commit_model.md
                   - Studio Release Notes: doc_src_files/cli/tui/release_notes_model.md
                   - Studio Compte-rendu Sprint: doc_src_files/cli/tui/sprint_report_model.md
+                  - Studio Créer une PR: doc_src_files/cli/tui/pr_model.md
                   - Studio Review PR: doc_src_files/cli/tui/pr_review_model.md
                   - Studio Conflits: doc_src_files/cli/tui/conflict_model.md
                   - Studio Merge / Rebase: doc_src_files/cli/tui/merge_model.md
@@ -89,6 +90,7 @@ nav:
                   - Release notes: doc_src_files/cli/views/release_notes_view.md
                   - Conflits: doc_src_files/cli/views/conflict_view.md
                   - Intégration de branches: doc_src_files/cli/views/merge_view.md
+                  - Création de PR: doc_src_files/cli/views/pr_view.md
                   - Review PR: doc_src_files/cli/views/pr_review_view.md
           - GUI Go (Wails v2):
               - Module Go: doc_src_files/gui/go_mod.md
@@ -174,6 +176,7 @@ nav:
               - Notifications système: doc_src_files/bridge/notifications/notification_test.md
           - CLI Go:
               - Bridge: doc_test_files/cli/bridge_test.md
+              - Création de PR (CLI/TUI): doc_test_files/cli/pr_view_test.md
               - Review PR: doc_test_files/cli/pr_review_test.md
               - Bridge Docker & erreurs: doc_test_files/cli/bridge_docker_test.md
               - Fournisseurs LLM & secrets: doc_test_files/cli/llm_providers_test.md

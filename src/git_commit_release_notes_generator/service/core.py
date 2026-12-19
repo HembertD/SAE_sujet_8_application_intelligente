@@ -26,6 +26,10 @@ from git_commit_release_notes_generator.ollama_client.exceptions import (
     CommitMessageValidationError,
     ConflictResolutionError,
     OllamaCallError,
+    PRGenerationError,
+)
+from git_commit_release_notes_generator.ollama_client.pr_generator import (
+    generate_pr_description,
 )
 from git_commit_release_notes_generator.ollama_client.llm import (
     CancelledByUserError,
@@ -50,6 +54,10 @@ from git_commit_release_notes_generator.service.pr_review import (
     list_review_targets,
     publish_pr_review,
     review_pr,
+)
+from git_commit_release_notes_generator.service.pr_service import (
+    check_gh_status,
+    create_pull_request,
 )
 
 logger = logging.getLogger(__name__)
@@ -971,6 +979,138 @@ def action_ping_ollama() -> dict:
     return check_ollama_reachable(timeout=3.0, fetch_models=True).to_dict()
 
 
+def action_list_pr_branches(repo_path: str = ".") -> dict:
+    """Liste les branches candidates pour une Pull Request et l'état de `gh`."""
+    try:
+        wrapper = GitWrapper(repo_path)
+        current_branch = wrapper.get_current_branch()
+        base_branches = wrapper.list_base_branches()
+        default_base = base_branches[0] if base_branches else ""
+        is_pushed = wrapper.is_branch_pushed(current_branch)
+        gh_available, gh_authenticated, gh_error = check_gh_status(repo_path)
+        return {
+            "success": True,
+            "current_branch": current_branch,
+            "is_pushed": is_pushed,
+            "default_base": default_base,
+            "base_branches": base_branches,
+            "gh_available": gh_available,
+            "gh_authenticated": gh_authenticated,
+            "gh_error": gh_error,
+        }
+    except Exception as e:
+        logger.error(f"action_list_pr_branches error: {e}")
+        return {
+            "success": False,
+            "error": str(e),
+            "current_branch": "",
+            "is_pushed": False,
+            "default_base": "",
+            "base_branches": [],
+            "gh_available": False,
+            "gh_authenticated": False,
+        }
+
+
+def action_generate_pr(
+    repo_path: str = ".",
+    base_branch: str = "",
+    feedback: str = "",
+    *,
+    stream_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict:
+    """Génère le titre et la description d'une Pull Request via le LLM."""
+    try:
+        wrapper = GitWrapper(repo_path)
+        head_branch = wrapper.get_current_branch()
+        target_base = base_branch.strip()
+        if not target_base:
+            candidates = wrapper.list_base_branches()
+            if not candidates:
+                return {
+                    "success": False,
+                    "error": "Aucune branche cible disponible pour créer une Pull Request.",
+                }
+            target_base = candidates[0]
+
+        if head_branch == target_base:
+            return {
+                "success": False,
+                "error": f"La branche courante ('{head_branch}') est identique à la branche cible ('{target_base}').",
+            }
+
+        commits = wrapper.get_commits_between(target_base, "HEAD")
+        if not commits:
+            return {
+                "success": False,
+                "error": f"Aucun commit d'écart entre '{target_base}' et '{head_branch}'.",
+            }
+
+        diff_summary = wrapper.get_diff_summary_between(target_base, "HEAD")
+
+        with track_generation(on_progress=stream_callback, stream=stream_callback is not None) as tracker:
+            proposal = generate_pr_description(
+                commits=commits,
+                diff_summary=diff_summary,
+                head_branch=head_branch,
+                base_branch=target_base,
+                feedback=feedback,
+            )
+            metrics = tracker.to_metrics()
+
+        return {
+            "success": True,
+            "title": proposal.title,
+            "body": proposal.body,
+            "base_branch": target_base,
+            "head_branch": head_branch,
+            "commit_count": len(commits),
+            "metrics": metrics.to_dict(),
+        }
+    except (OllamaCallError, PRGenerationError, ValueError) as e:
+        logger.error(f"action_generate_pr error: {e}")
+        return {"success": False, "error": str(e)}
+    except Exception as e:
+        logger.error(f"action_generate_pr unexpected error: {e}")
+        return {"success": False, "error": str(e)}
+
+
+def action_create_pr(
+    repo_path: str = ".",
+    base_branch: str = "",
+    title: str = "",
+    body: str = "",
+    body_file: str = "",
+    draft: bool = False,
+    reviewers: str = "",
+    labels: str = "",
+) -> dict:
+    """Crée une Pull Request sur GitHub via `gh pr create`."""
+    resolved_body = body
+    if body_file.strip():
+        try:
+            resolved_body = Path(body_file).read_text(encoding="utf-8")
+        except OSError as e:
+            return {"success": False, "error": f"Impossible de lire le corps de la PR : {e}"}
+
+    reviewer_list = [r.strip() for r in reviewers.split(",") if r.strip()] if reviewers else []
+    label_list = [l.strip() for l in labels.split(",") if l.strip()] if labels else []
+
+    try:
+        return create_pull_request(
+            repo_path=repo_path,
+            base_branch=base_branch,
+            title=title,
+            body=resolved_body,
+            draft=draft,
+            reviewers=reviewer_list,
+            labels=label_list,
+        )
+    except Exception as e:
+        logger.error(f"action_create_pr error: {e}")
+        return {"success": False, "error": str(e)}
+
+
 def action_check_env() -> dict:
     """Vérifie l'intégrité de l'environnement Python et du module applicatif.
 
@@ -1020,8 +1160,13 @@ def main() -> None:
     parser.add_argument("--sprint-number", type=int, default=0, help="Numéro du sprint (0 = auto)")
     parser.add_argument("--since", default="", help="Date de début (ex: 7 days ago, 2024-01-01)")
     parser.add_argument("--until", default="", help="Date de fin (ex: now, 2024-01-14)")
-    # PR review args
-    parser.add_argument("--base", dest="base_ref", default="", help="Branche ou révision de base pour la review")
+    # PR review & PR creation args (--base et --body-file sont partagés)
+    parser.add_argument(
+        "--base",
+        dest="base_ref",
+        default="",
+        help="Branche ou révision de base pour la review ou la Pull Request",
+    )
     parser.add_argument("--head", dest="head_ref", default="", help="Branche ou révision cible pour la review")
     parser.add_argument("--pr-number", type=int, default=0, help="Numéro de la Pull Request GitHub")
     parser.add_argument("--run-checks", action="store_true", help="Exécute une commande de vérification avant la review")
@@ -1033,7 +1178,16 @@ def main() -> None:
         help="Isole les vérifications dans une worktree temporaire (activé par défaut)",
     )
     parser.add_argument("--verdict", default="", help="Verdict de la review : approve, request-changes ou comment")
-    parser.add_argument("--body-file", default="", help="Fichier Markdown contenant le corps de la review à publier")
+    parser.add_argument(
+        "--body-file",
+        default="",
+        help="Fichier Markdown contenant le corps de la review ou de la Pull Request",
+    )
+    parser.add_argument("--title", default="", help="Titre de la Pull Request")
+    parser.add_argument("--body", default="", help="Corps Markdown de la Pull Request")
+    parser.add_argument("--draft", action="store_true", help="Créer la Pull Request en mode brouillon (draft)")
+    parser.add_argument("--reviewers", default="", help="Reviewers séparés par des virgules")
+    parser.add_argument("--labels", default="", help="Labels séparés par des virgules")
 
     args = parser.parse_args()
 
@@ -1090,6 +1244,20 @@ def main() -> None:
             verdict=args.verdict,
             body_file=args.body_file,
             message=args.message,
+        ),
+        "list-pr-branches": lambda: action_list_pr_branches(args.repo),
+        "generate-pr": lambda: action_generate_pr(
+            args.repo, base_branch=args.base_ref, feedback=args.feedback, stream_callback=stream_cb
+        ),
+        "create-pr": lambda: action_create_pr(
+            args.repo,
+            base_branch=args.base_ref,
+            title=args.title,
+            body=args.body,
+            body_file=args.body_file,
+            draft=args.draft,
+            reviewers=args.reviewers,
+            labels=args.labels,
         ),
         "save-config": lambda: action_save_config(args.base_url, args.model, args.timeout),
         "ping-ollama": action_ping_ollama,

@@ -1191,3 +1191,107 @@ func (p *PythonClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse,
 		TailLines: tailLines,
 	}, nil
 }
+
+// ListPRBranches interroge le backend Python pour lister les branches cibles candidates
+// et vérifier l'état de poussée ainsi que la disponibilité de `gh`.
+func (p *PythonClient) ListPRBranches() (*models.PRBranchesResponse, error) {
+	out, err := p.runPythonCommand("--action", "list-pr-branches")
+	if err != nil {
+		return nil, err
+	}
+	var res models.PRBranchesResponse
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("impossible de décoder la liste des branches PR : %w", err)
+	}
+	if !res.Success {
+		return &res, fmt.Errorf("%s", res.Error)
+	}
+	return &res, nil
+}
+
+// GeneratePR génère le titre et la description d'une Pull Request sans suivi de progression.
+func (p *PythonClient) GeneratePR(baseBranch, feedback string) (*models.PRProposal, error) {
+	return p.GeneratePRWithProgress(baseBranch, feedback, nil)
+}
+
+// GeneratePRWithProgress génère le titre et la description d'une Pull Request avec
+// remontée temps réel de la progression (tokens/durée) et support d'annulation.
+func (p *PythonClient) GeneratePRWithProgress(baseBranch, feedback string, onProgress func(models.GenerationProgress)) (*models.PRProposal, error) {
+	ctx, done := p.gen.begin()
+	defer done()
+
+	args := []string{"--action", "generate-pr"}
+	if strings.TrimSpace(baseBranch) != "" {
+		args = append(args, "--base", baseBranch)
+	}
+	if strings.TrimSpace(feedback) != "" {
+		args = append(args, "--feedback", feedback)
+	}
+
+	var out []byte
+	var err error
+	if onProgress != nil {
+		out, err = p.runPythonStreamingCommand(ctx, onProgress, args...)
+	} else {
+		out, err = p.runPythonCommandContext(ctx, args...)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var res models.PRProposal
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("impossible de décoder la proposition de Pull Request : %w", err)
+	}
+	if !res.Success {
+		return &res, fmt.Errorf("%s", res.Error)
+	}
+	return &res, nil
+}
+
+// CreatePR crée une Pull Request sur GitHub via `gh pr create` en passant le corps
+// par un fichier temporaire pour éviter toute limite de longueur de ligne de commande.
+func (p *PythonClient) CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error) {
+	tmp, err := os.CreateTemp("", "gitelligence-pr-body-*.md")
+	if err != nil {
+		return nil, fmt.Errorf("impossible de créer le fichier temporaire de description PR : %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := tmp.WriteString(req.Body); err != nil {
+		tmp.Close()
+		return nil, fmt.Errorf("impossible d'écrire la description PR temporaire : %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return nil, fmt.Errorf("impossible de finaliser la description PR temporaire : %w", err)
+	}
+
+	args := []string{
+		"--action", "create-pr",
+		"--base", req.BaseBranch,
+		"--title", req.Title,
+		"--body-file", tmpPath,
+	}
+	if req.Draft {
+		args = append(args, "--draft")
+	}
+	if len(req.Reviewers) > 0 {
+		args = append(args, "--reviewers", strings.Join(req.Reviewers, ","))
+	}
+	if len(req.Labels) > 0 {
+		args = append(args, "--labels", strings.Join(req.Labels, ","))
+	}
+
+	out, err := p.runPythonCommand(args...)
+	if err != nil {
+		return nil, err
+	}
+	var res models.CreatePRResponse
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("impossible de décoder le résultat de création PR : %w", err)
+	}
+	if !res.Success {
+		return &res, fmt.Errorf("%s", res.Error)
+	}
+	return &res, nil
+}

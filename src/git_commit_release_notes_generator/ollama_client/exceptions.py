@@ -45,3 +45,8 @@ class PRReviewError(RuntimeError):
 class SprintReportError(RuntimeError):
     """Le compte-rendu de sprint généré par le modèle est invalide, même après retry
     (contenu vide ou réponse non exploitable)."""
+
+
+class PRGenerationError(RuntimeError):
+    """La description de Pull Request générée par le modèle est invalide, même
+    après retry (titre ou corps vide, ou réponse non exploitable)."""

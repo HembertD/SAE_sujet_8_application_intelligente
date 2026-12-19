@@ -591,3 +591,16 @@ func TestApplyMenuKeysKeyboardNavigation(t *testing.T) {
 		t.Errorf("touche J propre au menu : sélection %d", sel)
 	}
 }
+
+func (f *fakeViewClient) ListPRBranches() (*models.PRBranchesResponse, error) {
+	return &models.PRBranchesResponse{Success: true, CurrentBranch: "feat/demo", DefaultBase: "dev", BaseBranches: []string{"dev"}}, nil
+}
+func (f *fakeViewClient) GeneratePR(string, string) (*models.PRProposal, error) {
+	return &models.PRProposal{Success: true, Title: "feat: demo", Body: "## Contexte\nDemo"}, nil
+}
+func (f *fakeViewClient) GeneratePRWithProgress(b, fb string, _ func(models.GenerationProgress)) (*models.PRProposal, error) {
+	return f.GeneratePR(b, fb)
+}
+func (f *fakeViewClient) CreatePR(models.CreatePRRequest) (*models.CreatePRResponse, error) {
+	return &models.CreatePRResponse{Success: true, URL: "https://github.com/example/repo/pull/1"}, nil
+}

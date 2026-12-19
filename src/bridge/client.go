@@ -83,6 +83,12 @@ type BackendClient interface {
 	Integrate(target, strategy string) (*models.IntegrationResult, error)
 	ContinueRebase() (*models.IntegrationResult, error)
 
+	// Génération et création de Pull Request (#134).
+	ListPRBranches() (*models.PRBranchesResponse, error)
+	GeneratePR(baseBranch, feedback string) (*models.PRProposal, error)
+	GeneratePRWithProgress(baseBranch, feedback string, onProgress func(models.GenerationProgress)) (*models.PRProposal, error)
+	CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error)
+
 	// Review assistée de branche ou Pull Request par IA.
 	ListReviewTargets() (*models.ReviewTargetsResponse, error)
 	GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error)
@@ -398,6 +404,26 @@ func (b *BridgeClient) Integrate(target, strategy string) (*models.IntegrationRe
 // ContinueRebase délègue la poursuite du rebase en cours au client actif.
 func (b *BridgeClient) ContinueRebase() (*models.IntegrationResult, error) {
 	return b.activeDelegate().ContinueRebase()
+}
+
+// ListPRBranches délègue la liste des branches candidates pour une PR au client actif.
+func (b *BridgeClient) ListPRBranches() (*models.PRBranchesResponse, error) {
+	return b.activeDelegate().ListPRBranches()
+}
+
+// GeneratePR délègue la génération du titre et de la description de PR au client actif.
+func (b *BridgeClient) GeneratePR(baseBranch, feedback string) (*models.PRProposal, error) {
+	return b.activeDelegate().GeneratePR(baseBranch, feedback)
+}
+
+// GeneratePRWithProgress délègue la génération de PR avec remontée temps réel.
+func (b *BridgeClient) GeneratePRWithProgress(baseBranch, feedback string, onProgress func(models.GenerationProgress)) (*models.PRProposal, error) {
+	return b.activeDelegate().GeneratePRWithProgress(baseBranch, feedback, onProgress)
+}
+
+// CreatePR délègue la création de la Pull Request sur GitHub au client actif.
+func (b *BridgeClient) CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error) {
+	return b.activeDelegate().CreatePR(req)
 }
 
 // ListReviewTargets délègue la liste des PRs ouvertes et branches disponibles.

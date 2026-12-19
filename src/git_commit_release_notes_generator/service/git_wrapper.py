@@ -1379,3 +1379,110 @@ class GitWrapper:
         except Exception as exc:
             raise GitWrapperError(f"Échec de l'annulation du {operation} : {exc}") from exc
         return operation
+
+    # ------------------------------------------------------------------
+    # Helpers Pull Request (#134)
+    # ------------------------------------------------------------------
+
+    def get_current_branch(self) -> str:
+        """Retourne le nom de la branche courante (ou le SHA court en detached HEAD)."""
+        try:
+            return self.repo.active_branch.name
+        except TypeError:
+            return self.repo.head.commit.hexsha[:7] if self.repo.head.is_valid() else "HEAD"
+        except Exception:
+            return "HEAD"
+
+    def list_base_branches(self) -> list[str]:
+        """Liste les branches locales et distantes candidates comme branche de base d'une PR.
+
+        Exclut la branche courante et trie en priorisant `dev`, `main`, `master`.
+        """
+        current = self.get_current_branch()
+        candidates: set[str] = set()
+
+        for head in self.repo.heads:
+            if head.name and head.name != current:
+                candidates.add(head.name)
+
+        try:
+            for ref in self.repo.remotes.origin.refs:
+                short = ref.remote_head
+                if short and short != "HEAD" and short != current:
+                    candidates.add(short)
+        except Exception:
+            pass
+
+        priority = {"dev": 0, "main": 1, "master": 2}
+        return sorted(candidates, key=lambda b: (priority.get(b, 99), b))
+
+    def is_branch_pushed(self, branch: str | None = None) -> bool:
+        """Indique si la branche donnée (ou la branche courante) existe sur `origin`."""
+        target = branch or self.get_current_branch()
+        if not target or target == "HEAD":
+            return False
+        try:
+            remote_refs = {ref.remote_head for ref in self.repo.remotes.origin.refs}
+            if target in remote_refs:
+                return True
+        except Exception:
+            pass
+        try:
+            active = self.repo.active_branch
+            if active.name == target and active.tracking_branch() is not None:
+                return True
+        except Exception:
+            pass
+        return False
+
+    def _resolve_base_ref(self, base_branch: str) -> str:
+        """Résout `base_branch` vers une référence Git existante (`base_branch` ou `origin/<base_branch>`)."""
+        for candidate in (base_branch, f"origin/{base_branch}"):
+            try:
+                self.repo.rev_parse(candidate)
+                return candidate
+            except Exception:
+                continue
+        raise GitWrapperError(f"Branche de base introuvable : '{base_branch}'.")
+
+    def get_commits_between(self, base_branch: str, head_ref: str = "HEAD") -> list[CommitInfo]:
+        """Extrait la liste des commits présents sur `head_ref` mais absents de `base_branch`."""
+        resolved_base = self._resolve_base_ref(base_branch)
+        try:
+            commits = list(self.repo.iter_commits(f"{resolved_base}..{head_ref}"))
+        except Exception as exc:
+            raise GitWrapperError(
+                f"Impossible d'extraire les commits entre '{base_branch}' et '{head_ref}' : {exc}"
+            ) from exc
+
+        return [
+            CommitInfo(
+                sha=c.hexsha[:7],
+                message=(c.message or "").strip(),
+                author=str(c.author.name if c.author else ""),
+                date=c.committed_datetime.isoformat() if c.committed_datetime else "",
+            )
+            for c in commits
+        ]
+
+    def get_diff_summary_between(
+        self,
+        base_branch: str,
+        head_ref: str = "HEAD",
+        max_chars: int = 12000,
+    ) -> str:
+        """Retourne un résumé assaini (statistiques + extrait de diff) entre `base_branch...head_ref`."""
+        resolved_base = self._resolve_base_ref(base_branch)
+        try:
+            stat = self.repo.git.diff("--stat", f"{resolved_base}...{head_ref}")
+            patch = self.repo.git.diff(f"{resolved_base}...{head_ref}")
+        except Exception as exc:
+            raise GitWrapperError(
+                f"Impossible d'extraire le diff entre '{base_branch}' et '{head_ref}' : {exc}"
+            ) from exc
+
+        sanitized_patch = self._sanitize_diff_text(patch)
+        if len(sanitized_patch) > max_chars:
+            sanitized_patch = sanitized_patch[:max_chars] + "\n... [diff tronqué]"
+        parts = [p for p in (stat.strip(), sanitized_patch.strip()) if p]
+        return "\n\n".join(parts)

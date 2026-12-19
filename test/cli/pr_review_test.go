@@ -231,6 +231,18 @@ esac
 		t.Fatalf("GeneratePRReview = (%+v, %v)", plainReview, err)
 	}
 
+	// Vérifie aussi la délégation de BridgeClient vers MockClient sur les 3 méthodes restantes.
+	bc := bridge.NewBackendClient(dir, true, true)
+	if res, err := bc.GeneratePRReview(models.PRReviewOptions{BaseRef: "dev", HeadRef: "feat/x"}); err != nil || !res.Success {
+		t.Fatalf("BridgeClient.GeneratePRReview = (%+v, %v)", res, err)
+	}
+	if res, err := bc.GeneratePRReviewWithProgress(models.PRReviewOptions{BaseRef: "dev", HeadRef: "feat/x"}, nil); err != nil || !res.Success {
+		t.Fatalf("BridgeClient.GeneratePRReviewWithProgress = (%+v, %v)", res, err)
+	}
+	if res, err := bc.PublishPRReview(121, "approve", "ok"); err != nil || !res.Success {
+		t.Fatalf("BridgeClient.PublishPRReview = (%+v, %v)", res, err)
+	}
+
 	progressCalled := false
 	streamReview, err := client.GeneratePRReviewWithProgress(models.PRReviewOptions{
 		BaseRef: "base", HeadRef: "head", PRNumber: 121,

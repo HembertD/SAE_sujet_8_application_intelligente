@@ -388,8 +388,8 @@ def test_gui_dashboard_navigation_shortcuts_theme_and_accents(
         assert "active" in (btn.get_attribute("class") or "")
         assert pg.evaluate("() => localStorage.getItem('gitelligence_accent')") == color
 
-    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+5
-    expected_tabs = ("dashboard", "commit", "release-notes", "conflicts", "config")
+    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+6
+    expected_tabs = ("dashboard", "commit", "release-notes", "merge", "conflicts", "config")
     for idx, tab in enumerate(expected_tabs, start=1):
         pg.keyboard.press(f"Control+{idx}")
         assert pg.locator(f"#view-{tab}").is_visible(), f"Ctrl+{idx} n'a pas ouvert #view-{tab}"
@@ -1649,5 +1649,165 @@ def test_gui_exhaustive_http_errors_empty_states_and_polling(
         pg.clock.run_for(3500)
 
         assert errors == [], f"Erreurs JS phase B : {errors}"
+    finally:
+        _close_page(context, cdp)
+
+
+# ==========================================================================
+# 20. ONGLET MERGE / REBASE : ANALYSE, STRATÉGIES, DIAGNOSTICS ET ACTIONS
+# ==========================================================================
+def test_gui_merge_rebase_flow_and_diagnostics(
+    playwright_browser, mock_gui_server: tuple[str, Path, Path]
+) -> None:
+    """Couvre le parcours Merge / Rebase, les 11 diagnostics de blocage et les actions rapides."""
+    url, _, _ = mock_gui_server
+    context, pg, errors, cdp = _open_page(playwright_browser, url)
+
+    try:
+        # 1. Ouverture de l'onglet Merge / Rebase et chargement des branches mock
+        pg.locator(".nav-item[data-tab='merge']").click()
+        pg.wait_for_function(
+            "() => document.querySelectorAll('#merge-branches-list .merge-branch-item').length > 0",
+            timeout=5000,
+        )
+        assert pg.locator("#view-merge").is_visible()
+
+        # 2. Sélection d'une branche, changement de stratégie et exécution
+        pg.route(
+            "**/api/call/AnalyzeIntegration",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "current_branch": "feat/demo",
+                        "target": "dev",
+                        "ahead": 1,
+                        "behind": 2,
+                        "can_fast_forward": False,
+                        "current_published": True,
+                        "recommended": "merge",
+                        "reason": "Branches divergentes",
+                        "blockers": [],
+                    }
+                }),
+            ),
+        )
+        pg.locator("#merge-branches-list .merge-branch-item").first.click()
+        pg.wait_for_function(
+            "() => document.getElementById('merge-strategy-card')?.style.display === 'block'",
+            timeout=5000,
+        )
+        pg.locator(".merge-strategy-option[data-strategy='rebase']").click()
+        pg.locator(".merge-strategy-option[data-strategy='merge-no-ff']").click()
+        pg.locator(".merge-strategy-option[data-strategy='merge']").click()
+        pg.route(
+            "**/api/call/Integrate",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "status": "ok",
+                        "strategy": "merge",
+                        "message": "Intégration réussie",
+                        "sha": "abc1234",
+                    }
+                }),
+            ),
+        )
+        pg.locator("#merge-execute-btn").click()
+        pg.wait_for_function(
+            "() => document.getElementById('merge-result-card')?.style.display === 'block'",
+            timeout=5000,
+        )
+        pg.unroute("**/api/call/Integrate")
+        pg.unroute("**/api/call/AnalyzeIntegration")
+        pg.locator("#merge-result-reset-btn").click()
+        pg.wait_for_function(
+            "() => document.querySelectorAll('#merge-branches-list .merge-branch-item').length > 0",
+            timeout=5000,
+        )
+
+        # 3. Parcours des cas de blocage (diagnoseMergeIssue + renderMergeDiagnosticCard)
+        blocker_cases = [
+            "would be overwritten by merge: untracked file",
+            "local changes would be overwritten by merge",
+            "CONFLICT (content): Merge conflict in app.py",
+            "refusing to merge unrelated histories",
+            "Not possible to fast-forward, aborting.",
+            "MERGE_HEAD exists",
+            "not something we can merge",
+            "gpg failed to sign the data",
+            "pre-merge-commit hook failed",
+            "must be run in a work tree",
+            "Merging is blocked",
+            "erreur inconnue de fusion",
+        ]
+        for blocker in blocker_cases:
+            def _make_handler(msg: str):
+                def _handler(route):
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps({
+                            "result": {
+                                "success": True,
+                                "current_branch": "feat/demo",
+                                "target": "dev",
+                                "ahead": 1,
+                                "behind": 2,
+                                "can_fast_forward": False,
+                                "current_published": False,
+                                "recommended": "merge",
+                                "reason": "Blocage simulé",
+                                "blockers": [msg],
+                            }
+                        }),
+                    )
+                return _handler
+
+            pg.route("**/api/call/AnalyzeIntegration", _make_handler(blocker))
+            pg.locator("#merge-branches-list .merge-branch-item").first.click()
+            pg.wait_for_function(
+                "() => document.getElementById('merge-blockers-box')?.style.display === 'block'",
+                timeout=5000,
+            )
+            assert "Pourquoi :" in pg.locator("#merge-blockers-box").inner_text()
+            pg.unroute("**/api/call/AnalyzeIntegration")
+
+        # 4. Clic sur les actions rapides (stash, commit, conflicts)
+        pg.route(
+            "**/api/call/AnalyzeIntegration",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "result": {
+                        "success": True,
+                        "current_branch": "feat/demo",
+                        "target": "dev",
+                        "ahead": 1,
+                        "behind": 2,
+                        "can_fast_forward": False,
+                        "current_published": False,
+                        "recommended": "merge",
+                        "reason": "Modifications locales",
+                        "blockers": ["local changes would be overwritten by merge"],
+                    }
+                }),
+            ),
+        )
+        pg.locator("#merge-branches-list .merge-branch-item").first.click()
+        pg.wait_for_selector(".merge-diag-action-btn[data-fix-action='stash']", timeout=5000)
+        pg.locator(".merge-diag-action-btn[data-fix-action='stash']").click()
+        pg.wait_for_timeout(300)
+        pg.locator(".merge-diag-action-btn[data-fix-action='commit']").click()
+        assert pg.locator("#view-commit").is_visible()
+        pg.unroute("**/api/call/AnalyzeIntegration")
+
+        assert errors == [], f"Erreurs JS dans Merge / Rebase : {errors}"
     finally:
         _close_page(context, cdp)

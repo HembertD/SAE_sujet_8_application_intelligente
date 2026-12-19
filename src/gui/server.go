@@ -288,6 +288,34 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 			return nil, err
 		}
 		return nil, app.SaveReleaseNotesMarkdown(filename, content)
+	case "ListBranches":
+		return app.ListBranches()
+	case "AnalyzeIntegration":
+		target, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return app.AnalyzeIntegration(target)
+	case "Integrate":
+		target, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		strategy, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return app.Integrate(target, strategy)
+	case "RunMergeQuickFix":
+		action, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		target, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return app.RunMergeQuickFix(action, target)
 	case "ListConflicts":
 		return app.ListConflicts()
 	case "GetConflictFilePreview":

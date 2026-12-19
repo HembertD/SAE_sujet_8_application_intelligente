@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -724,5 +725,63 @@ func TestAppErrorBranchesAndProgressCallbacks(t *testing.T) {
 				t.Errorf("SavePythonBin(auto=true) aurait dû réussir : %+v (%v)", res, errSave)
 			}
 		}
+	}
+}
+
+func TestAppMergeRebaseMockAndDispatch(t *testing.T) {
+	app := NewApp("/tmp/mock-repo", "/tmp/mock-app", true, true, true, false)
+
+	branches, err := app.ListBranches()
+	if err != nil {
+		t.Fatalf("ListBranches a échoué : %v", err)
+	}
+	if branches == nil || !branches.Success {
+		t.Fatalf("ListBranches devrait réussir en mode mock, reçu : %+v", branches)
+	}
+
+	target := ""
+	if len(branches.Local) > 0 {
+		for _, b := range branches.Local {
+			if b != branches.Current {
+				target = b
+				break
+			}
+		}
+	}
+	if target == "" {
+		target = "dev"
+	}
+
+	analysis, err := app.AnalyzeIntegration(target)
+	if err != nil {
+		t.Fatalf("AnalyzeIntegration a échoué : %v", err)
+	}
+	if analysis == nil || !analysis.Success {
+		t.Fatalf("AnalyzeIntegration devrait réussir en mode mock, reçu : %+v", analysis)
+	}
+
+	res, err := app.Integrate(target, "merge")
+	if err != nil {
+		t.Fatalf("Integrate a échoué : %v", err)
+	}
+	if res == nil || !res.Success {
+		t.Fatalf("Integrate devrait réussir en mode mock, reçu : %+v", res)
+	}
+
+	// Vérification du routage HTTP dispatchAppCall
+	if _, err := dispatchAppCall(app, "ListBranches", nil); err != nil {
+		t.Fatalf("dispatch ListBranches a échoué : %v", err)
+	}
+	if _, err := dispatchAppCall(app, "AnalyzeIntegration", []json.RawMessage{json.RawMessage(`"` + target + `"`)}); err != nil {
+		t.Fatalf("dispatch AnalyzeIntegration a échoué : %v", err)
+	}
+	if _, err := dispatchAppCall(app, "Integrate", []json.RawMessage{json.RawMessage(`"` + target + `"`), json.RawMessage(`"merge"`)}); err != nil {
+		t.Fatalf("dispatch Integrate a échoué : %v", err)
+	}
+	if _, err := dispatchAppCall(app, "RunMergeQuickFix", []json.RawMessage{json.RawMessage(`"stash"`), json.RawMessage(`"` + target + `"`)}); err != nil {
+		t.Fatalf("dispatch RunMergeQuickFix a échoué : %v", err)
+	}
+	if _, err := app.RunMergeQuickFix("unknown", target); err == nil {
+		t.Fatalf("RunMergeQuickFix devrait rejeter une action inconnue")
 	}
 }

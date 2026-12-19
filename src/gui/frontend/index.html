@@ -49,6 +49,10 @@
                     <span class="nav-icon">📝</span>
                     <span class="nav-label">Release Notes</span>
                 </button>
+                <button class="nav-item" data-tab="merge">
+                    <span class="nav-icon">🔀</span>
+                    <span class="nav-label">Merge / Rebase</span>
+                </button>
                 <button class="nav-item" data-tab="conflicts">
                     <span class="nav-icon">⚔️</span>
                     <span class="nav-label">Conflits Git</span>
@@ -584,6 +588,122 @@
                                     </div>
                                 </div>
                                 <div class="empty-state" id="conflicts-placeholder">Sélectionnez un fichier en conflit dans la colonne de gauche puis cliquez sur « Proposer une résolution IA ».</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET : INTÉGRATION DE BRANCHES (MERGE / REBASE)         -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-merge">
+                    <div class="merge-view-container">
+                        <!-- Bandeau si une opération Git est déjà en cours -->
+                        <div class="banner-alert banner-alert-danger" id="merge-in-progress-banner" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">⚠️</span>
+                                <div class="banner-text">
+                                    <strong>Opération Git déjà en cours :</strong>
+                                    <span id="merge-in-progress-text">Terminez ou annulez l'opération avant d'intégrer une autre branche.</span>
+                                </div>
+                            </div>
+                            <div class="merge-banner-actions">
+                                <button class="btn btn-xs btn-primary" id="merge-goto-conflicts-btn">⚔️ Résoudre les conflits</button>
+                                <button class="btn btn-xs btn-ghost" id="merge-banner-abort-btn">🛑 Annuler l'opération</button>
+                            </div>
+                        </div>
+
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">🔀 Intégration de branches (Merge / Rebase)</div>
+                                <button class="btn btn-xs btn-ghost" id="merge-refresh-branches-btn" title="Actualiser la liste des branches">🔄 Actualiser les branches</button>
+                            </div>
+                            <div class="panel-body">
+                                <p class="text-muted" style="margin-bottom: 14px;">
+                                    Fusionner ou rebaser une branche dans la branche courante (<strong id="merge-current-branch">...</strong>) avec analyse préalable et recommandation de stratégie.
+                                </p>
+
+                                <!-- État de chargement -->
+                                <div class="loading-state" id="merge-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text" id="merge-loading-text">Chargement des branches...</p>
+                                </div>
+
+                                <!-- Bandeau d'erreur -->
+                                <div class="error-banner-inline" id="merge-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⛔</span>
+                                    <div class="banner-text">
+                                        <strong>Erreur lors de l'intégration</strong>
+                                        <span id="merge-error-text"></span>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 1 : Sélection de la branche cible -->
+                                <div class="merge-step-card">
+                                    <div class="merge-step-title">1. Sélectionner la branche à intégrer</div>
+                                    <div class="merge-branch-list" id="merge-branches-list">
+                                        <div class="empty-state">Cliquez sur « Actualiser les branches » pour charger les branches du dépôt.</div>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 2 : Analyse de l'intégration -->
+                                <div class="merge-step-card" id="merge-analysis-card" style="display: none;">
+                                    <div class="merge-step-title">2. Analyse de l'intégration</div>
+                                    <div class="merge-analysis-summary" id="merge-analysis-summary"></div>
+                                    <div class="merge-analysis-reason text-muted" id="merge-analysis-reason"></div>
+                                    <div class="merge-blockers-box" id="merge-blockers-box" style="display: none;"></div>
+                                </div>
+
+                                <!-- Étape 3 : Stratégie d'intégration -->
+                                <div class="merge-step-card" id="merge-strategy-card" style="display: none;">
+                                    <div class="merge-step-title">3. Choisir la stratégie d'intégration</div>
+                                    <div class="merge-strategy-grid" id="merge-strategy-grid">
+                                        <button type="button" class="merge-strategy-option" data-strategy="merge">
+                                            <div class="merge-strategy-head">
+                                                <span class="merge-strategy-name">Merge</span>
+                                                <span class="badge badge-success merge-rec-badge" data-rec="merge" style="display: none;">★ Recommandée</span>
+                                            </div>
+                                            <div class="merge-strategy-desc">Fusion standard (fast-forward si possible, sinon commit de merge).</div>
+                                        </button>
+                                        <button type="button" class="merge-strategy-option" data-strategy="merge-no-ff">
+                                            <div class="merge-strategy-head">
+                                                <span class="merge-strategy-name">Merge --no-ff</span>
+                                                <span class="badge badge-success merge-rec-badge" data-rec="merge-no-ff" style="display: none;">★ Recommandée</span>
+                                            </div>
+                                            <div class="merge-strategy-desc">Crée toujours un commit de merge pour conserver la trace de la branche.</div>
+                                        </button>
+                                        <button type="button" class="merge-strategy-option" data-strategy="rebase">
+                                            <div class="merge-strategy-head">
+                                                <span class="merge-strategy-name">Rebase</span>
+                                                <span class="badge badge-success merge-rec-badge" data-rec="rebase" style="display: none;">★ Recommandée</span>
+                                            </div>
+                                            <div class="merge-strategy-desc">Réapplique vos commits au-dessus de la cible pour un historique linéaire.</div>
+                                        </button>
+                                    </div>
+
+                                    <!-- Avertissement rebase sur branche publiée -->
+                                    <div class="merge-warning-box" id="merge-rebase-warning" style="display: none;">
+                                        <strong>⚠️ Attention : réécriture d'historique</strong>
+                                        <span id="merge-rebase-warning-text"></span>
+                                    </div>
+
+                                    <!-- Confirmation & exécution -->
+                                    <div class="merge-confirm-bar">
+                                        <div class="merge-confirm-question" id="merge-confirm-question"></div>
+                                        <button class="btn btn-primary" id="merge-execute-btn">✅ Confirmer et lancer</button>
+                                    </div>
+                                </div>
+
+                                <!-- Résultat -->
+                                <div class="merge-result-card" id="merge-result-card" style="display: none;">
+                                    <div class="merge-result-title" id="merge-result-title"></div>
+                                    <div class="merge-result-body" id="merge-result-body"></div>
+                                    <div class="merge-result-actions" id="merge-result-actions">
+                                        <button class="btn btn-primary btn-sm" id="merge-result-conflicts-btn" style="display: none;">⚔️ Ouvrir l'écran des conflits</button>
+                                        <button class="btn btn-ghost btn-sm" id="merge-result-abort-btn" style="display: none;">🛑 Annuler l'opération</button>
+                                        <button class="btn btn-secondary btn-sm" id="merge-result-reset-btn">🔄 Nouvelle intégration</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

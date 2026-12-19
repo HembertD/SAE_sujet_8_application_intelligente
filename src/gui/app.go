@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	stdRuntime "runtime"
 	"strings"
@@ -323,6 +324,99 @@ func (a *App) GetRecentCommits(limit int) (*models.CommitsResponse, error) {
 		return nil, fmt.Errorf("client non initialisé")
 	}
 	return client.GetRecentCommits(limit)
+}
+
+// ListBranches renvoie les branches locales et distantes du dépôt cible.
+func (a *App) ListBranches() (*models.BranchListResponse, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	return client.ListBranches()
+}
+
+// AnalyzeIntegration analyse l'intégration d'une branche cible dans la branche courante.
+func (a *App) AnalyzeIntegration(target string) (*models.IntegrationAnalysis, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	return client.AnalyzeIntegration(target)
+}
+
+// Integrate exécute un merge ou un rebase de la branche cible avec la stratégie choisie.
+func (a *App) Integrate(target, strategy string) (*models.IntegrationResult, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	res, err := client.Integrate(target, strategy)
+	if err != nil {
+		notifications.NotifyError(fmt.Sprintf("Échec intégration '%s' (%s) : %s", target, strategy, err.Error()))
+		return nil, err
+	}
+	if res != nil && res.Success {
+		if res.Status == "conflicts" {
+			notifications.NotifyError(fmt.Sprintf("Conflits détectés lors de l'intégration de '%s' (%d fichier(s))", target, res.ConflictCount))
+		} else {
+			notifications.NotifySuccess(fmt.Sprintf("Intégration de '%s' (%s) terminée avec succès !", target, strategy))
+		}
+	}
+	return res, nil
+}
+
+// RunMergeQuickFix exécute une action rapide de déblocage Git (stash, stash_u, restore, fetch, unrelated)
+// sur le dépôt cible actif.
+func (a *App) RunMergeQuickFix(action, target string) (string, error) {
+	a.mu.RLock()
+	repoPath := strings.TrimSpace(a.repoRoot)
+	mockMode := a.forceMockInterface
+	a.mu.RUnlock()
+
+	var args []string
+	switch action {
+	case "stash":
+		args = []string{"stash"}
+	case "stash_u":
+		args = []string{"stash", "-u"}
+	case "restore":
+		args = []string{"restore", "."}
+	case "fetch":
+		args = []string{"fetch", "--all"}
+	case "unrelated":
+		if strings.TrimSpace(target) == "" {
+			return "", fmt.Errorf("branche cible manquante pour --allow-unrelated-histories")
+		}
+		args = []string{"merge", target, "--allow-unrelated-histories"}
+	default:
+		return "", fmt.Errorf("action rapide inconnue : %s", action)
+	}
+
+	if mockMode {
+		return fmt.Sprintf("Action '%s' simulée avec succès.", action), nil
+	}
+
+	if repoPath == "" {
+		return "", fmt.Errorf("chemin du dépôt Git non défini")
+	}
+
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repoPath
+	out, err := cmd.CombinedOutput()
+	msg := strings.TrimSpace(string(out))
+	if err != nil {
+		if msg != "" {
+			return msg, fmt.Errorf("%s", msg)
+		}
+		return "", err
+	}
+	return msg, nil
 }
 
 // ListConflicts renvoie la liste des conflits Git en cours (merge/rebase/cherry-pick).

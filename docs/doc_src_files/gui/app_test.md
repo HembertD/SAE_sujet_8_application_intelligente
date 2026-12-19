@@ -13,6 +13,7 @@ Suite de tests unitaires et d'intégration Go validant l'orchestrateur `App` en 
 - `TestAppGenerateCommitMock` : génération initiale et avec feedback.
 - `TestAppApplyCommitAndPushMock` : application de commit et push simulés.
 - `TestAppReleaseNotesAndRecentCommitsMock` : génération Markdown et historique.
+- `TestAppSprintReport` : validation de `GetSprintReport`, de l'enregistrement `SaveSprintReportMarkdown` (`sprint/sprint-02.md`) et du garde-fou `client == nil`.
 - `TestAppConfigAndPingMock` : configuration `.env`, ping Ollama, notifications et export Markdown.
 - `TestAppSetTargetRepo` : validation chemin vide et changement dynamique de dépôt.
 - `TestAppDockerOperationsMock` : statut, démarrage, redémarrage, logs et arrêt Docker simulés.

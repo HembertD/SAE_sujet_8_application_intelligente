@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   go-tests:
     name: Go tests
@@ -93,7 +97,17 @@ jobs:
       - name: Run Go tests with coverage (test/cli)
         working-directory: test/cli
         run: |
-          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... -coverprofile="${{ runner.temp }}/go-unit.out" ./...
+          mkdir -p "${{ runner.temp }}/gocov-unit"
+          PYTHON_BIN="$(command -v python)" MOCK_AI=true go test -v -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit"
+          (cd ../../src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit" -o="${{ runner.temp }}/go-unit.out")
+
+      - name: Upload Go unit coverage data
+        uses: actions/upload-artifact@v4
+        with:
+          name: gocov-unit
+          path: ${{ runner.temp }}/gocov-unit
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Publish Go unit coverage summary
         working-directory: src/cli
@@ -184,6 +198,7 @@ jobs:
         run: python -m coverage report --fail-under=85
 
   e2e-scenarios:
+    needs: go-tests
     name: E2E tests (backend + CLI PTY avec Mock IA)
     runs-on: ubuntu-latest
 
@@ -241,15 +256,20 @@ jobs:
               path_file.write(f"{scripts}{os.linesep}")
           PY
 
+      - name: Download Go unit coverage data
+        uses: actions/download-artifact@v4
+        with:
+          name: gocov-unit
+          path: ${{ runner.temp }}/gocov-unit
+
       - name: Run E2E Python + combined CLI Go coverage
         env:
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
           COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
           GOCOVERDIR: ${{ runner.temp }}/gocov-e2e
         run: |
-          mkdir -p "$GOCOVERDIR" "${{ runner.temp }}/gocov-unit"
+          mkdir -p "$GOCOVERDIR"
           python -m pytest -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
-          (cd test/cli && env -u GOCOVERDIR PYTHON_BIN="$(which python)" MOCK_AI=true go test -cover -coverpkg=gitelligence-cli/...,gitelligence-bridge/... ./... -args -test.gocoverdir="${{ runner.temp }}/gocov-unit")
           (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
 
       - name: Publish E2E and Go coverage summary
@@ -314,14 +334,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache Python virtualenv (.venv-gui-e2e)
+      - name: Cache Python virtualenv (.venv)
         id: cache-venv-gui
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/.venv-gui-e2e
-          key: venv-gui-e2e-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt', '.github/workflows/ci.yml') }}
+          path: ${{ runner.temp }}/.venv
+          key: venv-${{ runner.os }}-py${{ steps.setup-py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
 
-      - name: Create .venv-gui-e2e and install dependencies (with Playwright)
+      - name: Create .venv and install dependencies (with Playwright)
         if: steps.cache-venv-gui.outputs.cache-hit != 'true'
         shell: bash
         run: |
@@ -331,20 +351,20 @@ jobs:
           import venv
           from pathlib import Path
 
-          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-gui-e2e"
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
           venv.create(venv_dir, with_pip=True)
           venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt", "playwright"], check=True)
+          subprocess.run([str(venv_python), "-m", "pip", "install", "-r", "requirements-dev.txt"], check=True)
           PY
 
-      - name: Activate .venv-gui-e2e
+      - name: Activate .venv
         shell: bash
         run: |
           python - <<'PY'
           import os
           from pathlib import Path
 
-          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv-gui-e2e"
+          venv_dir = Path(os.environ["RUNNER_TEMP"]) / ".venv"
           scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
           with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as path_file:
               path_file.write(f"{scripts}{os.linesep}")
@@ -426,7 +446,6 @@ jobs:
           EOF
 
   documentation-build:
-    needs: [go-tests, python-tests]
     name: Build documentation site
     runs-on: ubuntu-latest
     permissions:
@@ -585,7 +604,7 @@ jobs:
 
   deploy-docs:
     name: Deploy documentation to GitHub Pages
-    needs: documentation-build
+    needs: [documentation-build, go-tests, python-tests]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:

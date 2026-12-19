@@ -91,20 +91,29 @@ type fakeViewClient struct {
 	lastSide           string
 
 	// Intégration de branches (merge_view_test.go)
-	branchesResp        *models.BranchListResponse
-	branchesErr         error
-	analysis            *models.IntegrationAnalysis
-	analysisErr         error
-	integrateRes        *models.IntegrationResult
-	integrateErr        error
-	continueRes         *models.IntegrationResult
-	continueErr         error
-	listBranchesCalls   int
-	analyzeCalls        int
-	integrateCalls      int
-	continueCalls       int
-	lastIntegrateTarget string
-	lastStrategy        string
+	branchesResp          *models.BranchListResponse
+	branchesErr           error
+	analysis              *models.IntegrationAnalysis
+	analysisErr           error
+	integrateRes          *models.IntegrationResult
+	integrateErr          error
+	continueRes           *models.IntegrationResult
+	continueErr           error
+	listBranchesCalls     int
+	analyzeCalls          int
+	integrateCalls        int
+	continueCalls         int
+	lastIntegrateTarget   string
+	lastStrategy          string
+	publishReviewCalls    int
+	publishReviewErr      error
+	publishReviewResult   *models.ActionResult
+	prReviewOptions       models.PRReviewOptions
+	prReviewGenerateCalls int
+	prReviewTargets       *models.ReviewTargetsResponse
+	prReviewTargetsErr    error
+	prReviewResult        *models.PRReviewResult
+	prReviewErr           error
 }
 
 func (f *fakeViewClient) GetRepoStatus() (*models.RepoStatus, error) {
@@ -258,6 +267,54 @@ func (f *fakeViewClient) RestartDockerOllama() (*models.ActionResult, error) {
 func (f *fakeViewClient) ContinueRebase() (*models.IntegrationResult, error) {
 	f.continueCalls++
 	return f.continueRes, f.continueErr
+}
+
+func (f *fakeViewClient) ListReviewTargets() (*models.ReviewTargetsResponse, error) {
+	if f.prReviewTargetsErr != nil {
+		return nil, f.prReviewTargetsErr
+	}
+	if f.prReviewTargets != nil {
+		return f.prReviewTargets, nil
+	}
+	return &models.ReviewTargetsResponse{
+		Success:         true,
+		PRs:             []models.ReviewTargetPR{{Number: 1, Title: "Test", BaseRef: "dev", HeadRef: "feat/test"}},
+		CurrentBranch:   "feat/test",
+		RecommendedBase: "dev",
+	}, nil
+}
+
+func (f *fakeViewClient) GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error) {
+	return f.GeneratePRReviewWithProgress(opts, nil)
+}
+
+func (f *fakeViewClient) GeneratePRReviewWithProgress(opts models.PRReviewOptions, onProgress func(models.GenerationProgress)) (*models.PRReviewResult, error) {
+	f.prReviewGenerateCalls++
+	f.prReviewOptions = opts
+	if onProgress != nil {
+		onProgress(models.GenerationProgress{Event: "progress", Phase: "prompt"})
+	}
+	if f.prReviewErr != nil {
+		return nil, f.prReviewErr
+	}
+	if f.prReviewResult != nil {
+		return f.prReviewResult, nil
+	}
+	return &models.PRReviewResult{
+		Success: true, BaseRef: opts.BaseRef, HeadRef: opts.HeadRef, PRNumber: opts.PRNumber,
+		Verdict: "comment", Markdown: "# Review\n\nTest",
+	}, nil
+}
+
+func (f *fakeViewClient) PublishPRReview(prNumber int, verdict, body string) (*models.ActionResult, error) {
+	f.publishReviewCalls++
+	if f.publishReviewErr != nil {
+		return nil, f.publishReviewErr
+	}
+	if f.publishReviewResult != nil {
+		return f.publishReviewResult, nil
+	}
+	return &models.ActionResult{Success: true, Message: "review publiée"}, nil
 }
 
 func (f *fakeViewClient) GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error) {

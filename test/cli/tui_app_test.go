@@ -118,7 +118,8 @@ func TestBubbleTeaAppNavigationPaletteThemeAndHelpModal(t *testing.T) {
 		"[1]", "◆ Commit IA",
 		"[2]", "◇ Release Notes",
 		"[3]", "⇄ Conflits Git",
-		"[4]", "⚙ Configuration",
+		"[6]", "🔍 Review PR",
+		"[7]", "⚙ Configuration",
 		"Ctrl+K",
 		"gemma4:26b",
 		"12ms",
@@ -149,15 +150,15 @@ func TestBubbleTeaAppNavigationPaletteThemeAndHelpModal(t *testing.T) {
 
 	// Mode compact (80x24) : toutes les sections principales visibles sans rognage
 	app.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	compact := stripANSI(app.View())
-	for _, want := range []string{"Workbench", "◆ Commit IA", "◇ Release Notes", "⇄ Conflits Git", "⚙ Configuration", "Ctrl+K"} {
+	compact := strings.Join(strings.Fields(stripANSI(app.View())), " ")
+	for _, want := range []string{"Workbench", "◆ Commit IA", "◇ Release Notes", "⇄ Conflits Git", "[6] 🔍 Review PR", "[7] ⚙ Configuration", "Ctrl+K"} {
 		if !strings.Contains(compact, want) {
 			t.Errorf("layout compact 80x24 sans %q :\n%s", want, compact)
 		}
 	}
 
 	// Bascule directe 1-4 depuis un studio (ex: ouvrir [4], puis '2' vers Release Notes)
-	runCmd(t, app, sendKey(app, "6"))
+	runCmd(t, app, sendKey(app, "7"))
 	if out := stripANSI(app.View()); !strings.Contains(out, "1. Configurer l'IA") {
 		t.Errorf("studio Config attendu :\n%s", out)
 	}
@@ -180,10 +181,10 @@ func TestBubbleTeaAppNavigationPaletteThemeAndHelpModal(t *testing.T) {
 	sendKey(app, "esc")
 	sendKey(app, "esc")
 
-	// Quitter avec '5' ou 'q'
-	cmd := sendKey(app, "6")
+	// Ouvrir la Configuration avec son nouveau raccourci [7].
+	cmd := sendKey(app, "7")
 	if cmd == nil {
-		t.Error("la touche '5' doit renvoyer tea.Quit")
+		t.Error("la touche '7' doit lancer la Configuration")
 	}
 }
 
@@ -207,8 +208,8 @@ func TestBubbleTeaConfigStudioBentoAndInteractions(t *testing.T) {
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmd(t, app, app.Init())
 
-	// Ouvrir [4] Configuration : 4 parcours clairs
-	runCmd(t, app, sendKey(app, "6"))
+	// Ouvrir [7] Configuration : 4 parcours clairs
+	runCmd(t, app, sendKey(app, "7"))
 	cfgView := stripANSI(app.View())
 	for _, want := range []string{
 		"1. Configurer l'IA",
@@ -568,7 +569,7 @@ func TestBubbleTeaResponsiveLayoutAllSizes(t *testing.T) {
 			sendKey(app, "esc")
 
 			// 5. Studio [4] Config + sous-vues
-			runCmd(t, app, sendKey(app, "6"))
+			runCmd(t, app, sendKey(app, "7"))
 			assertViewFitsBounds(t, "config-dashboard", app.View(), w, h)
 			sendKey(app, "m")
 			assertViewFitsBounds(t, "config-edit", app.View(), w, h)
@@ -626,7 +627,7 @@ func TestBubbleTeaConfigEditServerURLSmallTerminal(t *testing.T) {
 
 	// Vérifier que sur 90x24 le hub 4 parcours reste propre et lisible
 	app.Update(tea.WindowSizeMsg{Width: 90, Height: 24})
-	runCmd(t, app, sendKey(app, "6"))
+	runCmd(t, app, sendKey(app, "7"))
 	dash90 := stripANSI(app.View())
 	if !strings.Contains(dash90, "1. Configurer l'IA") || !strings.Contains(dash90, "[T] Tester IA") {
 		t.Fatalf("hub 4 parcours attendu sur 90x24 :\n%s", dash90)
@@ -682,7 +683,7 @@ func TestBubbleTeaConfigEditValidationNavigationAndMouse(t *testing.T) {
 	app := tui.NewApp(fc, false)
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmd(t, app, app.Init())
-	runCmd(t, app, sendKey(app, "6"))
+	runCmd(t, app, sendKey(app, "7"))
 
 	// Navigation des 4 parcours (down/up) + aperçu Docker avec alerte d'incohérence
 	sendKey(app, "down")
@@ -836,7 +837,7 @@ func TestDockerLogsParserAndTUITerminalModal(t *testing.T) {
 	app := tui.NewApp(fc, false)
 	app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	runCmd(t, app, app.Init())
-	runCmd(t, app, sendKey(app, "6"))
+	runCmd(t, app, sendKey(app, "7"))
 	sendKey(app, "d")
 	if out := stripANSI(app.View()); !strings.Contains(out, "[T] Terminal Docker") {
 		t.Fatalf("bouton [T] Terminal Docker attendu dans la vue Docker :\n%s", out)

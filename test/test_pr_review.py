@@ -233,6 +233,29 @@ class TestPRReviewService:
         assert "checks ok" in res["check_summary"]["output"]
         assert "markdown" in res and res["markdown"]
 
+    def test_review_pr_skips_checks_when_command_is_empty(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = _init_git_repo_with_branch(tmp_path)
+        monkeypatch.setenv("MOCK_AI", "true")
+        monkeypatch.setattr(config, "MOCK_AI", True)
+
+        with patch(
+            "git_commit_release_notes_generator.service.pr_review.run_verification_command"
+        ) as run_checks:
+            res = core.action_review_pr(
+                str(repo),
+                base_ref="dev",
+                head_ref="feat/demo",
+                run_checks=True,
+                check_cmd="",
+                use_worktree=True,
+            )
+
+        assert res["success"] is True
+        assert "check_summary" not in res
+        run_checks.assert_not_called()
+
     def test_publish_pr_review_invokes_gh_with_expected_flag(self, tmp_path: Path) -> None:
         repo = _init_git_repo_with_branch(tmp_path)
         fake_proc = MagicMock(returncode=0, stdout="ok", stderr="")

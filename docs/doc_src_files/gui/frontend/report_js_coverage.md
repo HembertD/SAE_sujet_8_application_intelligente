@@ -15,4 +15,4 @@ Script Node.js ESM convertissant les traces de couverture V8 brutes collectées 
 
 ## Utilisation
 
-Déclenché automatiquement par `make coverage` et `make coverage-js`.
+`make coverage` génère le rapport lorsque les tests Playwright ont produit des traces V8 ; sans traces, cette étape est explicitement ignorée pour laisser les couvertures Python/Go disponibles. La cible dédiée `make coverage-js` reste stricte et nécessite Playwright, Chromium et des traces V8.

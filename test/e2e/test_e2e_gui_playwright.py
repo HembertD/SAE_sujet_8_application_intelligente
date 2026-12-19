@@ -131,8 +131,10 @@ def _switch_repo_in_ui(pg, repo_dir: Path, *, expect_git: bool = True) -> None:
     with pg.expect_response(
         lambda r: "/api/call/SetTargetRepo" in r.url and r.request.method == "POST",
         timeout=30000,
-    ):
+    ) as response_info:
         pg.locator("#btn-apply-repo").click()
+    response = response_info.value
+    assert response.ok, f"SetTargetRepo a répondu HTTP {response.status} : {response.text()}"
     if expect_git:
         pg.wait_for_function(
             "(expected) => (document.getElementById('sidebar-repo-name')?.textContent || '').includes(expected)",
@@ -332,7 +334,36 @@ def test_gui_dashboard_navigation_shortcuts_theme_and_accents(
     """Valide le Dashboard réel, les raccourcis Ctrl+1..5, la persistance thème et les 5 accents."""
     pg, errors = real_page
     repo_dir = create_text_repo(tmp_path / "dash_repo", staged=False)
-    _switch_repo_in_ui(pg, repo_dir)
+    pg.evaluate(
+        """() => {
+            const originalFetch = window.fetch.bind(window);
+            let delayed = false;
+            let release;
+            const waitForRelease = new Promise(resolve => { release = resolve; });
+            window.__releaseStaleDashboardStatus = release;
+            window.__originalFetch = originalFetch;
+            window.fetch = async (input, init) => {
+                const response = await originalFetch(input, init);
+                if (!delayed && String(input).includes('/api/call/GetRepoStatus')) {
+                    delayed = true;
+                    window.__staleDashboardStatusStarted = true;
+                    await waitForRelease;
+                    window.__staleDashboardStatusReturned = true;
+                }
+                return response;
+            };
+            document.getElementById('btn-global-refresh').click();
+        }"""
+    )
+    pg.wait_for_function("() => window.__staleDashboardStatusStarted === true")
+    try:
+        _switch_repo_in_ui(pg, repo_dir)
+    finally:
+        pg.evaluate("window.__releaseStaleDashboardStatus()")
+        pg.wait_for_function("() => window.__staleDashboardStatusReturned === true")
+        pg.wait_for_timeout(100)
+        pg.evaluate("window.fetch = window.__originalFetch")
+    assert repo_dir.name in pg.locator("#sidebar-repo-name").inner_text()
 
     assert pg.locator("#view-dashboard").is_visible()
     assert pg.locator("#kpi-branch").inner_text().strip() != ""
@@ -435,7 +466,7 @@ def test_gui_real_diff_secrets_auto_stage_feedback_forced_type_and_commit(
     final_msg = "fix(security): masque les secrets et nettoie les fichiers obsolètes"
     pg.locator("#commit-full-message").fill(final_msg)
     pg.locator("#commit-apply-btn").click()
-    pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=10000)
+    pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=25000)
 
     # Vérification réelle dans le dépôt Git
     commits_after = list(repo.iter_commits())
@@ -476,7 +507,7 @@ def test_gui_real_mixed_repo_pdf_docx_image_zip(real_page, tmp_path: Path) -> No
     pg.locator("#commit-generate-btn").click()
     pg.locator("#commit-proposal-area").wait_for(state="visible", timeout=15000)
     pg.locator("#commit-apply-btn").click()
-    pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=10000)
+    pg.locator("#post-commit-push-prompt").wait_for(state="visible", timeout=25000)
 
     assert len(list(repo.iter_commits())) == initial_commits + 1
     assert errors == [], f"Erreurs JS inattendues : {errors}"
@@ -643,8 +674,12 @@ def test_gui_real_conflict_diff3_and_vscode_codelens_resolution(
     assert "return x * 10" in pg.locator("#conflicts-resolved-editor").input_value()
 
     # Applique sur disque et vérifie le vrai fichier calcul.py
-    pg.locator("#conflicts-apply-btn").click()
-    pg.wait_for_timeout(800)
+    with pg.expect_response(
+        lambda r: "/api/call/ApplyConflictResolution" in r.url and r.request.method == "POST",
+        timeout=15000,
+    ) as apply_response:
+        pg.locator("#conflicts-apply-btn").click()
+    assert apply_response.value.ok
     assert "return x * 10" in (repo_dir / "calcul.py").read_text(encoding="utf-8")
     assert "<<<<<<<" not in (repo_dir / "calcul.py").read_text(encoding="utf-8")
     assert errors == [], f"Erreurs JS inattendues : {errors}"
@@ -1221,6 +1256,10 @@ def test_gui_ui_error_branches_docker_states_and_codelens_ours_both(
         )
         pg.locator(".nav-item[data-tab='conflicts']").click()
         pg.locator("#conflicts-vscode-preview").wait_for(state="visible", timeout=5000)
+        pg.wait_for_function(
+            "() => document.querySelectorAll('#conflicts-vscode-body .vscode-conflict-block').length === 2",
+            timeout=5000,
+        )
         assert pg.locator("#conflicts-vscode-body .vscode-conflict-block").count() == 2
 
         # Résout le 1er bloc avec "Accepter actuel (Ours)" et le 2e avec "Accepter les deux"

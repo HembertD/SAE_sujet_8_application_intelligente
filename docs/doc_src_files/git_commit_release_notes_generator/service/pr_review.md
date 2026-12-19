@@ -10,5 +10,5 @@ Service métier orchestrant la review assistée de branche ou de Pull Request pa
 - `isolated_worktree(repo_path, ref)` : gestionnaire de contexte créant une worktree Git temporaire détachée (`git worktree add --detach`) avec suppression garantie (`git worktree remove --force`) dans `finally`, sans jamais modifier la branche courante.
 - `run_verification_command(work_dir, command, timeout)` : exécute une commande de vérification (tests/lint) et capture le code retour ainsi qu'une sortie tronquée et assainie.
 - `extract_review_context(repo_path, base_ref, head_ref)` : extrait la liste des commits et le diff `<base>...<head>` avec masquage des secrets.
-- `review_pr(...)` : orchestre la résolution des métadonnées PR, l'exécution isolée optionnelle des vérifications et l'appel à `generate_pr_review()`.
+- `review_pr(...)` : orchestre la résolution des métadonnées PR, l'exécution isolée optionnelle d'une commande de vérification fournie explicitement (commande vide = aucune vérification) et l'appel à `generate_pr_review()`.
 - `publish_pr_review(repo_path, pr_number, verdict, body)` : publie la review sur GitHub via `gh pr review` (action explicite uniquement).

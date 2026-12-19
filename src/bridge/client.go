@@ -88,6 +88,12 @@ type BackendClient interface {
 	GeneratePR(baseBranch, feedback string) (*models.PRProposal, error)
 	GeneratePRWithProgress(baseBranch, feedback string, onProgress func(models.GenerationProgress)) (*models.PRProposal, error)
 	CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error)
+
+	// Review assistée de branche ou Pull Request par IA.
+	ListReviewTargets() (*models.ReviewTargetsResponse, error)
+	GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error)
+	GeneratePRReviewWithProgress(opts models.PRReviewOptions, onProgress func(models.GenerationProgress)) (*models.PRReviewResult, error)
+	PublishPRReview(prNumber int, verdict, body string) (*models.ActionResult, error)
 }
 
 // BridgeClient coordonne l'accès au backend en déléguant à PythonClient ou MockClient.
@@ -418,4 +424,24 @@ func (b *BridgeClient) GeneratePRWithProgress(baseBranch, feedback string, onPro
 // CreatePR délègue la création de la Pull Request sur GitHub au client actif.
 func (b *BridgeClient) CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error) {
 	return b.activeDelegate().CreatePR(req)
+}
+
+// ListReviewTargets délègue la liste des PRs ouvertes et branches disponibles.
+func (b *BridgeClient) ListReviewTargets() (*models.ReviewTargetsResponse, error) {
+	return b.activeDelegate().ListReviewTargets()
+}
+
+// GeneratePRReview délègue la génération d'une review IA.
+func (b *BridgeClient) GeneratePRReview(opts models.PRReviewOptions) (*models.PRReviewResult, error) {
+	return b.activeDelegate().GeneratePRReview(opts)
+}
+
+// GeneratePRReviewWithProgress délègue la génération avec progression en direct.
+func (b *BridgeClient) GeneratePRReviewWithProgress(opts models.PRReviewOptions, onProgress func(models.GenerationProgress)) (*models.PRReviewResult, error) {
+	return b.activeDelegate().GeneratePRReviewWithProgress(opts, onProgress)
+}
+
+// PublishPRReview délègue la publication explicitement demandée d'une review.
+func (b *BridgeClient) PublishPRReview(prNumber int, verdict, body string) (*models.ActionResult, error) {
+	return b.activeDelegate().PublishPRReview(prNumber, verdict, body)
 }

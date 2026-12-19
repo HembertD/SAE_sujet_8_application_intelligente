@@ -6,13 +6,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"gitelligence-bridge/models"
+	"gitelligence-bridge/notifications"
 )
+
+func TestMain(m *testing.M) {
+	useNoopNotificationSender()
+	os.Exit(m.Run())
+}
 
 // nonFlusherResponseWriter simule un ResponseWriter sans support http.Flusher pour tester la garde SSE.
 type nonFlusherResponseWriter struct {
@@ -61,6 +68,30 @@ func callRPC(t *testing.T, handler http.Handler, method string, args []interface
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestHTTPServerUsesNoopNotificationSender(t *testing.T) {
+	initialState := notifications.IsNotificationsEnabled()
+	t.Cleanup(func() {
+		notifications.SetNotificationsEnabled(initialState)
+		notifications.ResetNotifySender()
+	})
+
+	called := false
+	notifications.SetNotifySender(func(string, string, any) error {
+		called = true
+		return nil
+	})
+	useNoopNotificationSender()
+	t.Cleanup(useNoopNotificationSender)
+	notifications.SetNotificationsEnabled(true)
+
+	if err := notifications.NotifySync("Test", "Notification de bureau"); err != nil {
+		t.Fatalf("échec inattendu de l'expéditeur inoffensif : %v", err)
+	}
+	if called {
+		t.Fatal("le serveur HTTP E2E ne doit pas transmettre de notification au système")
+	}
 }
 
 func TestHTTPHandlerHealthStaticAndErrors(t *testing.T) {

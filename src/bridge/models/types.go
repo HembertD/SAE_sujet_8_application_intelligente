@@ -318,3 +318,63 @@ type CreatePRResponse struct {
 	Message string `json:"message,omitempty"`
 	Error   string `json:"error,omitempty"`
 }
+
+// ReviewTargetPR décrit une Pull Request proposée comme cible de review.
+type ReviewTargetPR struct {
+	Number  int    `json:"number"`
+	Title   string `json:"title"`
+	HeadRef string `json:"head_ref"`
+	BaseRef string `json:"base_ref"`
+	Author  string `json:"author"`
+	URL     string `json:"url"`
+}
+
+// ReviewTargetsResponse regroupe les PRs ouvertes et les branches disponibles.
+type ReviewTargetsResponse struct {
+	Success         bool             `json:"success"`
+	Error           string           `json:"error,omitempty"`
+	GHAvailable     bool             `json:"gh_available"`
+	GHWarning       string           `json:"gh_warning,omitempty"`
+	PRs             []ReviewTargetPR `json:"prs"`
+	LocalBranches   []string         `json:"local_branches"`
+	RemoteBranches  []string         `json:"remote_branches"`
+	CurrentBranch   string           `json:"current_branch"`
+	RecommendedBase string           `json:"recommended_base"`
+}
+
+// PRReviewCheckSummary résume l'exécution optionnelle des vérifications.
+type PRReviewCheckSummary struct {
+	Command  string `json:"command"`
+	ExitCode int    `json:"exit_code"`
+	Passed   bool   `json:"passed"`
+	Output   string `json:"output"`
+}
+
+// PRReviewOptions configure une review de branche ou de Pull Request.
+type PRReviewOptions struct {
+	BaseRef     string
+	HeadRef     string
+	PRNumber    int
+	RunChecks   bool
+	CheckCmd    string
+	UseWorktree bool
+}
+
+// PRReviewResult contient le rapport structuré généré par le backend.
+type PRReviewResult struct {
+	Success        bool                  `json:"success"`
+	Error          string                `json:"error,omitempty"`
+	BaseRef        string                `json:"base_ref"`
+	HeadRef        string                `json:"head_ref"`
+	PRNumber       int                   `json:"pr_number,omitempty"`
+	PRTitle        string                `json:"pr_title,omitempty"`
+	CommitCount    int                   `json:"commit_count"`
+	Summary        string                `json:"summary"`
+	Positives      []string              `json:"positives"`
+	BlockingIssues []string              `json:"blocking_issues"`
+	Suggestions    []string              `json:"suggestions"`
+	Verdict        string                `json:"verdict"`
+	Markdown       string                `json:"markdown"`
+	CheckSummary   *PRReviewCheckSummary `json:"check_summary,omitempty"`
+	Metrics        *GenerationMetrics    `json:"metrics,omitempty"`
+}

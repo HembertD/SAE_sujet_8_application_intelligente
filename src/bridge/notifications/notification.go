@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 
@@ -12,6 +13,7 @@ var (
 	notificationsEnabled = true
 	notifMutex           sync.RWMutex
 	notifySender         = beeep.Notify
+	customNotifySender   bool
 )
 
 // SetNotificationsEnabled active ou désactive l'envoi de notifications de bureau.
@@ -34,8 +36,10 @@ func SetNotifySender(sender func(title, message string, appIcon any) error) {
 	defer notifMutex.Unlock()
 	if sender == nil {
 		notifySender = beeep.Notify
+		customNotifySender = false
 	} else {
 		notifySender = sender
+		customNotifySender = true
 	}
 }
 
@@ -47,12 +51,18 @@ func ResetNotifySender() {
 // Notify envoie une notification de bureau de façon asynchrone (non-bloquante).
 // En cas d'environnement sans serveur d'affichage ou d'erreur système, l'échec est absorbé silencieusement.
 func Notify(title, message string) {
-	if !IsNotificationsEnabled() {
+	notifMutex.RLock()
+	if !notificationsEnabled {
+		notifMutex.RUnlock()
 		return
 	}
-	notifMutex.RLock()
 	sender := notifySender
+	suppressSystemNotification := customNotifySender == false &&
+		strings.EqualFold(strings.TrimSpace(os.Getenv("GITELLIGENCE_DISABLE_DESKTOP_NOTIFICATIONS")), "true")
 	notifMutex.RUnlock()
+	if suppressSystemNotification {
+		return
+	}
 
 	go func() {
 		_ = sender(title, message, "")
@@ -61,12 +71,18 @@ func Notify(title, message string) {
 
 // NotifySync envoie une notification de manière synchrone (utile pour les assertions des tests unitaires).
 func NotifySync(title, message string) error {
-	if !IsNotificationsEnabled() {
+	notifMutex.RLock()
+	if !notificationsEnabled {
+		notifMutex.RUnlock()
 		return nil
 	}
-	notifMutex.RLock()
 	sender := notifySender
+	suppressSystemNotification := customNotifySender == false &&
+		strings.EqualFold(strings.TrimSpace(os.Getenv("GITELLIGENCE_DISABLE_DESKTOP_NOTIFICATIONS")), "true")
 	notifMutex.RUnlock()
+	if suppressSystemNotification {
+		return nil
+	}
 
 	return sender(title, message, "")
 }

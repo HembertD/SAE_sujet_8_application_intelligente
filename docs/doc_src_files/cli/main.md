@@ -24,7 +24,7 @@ Ce fichier constitue le point d'entrée exécutable de l'interface en ligne de c
 - **Vérification automatique et approfondie de l'environnement Python** : s'assure qu'un environnement valide est configuré (`bridge.VerifyPythonEnvironment`) avant toute initialisation du backend, sauf en mode mock-interface ;
 - **Vérification du modèle IA au démarrage (issue #111)** : détermine l'origine du modèle (`--model`, puis `OLLAMA_MODEL` du `.env`, sinon aucun modèle choisi), enregistre un éventuel `--model` comme modèle de session (`bridge.SetSessionModel`), puis appelle une seule fois `views.CheckModelAtStartup`. Si l'utilisateur répond `0` au choix du modèle, l'application s'arrête proprement avant le menu principal ;
 - **Interception des signaux OS** : capture `SIGINT` / `SIGTERM` (`Ctrl+C`) pour restaurer la visibilité du curseur et réinitialiser les attributs du terminal ;
-- **Pilote de la boucle interactive TUI** : initialise le `BackendClient`, interroge l'état du dépôt Git et dirige l'utilisateur vers les différentes vues (`views.ShowMainMenu`).
+- **Pilote de la boucle interactive** : utilise Bubble Tea en mode TTY; en mode classique, initialise le `BackendClient` et dirige vers les vues commit, release notes, conflits, intégration, review PR et configuration.
 
 ## Arguments de la ligne de commande
 

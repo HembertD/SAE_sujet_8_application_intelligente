@@ -284,6 +284,23 @@ def _build_chat_content(
             ),
         }
 
+    if "title" in schema_props and "body" in schema_props:
+        feedback = _extract_commit_feedback(messages)
+        title = "feat(pr): proposition de Pull Request simulée"
+        if feedback:
+            title = f"feat(pr): {feedback[:55]}"
+        body = (
+            "## Contexte\n\n"
+            "Description de Pull Request générée en mode simulation (`MOCK_AI`).\n\n"
+            "## Changements clés\n\n"
+            "- Synthèse automatique des commits de la branche courante.\n\n"
+            "## Tests et validation\n\n"
+            "- Tests unitaires exécutés en mode mock.\n\n"
+            "## Références\n\n"
+            "- Aucune issue liée détectée."
+        )
+        return {"title": title, "body": body}
+
     if "description" in schema_props:
         file_path, has_old = _extract_vision_info(messages)
         if has_old:
@@ -311,6 +328,8 @@ def _build_invalid_schema_content(json_schema: dict[str, Any]) -> dict[str, Any]
         }
     if "markdown" in schema_props:
         return {"markdown": "   "}
+    if "title" in schema_props and "body" in schema_props:
+        return {"title": "", "body": ""}
     if "description" in schema_props:
         return {"description": ""}
     if "resolved_code" in schema_props and "explanation" in schema_props:

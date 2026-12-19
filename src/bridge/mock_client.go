@@ -49,6 +49,9 @@ type MockClient struct {
 	CustomReleaseNotes   *models.ReleaseNotesResponse
 	CustomCommits        *models.CommitsResponse
 	CustomPing           *models.PingResponse
+	CustomPRBranches     *models.PRBranchesResponse
+	CustomPRProposal     *models.PRProposal
+	CustomCreatePR       *models.CreatePRResponse
 	CustomError          error
 
 	// État simulé des conflits : un merge de démonstration, initialisé au
@@ -780,5 +783,96 @@ func (m *MockClient) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, e
 		TailLines:   tailLines,
 		Running:     true,
 		ContainerID: "mock-container-ollama-84920",
+	}, nil
+}
+
+// ListPRBranches renvoie une liste simulée de branches cibles pour une Pull Request.
+func (m *MockClient) ListPRBranches() (*models.PRBranchesResponse, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	if m.CustomPRBranches != nil {
+		return m.CustomPRBranches, nil
+	}
+	m.sleep(150 * time.Millisecond)
+	return &models.PRBranchesResponse{
+		Success:         true,
+		CurrentBranch:   "feat/pr-demo",
+		IsPushed:        true,
+		DefaultBase:     "dev",
+		BaseBranches:    []string{"dev", "main"},
+		GHAvailable:     true,
+		GHAuthenticated: true,
+	}, nil
+}
+
+// GeneratePR simule la génération d'une proposition de Pull Request.
+func (m *MockClient) GeneratePR(baseBranch, feedback string) (*models.PRProposal, error) {
+	return m.GeneratePRWithProgress(baseBranch, feedback, nil)
+}
+
+// GeneratePRWithProgress simule la génération d'une PR avec progression temps réel.
+func (m *MockClient) GeneratePRWithProgress(baseBranch, feedback string, onProgress func(models.GenerationProgress)) (*models.PRProposal, error) {
+	ctx, done := m.gen.begin()
+	defer done()
+
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	if m.CustomPRProposal != nil {
+		return m.CustomPRProposal, nil
+	}
+	if strings.TrimSpace(baseBranch) == "" {
+		baseBranch = "dev"
+	}
+
+	metrics, err := m.simulateGenerationStream(ctx, "mock-ia", 510, 42, 130, 1000*time.Millisecond, onProgress)
+	if err != nil {
+		return nil, err
+	}
+
+	title := "feat(pr): ajout de la génération automatique de Pull Request"
+	if fb := strings.TrimSpace(feedback); fb != "" {
+		title = fmt.Sprintf("feat(pr): %s", fb)
+	}
+	body := "## Contexte\n\n" +
+		"Cette Pull Request simulée illustre la génération automatique de description.\n\n" +
+		"## Changements clés\n\n" +
+		"- Ajout du générateur de titre et de description Markdown.\n" +
+		"- Exposition des actions backend et bridge Go.\n\n" +
+		"## Tests et validation\n\n" +
+		"- Tests unitaires Python et Go validés.\n\n" +
+		"## Références\n\n" +
+		"- Refs #134"
+
+	return &models.PRProposal{
+		Success:     true,
+		Title:       title,
+		Body:        body,
+		BaseBranch:  baseBranch,
+		HeadBranch:  "feat/pr-demo",
+		CommitCount: 3,
+		Metrics:     metrics,
+	}, nil
+}
+
+// CreatePR simule la création d'une Pull Request sur GitHub.
+func (m *MockClient) CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error) {
+	if m.CustomError != nil {
+		return nil, m.CustomError
+	}
+	if m.CustomCreatePR != nil {
+		return m.CustomCreatePR, nil
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		return nil, fmt.Errorf("le titre de la Pull Request ne peut pas être vide")
+	}
+	m.sleep(200 * time.Millisecond)
+	url := "https://github.com/HembertD/SAE_sujet_8_application_intelligente/pull/999"
+	return &models.CreatePRResponse{
+		Success: true,
+		URL:     url,
+		Draft:   req.Draft,
+		Message: fmt.Sprintf("Mode mock : Pull Request créée avec succès (%s).", url),
 	}, nil
 }

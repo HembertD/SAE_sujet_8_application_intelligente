@@ -273,3 +273,48 @@ type IntegrationResult struct {
 	ConflictCount int    `json:"conflict_count,omitempty"`
 	Message       string `json:"message,omitempty"`
 }
+
+// PRBranchesResponse décrit la branche courante, les branches cibles candidates
+// et la disponibilité de GitHub CLI (`gh`) pour créer une Pull Request.
+type PRBranchesResponse struct {
+	Success         bool     `json:"success"`
+	CurrentBranch   string   `json:"current_branch"`
+	IsPushed        bool     `json:"is_pushed"`
+	DefaultBase     string   `json:"default_base"`
+	BaseBranches    []string `json:"base_branches"`
+	GHAvailable     bool     `json:"gh_available"`
+	GHAuthenticated bool     `json:"gh_authenticated"`
+	GHError         string   `json:"gh_error,omitempty"`
+	Error           string   `json:"error,omitempty"`
+}
+
+// PRProposal contient le titre et le corps Markdown générés par le LLM pour une PR.
+type PRProposal struct {
+	Success     bool               `json:"success"`
+	Error       string             `json:"error,omitempty"`
+	Title       string             `json:"title"`
+	Body        string             `json:"body"`
+	BaseBranch  string             `json:"base_branch"`
+	HeadBranch  string             `json:"head_branch"`
+	CommitCount int                `json:"commit_count"`
+	Metrics     *GenerationMetrics `json:"metrics,omitempty"`
+}
+
+// CreatePRRequest regroupe les paramètres validés par l'utilisateur pour créer une PR.
+type CreatePRRequest struct {
+	BaseBranch string   `json:"base_branch"`
+	Title      string   `json:"title"`
+	Body       string   `json:"body"`
+	Draft      bool     `json:"draft"`
+	Reviewers  []string `json:"reviewers,omitempty"`
+	Labels     []string `json:"labels,omitempty"`
+}
+
+// CreatePRResponse contient le résultat de la création d'une Pull Request via `gh`.
+type CreatePRResponse struct {
+	Success bool   `json:"success"`
+	URL     string `json:"url,omitempty"`
+	Draft   bool   `json:"draft"`
+	Message string `json:"message,omitempty"`
+	Error   string `json:"error,omitempty"`
+}

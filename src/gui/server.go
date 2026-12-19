@@ -317,6 +317,30 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 			return nil, err
 		}
 		return app.RunMergeQuickFix(action, target)
+	case "GetSprintReport":
+		sprintNumber, err := decodeArg[int](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		since, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		until, err := decodeArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		return app.GetSprintReport(sprintNumber, since, until)
+	case "SaveSprintReportMarkdown":
+		sprintNumber, err := decodeArg[int](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		content, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return nil, app.SaveSprintReportMarkdown(sprintNumber, content)
 	case "ListConflicts":
 		return app.ListConflicts()
 	case "GetConflictFilePreview":

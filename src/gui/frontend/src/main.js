@@ -141,6 +141,8 @@ function onTabActivated(tabName) {
         loadReleaseNotesCommits();
     } else if (tabName === 'merge') {
         initMergeTab();
+    } else if (tabName === 'pr') {
+        refreshPRBranches();
     } else if (tabName === 'conflicts') {
         refreshConflicts();
     } else if (tabName === 'config') {
@@ -291,6 +293,7 @@ function handleGenerationProgress(ev) {
     const targetByKind = {
         commit: 'commit-progress-meta',
         'release-notes': 'rn-progress-meta',
+        pr: 'pr-progress-meta',
         'sprint-report': 'sr-progress-meta',
         conflict: 'conflicts-progress-meta',
     };
@@ -384,7 +387,7 @@ function initEventListeners() {
     eventListenersInitialized = true;
     // Onglet Merge / Rebase
     initMergeEventListeners();
-
+    initPREventListeners();
     // Bouton de rafraîchissement global
     document.getElementById('btn-global-refresh')?.addEventListener('click', () => {
         refreshAll();
@@ -2945,6 +2948,29 @@ function setupFallbackApi() {
             message: `Intégration simulée (${strategy}) de '${target}' terminée.`
         }),
         RunMergeQuickFix: async (action) => `Action '${action}' simulée avec succès.`,
+        ListPRBranches: async () => ({
+            success: true,
+            current_branch: "feat/pr-gui-153",
+            is_pushed: true,
+            default_base: "dev",
+            base_branches: ["dev", "main"],
+            gh_available: true,
+            gh_authenticated: true
+        }),
+        GeneratePR: async (baseBranch, feedback) => ({
+            success: true,
+            title: "feat(gui): ajouter l'interface graphique de création de Pull Request",
+            body: `## Contexte\n\nBranche cible : \`${baseBranch || "dev"}\`.\n${feedback ? `\nInstructions : ${feedback}\n` : ""}\n## Changements\n- Ajout de l'onglet Pull Request dans la GUI.\n- Réutilisation du backend existant via le bridge Go.`,
+            base_branch: baseBranch || "dev",
+            head_branch: "feat/pr-gui-153",
+            commit_count: 3
+        }),
+        CreatePR: async (req) => ({
+            success: true,
+            url: "https://github.com/HembertD/SAE_sujet_8_application_intelligente/pull/999",
+            draft: Boolean(req && req.draft),
+            message: "Pull Request simulée créée avec succès."
+        }),
         GetGenerationProgress: async () => null,
         GetSprintReport: async (sprintNumber, since, until) => ({
             success: true,
@@ -3527,6 +3553,286 @@ async function executeMergeQuickFix(actionId) {
     } finally {
         setMergeLoading(false);
     }
+}
+
+// --------------------------------------------------------------------------
+// MODULE : CRÉATION DE PULL REQUEST (#153)
+// --------------------------------------------------------------------------
+let selectedPRBaseBranch = "";
+
+function setPRLoading(visible, message = "Génération de la Pull Request par l'IA...") {
+    const loading = document.getElementById('pr-loading');
+    const loadingText = document.getElementById('pr-loading-text');
+    if (loading) loading.style.display = visible ? 'flex' : 'none';
+    if (loadingText && message) loadingText.textContent = message;
+}
+
+function setPRStatusBanner(kind, message, url = "") {
+    const banner = document.getElementById('pr-status-banner');
+    const icon = document.getElementById('pr-status-icon');
+    const text = document.getElementById('pr-status-text');
+    if (!banner || !icon || !text) return;
+
+    banner.classList.remove('banner-alert-danger', 'banner-alert-success');
+    if (!message) {
+        banner.style.display = 'none';
+        return;
+    }
+
+    if (kind === 'error') {
+        banner.classList.add('banner-alert-danger');
+        icon.textContent = '❌';
+    } else if (kind === 'success') {
+        banner.classList.add('banner-alert-success');
+        icon.textContent = '✅';
+    } else {
+        icon.textContent = 'ℹ️';
+    }
+
+    text.textContent = '';
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = message;
+    text.appendChild(msgSpan);
+
+    if (url) {
+        const sep = document.createTextNode(' — ');
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = url;
+        link.style.color = 'inherit';
+        link.style.textDecoration = 'underline';
+        text.appendChild(sep);
+        text.appendChild(link);
+    }
+
+    banner.style.display = 'flex';
+}
+
+function parseCommaList(raw) {
+    return (raw || '')
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean);
+}
+
+async function refreshPRBranches() {
+    if (!appApi || typeof appApi.ListPRBranches !== 'function') return;
+
+    const headEl = document.getElementById('pr-head-branch');
+    const listEl = document.getElementById('pr-branches-list');
+    const branchStep = document.getElementById('pr-branch-step');
+    const reviewCard = document.getElementById('pr-review-card');
+    const ghWarning = document.getElementById('pr-gh-warning');
+    const ghWarningText = document.getElementById('pr-gh-warning-text');
+    const unpushedWarning = document.getElementById('pr-unpushed-warning');
+    const createBtn = document.getElementById('btn-pr-create');
+
+    if (headEl) headEl.textContent = '...';
+    if (branchStep) branchStep.style.display = 'block';
+    if (reviewCard) reviewCard.style.display = 'none';
+    setPRStatusBanner('', '');
+    setPRLoading(true, 'Chargement des branches...');
+
+    try {
+        const res = await appApi.ListPRBranches();
+        if (!res || !res.success) {
+            const errMsg = res?.error || 'Impossible de récupérer les branches pour la PR.';
+            if (headEl) headEl.textContent = 'inconnue';
+            if (listEl) listEl.innerHTML = `<div class="empty-state">${errMsg}</div>`;
+            setPRStatusBanner('error', errMsg);
+            return;
+        }
+
+        if (headEl) headEl.textContent = res.current_branch || 'inconnue';
+
+        if (listEl) {
+            listEl.innerHTML = '';
+            const branches = Array.isArray(res.base_branches) ? res.base_branches : [];
+            if (branches.length === 0) {
+                listEl.innerHTML = '<div class="empty-state">Aucune branche cible disponible.</div>';
+            } else {
+                branches.forEach(branch => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'merge-branch-item';
+                    btn.dataset.branch = branch;
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'merge-branch-name font-mono';
+                    nameSpan.textContent = branch;
+                    btn.appendChild(nameSpan);
+
+                    if (res.default_base && branch === res.default_base) {
+                        const badge = document.createElement('span');
+                        badge.className = 'badge badge-info';
+                        badge.textContent = 'défaut';
+                        btn.appendChild(badge);
+                    }
+
+                    btn.addEventListener('click', () => {
+                        selectedPRBaseBranch = branch;
+                        generatePRProposal(branch);
+                    });
+                    listEl.appendChild(btn);
+                });
+            }
+        }
+
+        let ghBlocked = false;
+        if (!res.gh_available) {
+            ghBlocked = true;
+            if (ghWarningText) {
+                ghWarningText.textContent = res.gh_error || "GitHub CLI (gh) n'est pas installé sur ce poste. La création de PR est désactivée.";
+            }
+        } else if (!res.gh_authenticated) {
+            ghBlocked = true;
+            if (ghWarningText) {
+                ghWarningText.textContent = res.gh_error || "GitHub CLI (gh) n'est pas authentifié (exécutez `gh auth login`).";
+            }
+        }
+
+        if (ghWarning) ghWarning.style.display = ghBlocked ? 'flex' : 'none';
+        if (unpushedWarning) unpushedWarning.style.display = res.is_pushed === false ? 'flex' : 'none';
+        if (createBtn) createBtn.disabled = ghBlocked;
+    } catch (err) {
+        if (headEl) headEl.textContent = 'inconnue';
+        setPRStatusBanner('error', `Erreur lors du chargement des branches : ${err}`);
+    } finally {
+        setPRLoading(false);
+    }
+}
+
+async function generatePRProposal(targetBranch = "") {
+    if (!appApi || typeof appApi.GeneratePR !== 'function') return;
+
+    const baseBranch = (targetBranch || selectedPRBaseBranch || '').trim();
+    if (!baseBranch) {
+        setPRStatusBanner('error', 'Veuillez choisir une branche cible.');
+        return;
+    }
+    selectedPRBaseBranch = baseBranch;
+
+    const branchStep = document.getElementById('pr-branch-step');
+    const reviewCard = document.getElementById('pr-review-card');
+    const selectedBaseEl = document.getElementById('pr-selected-base');
+    const feedbackInput = document.getElementById('pr-feedback');
+    const titleInput = document.getElementById('pr-title-input');
+    const bodyInput = document.getElementById('pr-body-input');
+    const genBtn = document.getElementById('btn-pr-generate');
+    const progressMeta = document.getElementById('pr-progress-meta');
+    const commitBadge = document.getElementById('pr-commit-count-badge');
+
+    const feedback = (feedbackInput?.value || '').trim();
+
+    if (branchStep) branchStep.style.display = 'none';
+    if (reviewCard) reviewCard.style.display = 'none';
+    if (genBtn) genBtn.disabled = true;
+    if (progressMeta) progressMeta.textContent = 'Initialisation de la génération...';
+    setPRStatusBanner('', '');
+    setPRLoading(true, `Génération de la Pull Request vers « ${baseBranch} »...`);
+
+    try {
+        const res = await appApi.GeneratePR(baseBranch, feedback);
+        if (!res || !res.success) {
+            setPRStatusBanner('error', res?.error || 'Échec de la génération de la Pull Request.');
+            if (branchStep) branchStep.style.display = 'block';
+            return;
+        }
+        if (selectedBaseEl) selectedBaseEl.textContent = baseBranch;
+        if (titleInput) titleInput.value = res.title || '';
+        if (bodyInput) bodyInput.value = res.body || '';
+        if (commitBadge && typeof res.commit_count === 'number') {
+            commitBadge.textContent = `${res.commit_count} commit${res.commit_count > 1 ? 's' : ''}`;
+            commitBadge.style.display = 'inline-flex';
+        }
+        if (reviewCard) reviewCard.style.display = 'block';
+        showToast('Proposition de Pull Request générée !', 'success');
+    } catch (err) {
+        setPRStatusBanner('error', `Erreur lors de la génération de la PR : ${err}`);
+        if (branchStep) branchStep.style.display = 'block';
+    } finally {
+        setPRLoading(false);
+        if (genBtn) genBtn.disabled = false;
+    }
+}
+
+async function submitCreatePR() {
+    if (!appApi || typeof appApi.CreatePR !== 'function') return;
+
+    const baseBranch = (selectedPRBaseBranch || '').trim();
+    const title = (document.getElementById('pr-title-input')?.value || '').trim();
+    const body = document.getElementById('pr-body-input')?.value || '';
+    const draft = Boolean(document.getElementById('pr-draft-checkbox')?.checked);
+    const createBtn = document.getElementById('btn-pr-create');
+
+    if (!baseBranch) {
+        setPRStatusBanner('error', 'Veuillez sélectionner une branche cible.');
+        return;
+    }
+    if (!title) {
+        setPRStatusBanner('error', 'Le titre de la Pull Request est obligatoire.');
+        return;
+    }
+
+    if (createBtn) {
+        createBtn.disabled = true;
+        createBtn.textContent = '⏳ Création en cours...';
+    }
+    setPRStatusBanner('info', 'Création de la Pull Request sur GitHub en cours...');
+
+    try {
+        const res = await appApi.CreatePR({
+            base_branch: baseBranch,
+            title,
+            body,
+            draft
+        });
+        if (!res || !res.success) {
+            setPRStatusBanner('error', res?.error || 'Échec de la création de la Pull Request.');
+            return;
+        }
+        const label = res.draft ? 'Pull Request (brouillon) créée avec succès' : 'Pull Request créée avec succès';
+        setPRStatusBanner('success', res.message || label, res.url || '');
+        showToast(label, 'success');
+    } catch (err) {
+        setPRStatusBanner('error', `Erreur lors de la création de la PR : ${err}`);
+    } finally {
+        if (createBtn) {
+            createBtn.disabled = false;
+            createBtn.textContent = '🚀 Créer la Pull Request';
+        }
+    }
+}
+
+function resetPRForm() {
+    selectedPRBaseBranch = "";
+    const branchStep = document.getElementById('pr-branch-step');
+    const reviewCard = document.getElementById('pr-review-card');
+    const feedbackInput = document.getElementById('pr-feedback');
+    const titleInput = document.getElementById('pr-title-input');
+    const bodyInput = document.getElementById('pr-body-input');
+    const draftCheckbox = document.getElementById('pr-draft-checkbox');
+    const progressMeta = document.getElementById('pr-progress-meta');
+    const commitBadge = document.getElementById('pr-commit-count-badge');
+
+    if (branchStep) branchStep.style.display = 'block';
+    if (reviewCard) reviewCard.style.display = 'none';
+    if (feedbackInput) feedbackInput.value = '';
+    if (titleInput) titleInput.value = '';
+    if (bodyInput) bodyInput.value = '';
+    if (draftCheckbox) draftCheckbox.checked = false;
+    if (progressMeta) progressMeta.textContent = '';
+    if (commitBadge) commitBadge.style.display = 'none';
+    setPRStatusBanner('', '');
+}
+
+function initPREventListeners() {
+    document.getElementById('btn-pr-refresh')?.addEventListener('click', refreshPRBranches);
+    document.getElementById('btn-pr-generate')?.addEventListener('click', () => generatePRProposal());
+    document.getElementById('btn-pr-create')?.addEventListener('click', submitCreatePR);
+    document.getElementById('btn-pr-reset')?.addEventListener('click', resetPRForm);
 }
 
 // =========================================================================

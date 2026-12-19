@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"gitelligence-bridge/models"
 	"gitelligence-bridge/notifications"
 )
 
@@ -450,6 +451,24 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 			return nil, err
 		}
 		return app.GetDockerLogs(tailLines)
+	case "ListPRBranches":
+		return app.ListPRBranches()
+	case "GeneratePR":
+		baseBranch, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		feedback, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return app.GeneratePR(baseBranch, feedback)
+	case "CreatePR":
+		req, err := decodeArg[models.CreatePRRequest](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return app.CreatePR(req)
 	case "GetSystemSpecs":
 		return app.GetSystemSpecs(), nil
 	default:

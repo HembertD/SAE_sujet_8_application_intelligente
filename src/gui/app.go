@@ -843,6 +843,57 @@ func (a *App) GetDockerLogs(tailLines int) (*models.DockerLogsResponse, error) {
 	return client.GetDockerLogs(tailLines)
 }
 
+// ListPRBranches récupère la branche courante, les branches cibles candidates
+// et l'état de GitHub CLI (`gh`) pour la création de Pull Request.
+func (a *App) ListPRBranches() (*models.PRBranchesResponse, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	return client.ListPRBranches()
+}
+
+// GeneratePR génère le titre et le corps Markdown d'une Pull Request via le backend
+// tout en émettant les événements de progression temps réel (contexte "pr").
+func (a *App) GeneratePR(baseBranch, feedback string) (*models.PRProposal, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	proposal, err := client.GeneratePRWithProgress(baseBranch, feedback, func(p models.GenerationProgress) {
+		a.emitProgress("pr", p)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return proposal, nil
+}
+
+// CreatePR crée une Pull Request sur GitHub via le backend (gh pr create).
+func (a *App) CreatePR(req models.CreatePRRequest) (*models.CreatePRResponse, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	if strings.TrimSpace(req.BaseBranch) == "" {
+		return nil, fmt.Errorf("la branche cible est obligatoire")
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		return nil, fmt.Errorf("le titre de la Pull Request est obligatoire")
+	}
+	res, err := client.CreatePR(req)
+	if err == nil && res != nil && res.Success {
+		notifications.NotifySuccess("Pull Request créée avec succès !")
+	}
+	return res, err
+}
+
 // GetSystemSpecs renvoie des métriques matérielles et d'exécution du système.
 func (a *App) GetSystemSpecs() map[string]interface{} {
 	var mem stdRuntime.MemStats

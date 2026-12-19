@@ -726,3 +726,35 @@ func TestAppErrorBranchesAndProgressCallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestAppSprintReport(t *testing.T) {
+	tmp := t.TempDir()
+	app := NewApp(tmp, tmp, true, true, true, false)
+
+	// Génération avec numéro de sprint valide
+	resp, err := app.GetSprintReport(2, "2026-01-01", "2026-01-08 23:59:59")
+	if err != nil {
+		t.Fatalf("GetSprintReport a échoué : %v", err)
+	}
+	if resp == nil || !resp.Success {
+		t.Fatalf("GetSprintReport devrait réussir en mode mock : %+v", resp)
+	}
+
+	// Sauvegarde du Markdown dans sprint/sprint-02.md
+	if err := app.SaveSprintReportMarkdown(2, "# Sprint 2\n\nContenu test."); err != nil {
+		t.Fatalf("SaveSprintReportMarkdown a échoué : %v", err)
+	}
+	savedPath := filepath.Join(tmp, "sprint", "sprint-02.md")
+	if data, err := os.ReadFile(savedPath); err != nil || string(data) != "# Sprint 2\n\nContenu test." {
+		t.Errorf("Fichier %s invalide : %q (%v)", savedPath, string(data), err)
+	}
+
+	// Client nil -> erreur explicite
+	nilApp := &App{}
+	if _, err := nilApp.GetSprintReport(1, "", ""); err == nil {
+		t.Error("GetSprintReport avec client nil aurait dû retourner une erreur")
+	}
+	if err := nilApp.SaveSprintReportMarkdown(1, "test"); err == nil {
+		t.Error("SaveSprintReportMarkdown avec client nil aurait dû retourner une erreur")
+	}
+}

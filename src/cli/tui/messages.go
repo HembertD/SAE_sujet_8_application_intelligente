@@ -109,6 +109,27 @@ type prReviewPublishedMsg struct {
 	err    error
 }
 
+type prBranchesLoadedMsg struct {
+	info *models.PRBranchesResponse
+	err  error
+}
+
+type prPushDoneMsg struct {
+	res *models.ActionResult
+	err error
+}
+
+type prGeneratedMsg struct {
+	streamID uint64
+	proposal *models.PRProposal
+	err      error
+}
+
+type prCreatedMsg struct {
+	res *models.CreatePRResponse
+	err error
+}
+
 type conflictsLoadedMsg struct {
 	list *models.ConflictListResponse
 	err  error

@@ -44,8 +44,8 @@ type AppModel struct {
 	ollamaPing    *models.PingResponse
 	recentCommits []models.CommitItem
 
-	homeCursor    int // 0:Commit, 1:ReleaseNotes, 2:Conflicts, 3:MergeRebase, 4:Sprint, 5:ReviewPR, 6:Config
-	activeTab     int // -1 = accueil workbench, 0..6 = studio actif
+	homeCursor    int // 0:Commit, 1:ReleaseNotes, 2:Conflicts, 3:MergeRebase, 4:Sprint, 5:CreatePR, 6:ReviewPR, 7:Config
+	activeTab     int // -1 = accueil workbench, 0..7 = studio actif
 	showHelp      bool
 	showRepoModal bool
 	repoInput     textinput.Model
@@ -65,6 +65,7 @@ type AppModel struct {
 	configView   ConfigModel
 	mergeView    MergeModel
 	sprintView   SprintReportModel
+	prView       PRModel
 	prReviewView PRReviewModel
 }
 
@@ -105,6 +106,7 @@ func NewAppWithAppRoot(client bridge.BackendClient, devMode bool, appRoot string
 		configView:   cfgView,
 		mergeView:    newMergeModel(client, st),
 		sprintView:   newSprintReportModel(client, st),
+		prView:       newPRModel(client, st),
 		prReviewView: newPRReviewModel(client, st),
 	}
 	app.repoSwitcher = app.defaultRepoSwitcher
@@ -113,6 +115,7 @@ func NewAppWithAppRoot(client bridge.BackendClient, devMode bool, appRoot string
 	app.conflictView.SetGenerationBusyCheck(app.isAnyGenerating)
 	app.configView.SetGenerationBusyCheck(app.isAnyGenerating)
 	app.sprintView.SetGenerationBusyCheck(app.isAnyGenerating)
+	app.prView.SetGenerationBusyCheck(app.isAnyGenerating)
 	app.prReviewView.SetGenerationBusyCheck(app.isAnyGenerating)
 	return app
 }
@@ -139,6 +142,9 @@ func (a *AppModel) activeGeneratingTab() int {
 	if a.prReviewView.IsGenerating() {
 		return 6
 	}
+	if a.prView.IsGenerating() {
+		return 7
+	}
 	return -1
 }
 
@@ -154,6 +160,8 @@ func (a *AppModel) isTabGenerating(idx int) bool {
 		return a.sprintView.IsGenerating()
 	case 6:
 		return a.prReviewView.IsGenerating()
+	case 7:
+		return a.prView.IsGenerating()
 	default:
 		return false
 	}
@@ -250,6 +258,7 @@ func (a *AppModel) SetTheme(id string) {
 	a.configView.SetStyles(a.styles)
 	a.mergeView.SetStyles(a.styles)
 	a.sprintView.SetStyles(a.styles)
+	a.prView.SetStyles(a.styles)
 	a.prReviewView.SetStyles(a.styles)
 }
 
@@ -260,8 +269,9 @@ func buildPaletteCommands() []components.Command {
 		{ID: "nav:conflicts", Category: "Navigation", Title: "Ouvrir Conflits Git", Description: "Résoudre les conflits section par section", Shortcut: "3"},
 		{ID: "nav:merge", Category: "Navigation", Title: "Ouvrir Merge / Rebase", Description: "Fusionner ou rebaser une branche avec diagnostic", Shortcut: "4"},
 		{ID: "nav:sprint", Category: "Navigation", Title: "Ouvrir Compte-rendu Sprint", Description: "Générer un compte-rendu Scrum sur une période Git", Shortcut: "5"},
-		{ID: "nav:pr-review", Category: "Navigation", Title: "Ouvrir Review PR", Description: "Analyser une PR ou une comparaison de branches", Shortcut: "6"},
-		{ID: "nav:config", Category: "Navigation", Title: "Ouvrir Configuration", Description: "Modèles IA, .env, Docker, Python et thèmes", Shortcut: "7"},
+		{ID: "nav:pr-create", Category: "Navigation", Title: "Ouvrir Créer une PR", Description: "Générer et créer une Pull Request via gh", Shortcut: "6"},
+		{ID: "nav:pr-review", Category: "Navigation", Title: "Ouvrir Review PR", Description: "Analyser une PR ou une comparaison de branches", Shortcut: "7"},
+		{ID: "nav:config", Category: "Navigation", Title: "Ouvrir Configuration", Description: "Modèles IA, .env, Docker, Python et thèmes", Shortcut: "8"},
 		{ID: "nav:home", Category: "Navigation", Title: "Revenir à l'accueil Workbench", Description: "Afficher le tableau de bord principal", Shortcut: "Esc"},
 		{ID: "repo:change", Category: "Git", Title: "Changer de dossier / dépôt (--repo)", Description: "Cibler un autre répertoire Git à chaud", Shortcut: "Ctrl+O"},
 		{ID: "cfg:ping", Category: "IA & Modèles", Title: "Tester connexion IA (Ping)", Description: "Mesurer la latence et lister les modèles", Shortcut: "T"},
@@ -302,11 +312,12 @@ func (a *AppModel) syncSizes() {
 	a.configView.SetSize(contentW, contentH)
 	a.mergeView.SetSize(contentW, contentH)
 	a.sprintView.SetSize(contentW, contentH)
+	a.prView.SetSize(contentW, contentH)
 	a.prReviewView.SetSize(contentW, contentH)
 }
 
 func (a *AppModel) openTab(idx int) tea.Cmd {
-	if idx < 0 || idx > 6 {
+	if idx < 0 || idx > 7 {
 		return nil
 	}
 	if a.activeTab == idx {
@@ -354,23 +365,41 @@ func (a *AppModel) openTab(idx int) tea.Cmd {
 			return nil
 		}
 		return a.prReviewView.Start()
+	case 7:
+		if a.prView.HasActiveSession() {
+			return nil
+		}
+		return a.prView.Start()
 	}
 	return nil
 }
 
+// homeTabIndex associe une position visuelle de la grille (0..7, avec Configuration en dernier)
+// à l'indice interne de l'onglet correspondant.
 func homeTabIndex(position int) int {
 	switch position {
 	case 5:
-		return 6
+		return 7 // Créer une PR
 	case 6:
-		return 5
+		return 6 // Review PR
+	case 7:
+		return 5 // Configuration (toujours dernier)
 	default:
 		return position
 	}
 }
 
 func homePositionForTab(tab int) int {
-	return homeTabIndex(tab)
+	switch tab {
+	case 5:
+		return 7
+	case 6:
+		return 6
+	case 7:
+		return 5
+	default:
+		return tab
+	}
 }
 
 func (a *AppModel) goHome() tea.Cmd {
@@ -471,6 +500,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd, _ = a.sprintView.Update(msg)
 			case 6:
 				cmd, _ = a.prReviewView.Update(msg)
+			case 7:
+				cmd, _ = a.prView.Update(msg)
 			}
 			return a, cmd
 		}
@@ -490,6 +521,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd, _ = a.sprintView.Update(msg)
 			case 6:
 				cmd, _ = a.prReviewView.Update(msg)
+			case 7:
+				cmd, _ = a.prView.Update(msg)
 			}
 			return a, cmd
 		}
@@ -537,9 +570,9 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd, _ := a.prReviewView.Update(msg)
 		if a.activeTab != 6 && !isGenerationCanceledErr(msg.err) {
 			if msg.err == nil && msg.review != nil && msg.review.Success {
-				return a, tea.Batch(cmd, a.showToast("✓ Review PR prête ([6] Review PR)", false))
+				return a, tea.Batch(cmd, a.showToast("✓ Review PR prête ([7] Review PR)", false))
 			}
-			return a, tea.Batch(cmd, a.showToast("Échec de la review PR ([6] Review PR)", true))
+			return a, tea.Batch(cmd, a.showToast("Échec de la review PR ([7] Review PR)", true))
 		}
 		return a, cmd
 
@@ -549,6 +582,20 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case prReviewPublishedMsg:
 		cmd, _ := a.prReviewView.Update(msg)
+		return a, cmd
+
+	case prBranchesLoadedMsg, prPushDoneMsg, prCreatedMsg:
+		cmd, _ := a.prView.Update(msg)
+		return a, cmd
+
+	case prGeneratedMsg:
+		cmd, _ := a.prView.Update(msg)
+		if a.activeTab != 7 && !isGenerationCanceledErr(msg.err) {
+			if msg.err == nil && msg.proposal != nil && msg.proposal.Success {
+				return a, tea.Batch(cmd, a.showToast("✓ Pull Request prête ([6] Créer une PR)", false))
+			}
+			return a, tea.Batch(cmd, a.showToast("Échec de la génération PR ([6] Créer une PR)", true))
+		}
 		return a, cmd
 
 	case conflictResolvedMsg:
@@ -609,6 +656,8 @@ func (a *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd, back = a.configView.Update(msg)
 	case 6:
 		cmd, back = a.prReviewView.Update(msg)
+	case 7:
+		cmd, back = a.prView.Update(msg)
 	}
 	if back {
 		return a, tea.Batch(cmd, a.goHome())
@@ -645,6 +694,7 @@ func (a *AppModel) applyRepoChange(raw string) tea.Cmd {
 	a.configView.SetClient(newClient)
 	a.mergeView.SetClient(newClient)
 	a.sprintView.SetClient(newClient)
+	a.prView.SetClient(newClient)
 	a.prReviewView.SetClient(newClient)
 
 	a.status = nil
@@ -712,6 +762,8 @@ func (a *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			cmd, _ = a.configView.Update(msg)
 		case 6:
 			cmd, _ = a.prReviewView.Update(msg)
+		case 7:
+			cmd, _ = a.prView.Update(msg)
 		}
 		return a, cmd
 	}
@@ -808,8 +860,10 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "5":
 			return a, a.openTab(4)
 		case "6":
-			return a, a.openTab(6)
+			return a, a.openTab(7)
 		case "7":
+			return a, a.openTab(6)
+		case "8":
 			return a, a.openTab(5)
 		case "up", "k":
 			if !a.isHomeCompact() && a.homeCursor >= 2 {
@@ -818,9 +872,9 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.homeCursor--
 			}
 		case "down", "j":
-			if !a.isHomeCompact() && a.homeCursor <= 4 {
+			if !a.isHomeCompact() && a.homeCursor <= 5 {
 				a.homeCursor += 2
-			} else if a.homeCursor < 6 {
+			} else if a.homeCursor < 7 {
 				a.homeCursor++
 			}
 		case "left", "h":
@@ -828,11 +882,11 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				a.homeCursor--
 			}
 		case "right", "l":
-			if a.homeCursor < 6 {
+			if a.homeCursor < 7 {
 				a.homeCursor++
 			}
 		case "tab":
-			a.homeCursor = (a.homeCursor + 1) % 7
+			a.homeCursor = (a.homeCursor + 1) % 8
 		case "enter":
 			return a, a.openTab(homeTabIndex(a.homeCursor))
 		}
@@ -853,8 +907,10 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "5", "alt+5":
 			return a, a.openTab(4)
 		case "6", "alt+6":
-			return a, a.openTab(6)
+			return a, a.openTab(7)
 		case "7", "alt+7":
+			return a, a.openTab(6)
+		case "8", "alt+8":
 			return a, a.openTab(5)
 		case "alt+0":
 			return a, a.goHome()
@@ -878,6 +934,8 @@ func (a *AppModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		cmd, back = a.configView.Update(msg)
 	case 6:
 		cmd, back = a.prReviewView.Update(msg)
+	case 7:
+		cmd, back = a.prView.Update(msg)
 	}
 	if back {
 		return a, tea.Batch(cmd, a.goHome())
@@ -901,6 +959,8 @@ func (a *AppModel) isActiveStudioBlocking() bool {
 		return a.configView.IsBlockingModal()
 	case 6:
 		return a.prReviewView.IsBlockingModal()
+	case 7:
+		return a.prView.IsBlockingModal()
 	default:
 		return false
 	}
@@ -924,6 +984,8 @@ func (a *AppModel) executePaletteCommand(id string) tea.Cmd {
 		return a.openTab(5)
 	case "nav:pr-review":
 		return a.openTab(6)
+	case "nav:pr-create":
+		return a.openTab(7)
 	case "repo:change":
 		if a.isAnyGenerating() {
 			a.busyPopupMsg = "Impossible de changer de dépôt tant qu'une génération IA est en cours."
@@ -1089,8 +1151,9 @@ func tabStripItems() []struct {
 		{"3", "⇄", "Conflits"},
 		{"4", "🔀", "Merge / Rebase"},
 		{"5", "📋", "Sprint"},
-		{"6", "🔍", "Review PR"},
-		{"7", "⚙", "Configuration"},
+		{"6", "⎇", "Créer PR"},
+		{"7", "🔍", "Review PR"},
+		{"8", "⚙", "Configuration"},
 	}
 }
 
@@ -1118,9 +1181,9 @@ func (a *AppModel) hitTestHomeCard(x, y int) (int, bool) {
 	compact := bodyH < 24 || w < 100
 	if compact {
 		// En mode compact : topBar (2) + wordmark (1) + "" + cmdBar (3) + "" = y >= 8
-		if y >= 8 && y <= 21 {
+		if y >= 8 && y <= 23 {
 			idx := (y - 8) / 2
-			if idx >= 0 && idx <= 6 {
+			if idx >= 0 && idx <= 7 {
 				return idx, true
 			}
 		}
@@ -1142,7 +1205,7 @@ func (a *AppModel) hitTestHomeCard(x, y int) (int, bool) {
 			row = 1
 		}
 		idx := row*2 + col
-		if idx >= 0 && idx <= 6 {
+		if idx >= 0 && idx <= 7 {
 			return idx, true
 		}
 	}
@@ -1207,6 +1270,8 @@ func (a *AppModel) renderActiveStudio(w, bodyH int) string {
 		content = a.configView.View()
 	case 6:
 		content = a.prReviewView.View()
+	case 7:
+		content = a.prView.View()
 	}
 	vPad := 1
 	if bodyH < 20 {
@@ -1251,7 +1316,7 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 		st.Secondary.Render("Tapez ") + st.KeyCap.Render("/") +
 		st.Secondary.Render(" ou ") + st.KeyCap.Render("Ctrl+K") +
 		st.Secondary.Render(" pour ouvrir la palette, ou choisissez un espace")
-	cmdRight := st.Muted.Render("[1–7]")
+	cmdRight := st.Muted.Render("[1–8]")
 	cmdGap := maxInt(1, contentW-6-lipgloss.Width(cmdLeft)-lipgloss.Width(cmdRight))
 	cmdBar := lipgloss.NewStyle().
 		Width(contentW).
@@ -1308,12 +1373,17 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 			badge: "markdown", fg: a.theme.AccentSecondary,
 		},
 		{
-			key: "6", glyph: "🔍", title: "Review PR",
+			key: "6", glyph: "⎇", title: "Créer une PR",
+			desc:  "Générer titre et description IA puis créer la Pull Request via gh.",
+			badge: "github", fg: a.theme.Info,
+		},
+		{
+			key: "7", glyph: "🔍", title: "Review PR",
 			desc:  "Analyser une Pull Request ou une comparaison de branches avec l'IA.",
 			badge: "review", fg: a.theme.AccentSecondary,
 		},
 		{
-			key: "7", glyph: "⚙", title: "Configuration",
+			key: "8", glyph: "⚙", title: "Configuration",
 			desc:  "Modèles Ollama, diagnostic réseau, .env, Docker LLM et runtime Python.",
 			badge: "studio", fg: a.theme.AccentPrimary,
 		},
@@ -1404,7 +1474,11 @@ func (a *AppModel) renderHomeWorkbench(w, bodyH int) string {
 		"  ",
 		renderCard(5, cardsData[5], halfW),
 	)
-	r4 := renderCard(6, cardsData[6], halfW)
+	r4 := lipgloss.JoinHorizontal(lipgloss.Top,
+		renderCard(6, cardsData[6], halfW),
+		"  ",
+		renderCard(7, cardsData[7], halfW),
+	)
 	grid = lipgloss.JoinVertical(lipgloss.Left, r1, "", r2, "", r3, "", r4)
 
 	// Bande de télémétrie en 2 colonnes
@@ -1523,7 +1597,7 @@ func (a *AppModel) renderFooterBar(w int) string {
 		hints = []string{
 			st.KeyHint("Ctrl+K", "Palette"),
 			st.KeyHint("Ctrl+O", "Dépôt"),
-			st.KeyHint("1-7", "Ouvrir"),
+			st.KeyHint("1-8", "Ouvrir"),
 			st.KeyHint("?", "Aide"),
 			st.KeyHint("q", "Quitter"),
 		}
@@ -1531,7 +1605,7 @@ func (a *AppModel) renderFooterBar(w int) string {
 		hints = []string{
 			st.KeyHint("Ctrl+K", "Palette"),
 			st.KeyHint("Ctrl+O", "Dépôt"),
-			st.KeyHint("1-7", "Onglet"),
+			st.KeyHint("1-8", "Onglet"),
 			st.KeyHint("Esc", "Accueil"),
 			st.KeyHint("?", "Aide"),
 		}
@@ -1598,7 +1672,9 @@ func (a *AppModel) renderBusyPopupModal(w int) string {
 	case 2:
 		activeLabel = "[3] Conflits"
 	case 6:
-		activeLabel = "[6] Review PR"
+		activeLabel = "[7] Review PR"
+	case 7:
+		activeLabel = "[6] Créer une PR"
 	}
 
 	detail := lipgloss.NewStyle().Width(innerW).Foreground(a.theme.TextPrimary).Render(a.busyPopupMsg)
@@ -1630,8 +1706,8 @@ func (a *AppModel) renderHelpModal(w int) string {
 		"",
 		st.KVRow("Ctrl+K / /", "Ouvrir la palette de commandes floue", 16),
 		st.KVRow("Ctrl+O", "Changer de dossier / dépôt cible (--repo)", 16),
-		st.KVRow("1 – 7", "Ouvrir directement un studio depuis l'accueil", 16),
-		st.KVRow("Alt+1..7", "Basculer rapidement entre les studios", 16),
+		st.KVRow("1 – 8", "Ouvrir directement un studio depuis l'accueil", 16),
+		st.KVRow("Alt+1..8", "Basculer rapidement entre les studios", 16),
 		st.KVRow("↑/↓ / j/k", "Naviguer dans les listes et options", 16),
 		st.KVRow("Tab", "Basculer entre les panneaux ou champs", 16),
 		st.KVRow("Entrée", "Valider la sélection active", 16),

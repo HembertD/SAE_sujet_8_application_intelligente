@@ -88,26 +88,32 @@ func ShowMainMenu(reader *bufio.Reader, client bridge.BackendClient, status *mod
 		},
 		{
 			Key:    "5",
+			Label:  "🚀 Créer une Pull Request",
+			Detail: "Générer le titre et la description via l'IA puis créer la PR sur GitHub.",
+			Color:  ui.Cyan,
+		},
+		{
+			Key:    "6",
 			Label:  "🔍 Review de branche / PR (IA)",
 			Detail: "Analyser une Pull Request ou une branche, exporter ou publier le rapport.",
 			Color:  ui.Magenta,
 		},
 		{
-			Key:    "6",
+			Key:    "7",
 			Label:  "⚙️  Configuration",
 			Detail: "Serveur Ollama, modèle IA, conteneur Docker, Python et notifications.",
 			Color:  ui.Cyan,
 			Badge:  configBadge,
 		},
 		{
-			Key:    "7",
+			Key:    "8",
 			Label:  "🚪 Quitter",
 			Detail: "Fermer Gitelligence proprement (raccourci : q ou Échap).",
 			Color:  ui.Red,
 		},
 	}
 
-	choice, selErr := ui.SelectMenuItem(reader, "Menu Principal", items, 0, "7")
+	choice, selErr := ui.SelectMenuItem(reader, "Menu Principal", items, 0, "8")
 	if selErr != nil {
 		return "q"
 	}

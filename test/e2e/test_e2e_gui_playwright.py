@@ -388,8 +388,8 @@ def test_gui_dashboard_navigation_shortcuts_theme_and_accents(
         assert "active" in (btn.get_attribute("class") or "")
         assert pg.evaluate("() => localStorage.getItem('gitelligence_accent')") == color
 
-    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+5
-    expected_tabs = ("dashboard", "commit", "release-notes", "conflicts", "config")
+    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+6
+    expected_tabs = ("dashboard", "commit", "release-notes", "merge", "conflicts", "config")
     for idx, tab in enumerate(expected_tabs, start=1):
         pg.keyboard.press(f"Control+{idx}")
         assert pg.locator(f"#view-{tab}").is_visible(), f"Ctrl+{idx} n'a pas ouvert #view-{tab}"

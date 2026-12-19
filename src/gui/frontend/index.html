@@ -53,6 +53,10 @@
                     <span class="nav-icon">🔀</span>
                     <span class="nav-label">Merge / Rebase</span>
                 </button>
+                <button class="nav-item" data-tab="pr">
+                    <span class="nav-icon">🚀</span>
+                    <span class="nav-label">Pull Request</span>
+                </button>
                 <button class="nav-item" data-tab="sprint-report">
                     <span class="nav-icon">📋</span>
                     <span class="nav-label">Compte rendu de sprint</span>
@@ -1025,6 +1029,105 @@
                                                 <span class="slider"></span>
                                             </label>
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET : CRÉATION DE PULL REQUEST                         -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-pr">
+                    <div class="merge-view-container">
+                        <!-- Bandeaux d'état (gh indisponible / non authentifié / branche non poussée) -->
+                        <div class="banner-alert banner-alert-danger" id="pr-gh-warning" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">⚠️</span>
+                                <div class="banner-text" id="pr-gh-warning-text"></div>
+                            </div>
+                        </div>
+                        <div class="banner-alert" id="pr-unpushed-warning" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">☁️</span>
+                                <div class="banner-text">
+                                    <strong>Branche locale non poussée :</strong> pensez à pousser votre branche avant de créer la Pull Request sur GitHub.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">🚀 Création de Pull Request</div>
+                                <button class="btn btn-xs btn-ghost" id="btn-pr-refresh" title="Actualiser les branches">🔄 Actualiser les branches</button>
+                            </div>
+                            <div class="panel-body">
+                                <p class="text-muted" style="margin-bottom: 14px;">
+                                    Génération IA de la description et création via <code>gh</code> depuis la branche courante (<strong id="pr-head-branch">...</strong>).
+                                </p>
+
+                                <!-- État de chargement (pendant le chargement des branches ou la génération IA) -->
+                                <div class="loading-state" id="pr-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text" id="pr-loading-text">Génération de la Pull Request par l'IA...</p>
+                                    <span id="pr-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                </div>
+
+                                <!-- Étape 1 : Choisir la branche cible (clic = lancement immédiat de la génération IA) -->
+                                <div class="merge-step-card" id="pr-branch-step">
+                                    <div class="merge-step-title">Choisir la branche cible</div>
+                                    <div class="merge-branch-list" id="pr-branches-list">
+                                        <div class="empty-state">Chargement des branches...</div>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 2 : Résultat généré par l'IA, édition & création via gh -->
+                                <div class="merge-step-card" id="pr-review-card" style="display: none;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+                                        <div class="merge-step-title" style="margin-bottom: 0;">Proposition générée pour <span id="pr-selected-base" class="font-mono">...</span></div>
+                                        <span id="pr-commit-count-badge" class="badge badge-info" style="display: none;">0 commit</span>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="pr-title-input">Titre de la Pull Request :</label>
+                                        <input type="text" id="pr-title-input" class="form-control" placeholder="feat(scope): résumé de la Pull Request"/>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="pr-body-input">Description (Markdown) :</label>
+                                        <textarea id="pr-body-input" class="form-control font-mono" rows="10" placeholder="## Contexte&#10;...&#10;&#10;## Changements&#10;- ..."></textarea>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="pr-feedback">Instructions pour régénérer (optionnel) :</label>
+                                        <div class="model-select-row">
+                                            <input type="text" id="pr-feedback" class="form-control" placeholder="Ex: Mettre l'accent sur la compatibilité Windows..."/>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="btn-pr-generate">↻ Régénérer</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="switch-row" style="margin-bottom: 16px;">
+                                        <div>
+                                            <div class="switch-title">Créer en brouillon (Draft)</div>
+                                            <div class="switch-desc">Ouvre la Pull Request en mode Draft pour relecture avant marquage prête.</div>
+                                        </div>
+                                        <label class="switch">
+                                            <input type="checkbox" id="pr-draft-checkbox"/>
+                                            <span class="slider"></span>
+                                        </label>
+                                    </div>
+
+                                    <div class="merge-confirm-bar">
+                                        <button class="btn btn-success" id="btn-pr-create">🚀 Créer la Pull Request</button>
+                                        <button class="btn btn-ghost" id="btn-pr-reset">← Choisir une autre branche</button>
+                                    </div>
+                                </div>
+
+                                <div class="banner-alert" id="pr-status-banner" style="display: none; margin-top: 14px;">
+                                    <div class="banner-content">
+                                        <span class="banner-icon" id="pr-status-icon">ℹ️</span>
+                                        <div class="banner-text" id="pr-status-text"></div>
                                     </div>
                                 </div>
                             </div>

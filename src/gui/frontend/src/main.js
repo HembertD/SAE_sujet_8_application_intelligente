@@ -111,15 +111,23 @@ function initNavigation() {
         }
     });
 
-    // Sous-onglets Release Notes (Rendu Formaté vs Brut)
-    const rnSubtabBtns = document.querySelectorAll('.subtab-btn');
-    rnSubtabBtns.forEach(btn => {
+    // Sous-onglets Release Notes et Compte rendu de sprint (Rendu Formaté vs Brut)
+    const subtabBtns = document.querySelectorAll('.subtab-btn');
+    subtabBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            rnSubtabBtns.forEach(b => b.classList.remove('active'));
+            const container = btn.closest('.rn-preview-tabs');
+            if (container) {
+                container.querySelectorAll('.subtab-btn').forEach(b => b.classList.remove('active'));
+            }
             btn.classList.add('active');
             const subtab = btn.dataset.subtab;
-            document.getElementById('rn-subtab-preview').classList.toggle('active', subtab === 'rn-preview');
-            document.getElementById('rn-subtab-raw').classList.toggle('active', subtab === 'rn-raw');
+            if (subtab === 'rn-preview' || subtab === 'rn-raw') {
+                document.getElementById('rn-subtab-preview')?.classList.toggle('active', subtab === 'rn-preview');
+                document.getElementById('rn-subtab-raw')?.classList.toggle('active', subtab === 'rn-raw');
+            } else if (subtab === 'sr-preview' || subtab === 'sr-raw') {
+                document.getElementById('sr-subtab-preview')?.classList.toggle('active', subtab === 'sr-preview');
+                document.getElementById('sr-subtab-raw')?.classList.toggle('active', subtab === 'sr-raw');
+            }
         });
     });
 }
@@ -283,6 +291,7 @@ function handleGenerationProgress(ev) {
     const targetByKind = {
         commit: 'commit-progress-meta',
         'release-notes': 'rn-progress-meta',
+        'sprint-report': 'sr-progress-meta',
         conflict: 'conflicts-progress-meta',
     };
     const elId = targetByKind[ev.kind];
@@ -456,6 +465,20 @@ function initEventListeners() {
         if (md) {
             navigator.clipboard.writeText(md);
             showToast("Release notes copiées dans le presse-papier !", "success");
+        }
+    });
+
+    // Compte rendu de sprint
+    initSprintReportDefaults();
+    document.getElementById('sr-number-input')?.addEventListener('input', updateSprintReportTargetPath);
+    document.getElementById('sr-generate-btn')?.addEventListener('click', handleGenerateSprintReport);
+    document.getElementById('sr-cancel-btn')?.addEventListener('click', handleCancelSprintReport);
+    document.getElementById('sr-save-file-btn')?.addEventListener('click', handleSaveSprintReport);
+    document.getElementById('sr-copy-btn')?.addEventListener('click', () => {
+        const md = document.getElementById('sr-raw-markdown')?.value;
+        if (md) {
+            navigator.clipboard.writeText(md);
+            showToast("Compte rendu de sprint copié dans le presse-papier !", "success");
         }
     });
 
@@ -2923,6 +2946,15 @@ function setupFallbackApi() {
         }),
         RunMergeQuickFix: async (action) => `Action '${action}' simulée avec succès.`,
         GetGenerationProgress: async () => null,
+        GetSprintReport: async (sprintNumber, since, until) => ({
+            success: true,
+            sprint_number: sprintNumber || 1,
+            since: since || "",
+            until: until || "",
+            commit_count: 5,
+            markdown: `# Sprint ${sprintNumber || 1}\n\nSimulation du compte rendu de sprint (${since} -> ${until}).`
+        }),
+        SaveSprintReportMarkdown: async () => {},
         IsDevMode: async () => true
     };
 }
@@ -3494,5 +3526,130 @@ async function executeMergeQuickFix(actionId) {
         showMergeError(String(err));
     } finally {
         setMergeLoading(false);
+    }
+}
+
+// =========================================================================
+// COMPTE RENDU DE SPRINT (SPRINT REPORT)
+// =========================================================================
+
+function formatISODateLocal(d) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function initSprintReportDefaults() {
+    const sinceInput = document.getElementById('sr-since-input');
+    const untilInput = document.getElementById('sr-until-input');
+    const today = new Date();
+    const weekAgo = new Date(today);
+    weekAgo.setDate(today.getDate() - 7);
+    if (sinceInput && !sinceInput.value) {
+        sinceInput.value = formatISODateLocal(weekAgo);
+    }
+    if (untilInput && !untilInput.value) {
+        untilInput.value = formatISODateLocal(today);
+    }
+    updateSprintReportTargetPath();
+}
+
+function getSprintReportNumber() {
+    const raw = parseInt(document.getElementById('sr-number-input')?.value || '1', 10);
+    return Number.isFinite(raw) && raw >= 1 ? raw : 1;
+}
+
+function updateSprintReportTargetPath() {
+    const num = getSprintReportNumber();
+    const label = document.getElementById('sr-target-path-label');
+    if (label) {
+        label.textContent = `sprint/sprint-${String(num).padStart(2, '0')}.md`;
+    }
+}
+
+async function handleGenerateSprintReport() {
+    const genBtn = document.getElementById('sr-generate-btn');
+    const cancelBtn = document.getElementById('sr-cancel-btn');
+    const loading = document.getElementById('sr-loading');
+    const progressMeta = document.getElementById('sr-progress-meta');
+    const errorBanner = document.getElementById('sr-error-banner');
+    const errorText = document.getElementById('sr-error-text');
+    const resultArea = document.getElementById('sr-result-area');
+
+    const num = getSprintReportNumber();
+    const since = document.getElementById('sr-since-input')?.value || '';
+    const untilRaw = document.getElementById('sr-until-input')?.value || '';
+    const until = untilRaw ? `${untilRaw} 23:59:59` : '';
+
+    if (errorBanner) errorBanner.style.display = 'none';
+    if (resultArea) resultArea.style.display = 'none';
+    if (progressMeta) progressMeta.textContent = '';
+    if (loading) loading.style.display = 'flex';
+    if (genBtn) genBtn.disabled = true;
+    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+
+    try {
+        const res = await appApi.GetSprintReport(num, since, until);
+        if (!res || !res.success) {
+            const msg = (res && res.error) ? res.error : "Impossible de générer le compte rendu de sprint.";
+            if (errorText) errorText.textContent = msg;
+            if (errorBanner) errorBanner.style.display = 'flex';
+            showToast(msg, "error");
+            return;
+        }
+
+        const markdown = res.markdown || '';
+        const rawArea = document.getElementById('sr-raw-markdown');
+        const rendered = document.getElementById('sr-rendered-html');
+        const metaBadge = document.getElementById('sr-meta-badge');
+        const commitsBadge = document.getElementById('sr-commits-badge');
+
+        if (rawArea) rawArea.value = markdown;
+        if (rendered) {
+            rendered.innerHTML = renderMarkdownBasic(markdown);
+        }
+        if (metaBadge) metaBadge.textContent = `Sprint ${res.sprint_number || num}`;
+        if (commitsBadge) {
+            const count = typeof res.commit_count === 'number' ? res.commit_count : 0;
+            commitsBadge.textContent = `${count} commit(s) analysé(s)`;
+        }
+        updateSprintReportTargetPath();
+        if (resultArea) resultArea.style.display = 'block';
+        showToast(`Compte rendu du sprint ${num} généré !`, "success");
+    } catch (err) {
+        const msg = err?.message || String(err);
+        if (errorText) errorText.textContent = msg;
+        if (errorBanner) errorBanner.style.display = 'flex';
+        showToast(`Erreur : ${msg}`, "error");
+    } finally {
+        if (loading) loading.style.display = 'none';
+        if (genBtn) genBtn.disabled = false;
+        if (cancelBtn) cancelBtn.style.display = 'none';
+    }
+}
+
+async function handleCancelSprintReport() {
+    try {
+        if (typeof appApi.CancelGeneration === 'function') {
+            await appApi.CancelGeneration();
+            showToast("Annulation de la génération demandée.", "info");
+        }
+    } catch (err) {
+        showToast(`Impossible d'annuler : ${err?.message || err}`, "error");
+    }
+}
+
+async function handleSaveSprintReport() {
+    const num = getSprintReportNumber();
+    const content = document.getElementById('sr-raw-markdown')?.value || '';
+    if (!content.trim()) {
+        showToast("Aucun contenu à enregistrer.", "warning");
+        return;
+    }
+    try {
+        await appApi.SaveSprintReportMarkdown(num, content);
+        const rel = `sprint/sprint-${String(num).padStart(2, '0')}.md`;
+        showToast(`Compte rendu sauvegardé dans ${rel} !`, "success");
+    } catch (err) {
+        showToast(`Erreur de sauvegarde : ${err?.message || err}`, "error");
     }
 }

@@ -924,3 +924,64 @@ func TestAppPRReviewWorkflowAndGuards(t *testing.T) {
 		t.Error("PublishPRReview avec client nil aurait dû retourner une erreur")
 	}
 }
+
+func TestAppLLMKeyConfigAndOllamaProvider(t *testing.T) {
+	tmpRoot := t.TempDir()
+	app := NewApp(tmpRoot, tmpRoot, true, false, false, true)
+
+	// 1. Clé API vide sans clé existante -> erreur métier explicite
+	res, err := app.SaveLLMKeyConfig("   ", "", "")
+	if err != nil {
+		t.Fatalf("SaveLLMKeyConfig(vide) ne devrait pas retourner d'erreur Go : %v", err)
+	}
+	if res == nil || res.Success {
+		t.Fatalf("SaveLLMKeyConfig(vide) devrait échouer : %+v", res)
+	}
+
+	// 2. Clé OpenAI avec modèle et URL vides -> modèle par défaut et baseURL effacée
+	res, err = app.SaveLLMKeyConfig("sk-proj-test-key-1234567890", "", "")
+	if err != nil {
+		t.Fatalf("SaveLLMKeyConfig(openai) a échoué : %v", err)
+	}
+	if res == nil || !res.Success {
+		t.Fatalf("SaveLLMKeyConfig(openai) devrait réussir : %+v", res)
+	}
+
+	// 3. Clé Anthropic avec modèle explicite et URL personnalisée
+	res, err = app.SaveLLMKeyConfig("sk-ant-test-key-1234567890", "claude-sonnet-4-20250514", "https://proxy.example.com")
+	if err != nil {
+		t.Fatalf("SaveLLMKeyConfig(anthropic) a échoué : %v", err)
+	}
+	if res == nil || !res.Success {
+		t.Fatalf("SaveLLMKeyConfig(anthropic) devrait réussir : %+v", res)
+	}
+
+	// 4. Vérifier que le .env a bien été écrit
+	envBytes, err := os.ReadFile(filepath.Join(tmpRoot, ".env"))
+	if err != nil {
+		t.Fatalf("Impossible de lire le .env généré : %v", err)
+	}
+	envContent := string(envBytes)
+	if !strings.Contains(envContent, "LLM_PROVIDER=anthropic") {
+		t.Errorf("LLM_PROVIDER=anthropic attendu dans .env, contenu :\n%s", envContent)
+	}
+	if !strings.Contains(envContent, "LLM_BASE_URL=https://proxy.example.com") {
+		t.Errorf("LLM_BASE_URL attendu dans .env, contenu :\n%s", envContent)
+	}
+
+	// 5. Bascule vers Ollama
+	res, err = app.SetOllamaProvider()
+	if err != nil {
+		t.Fatalf("SetOllamaProvider a échoué : %v", err)
+	}
+	if res == nil || !res.Success {
+		t.Fatalf("SetOllamaProvider devrait réussir : %+v", res)
+	}
+	envBytes, err = os.ReadFile(filepath.Join(tmpRoot, ".env"))
+	if err != nil {
+		t.Fatalf("Impossible de relire .env après SetOllamaProvider : %v", err)
+	}
+	if !strings.Contains(string(envBytes), "LLM_PROVIDER=ollama") {
+		t.Errorf("LLM_PROVIDER=ollama attendu dans .env après SetOllamaProvider, contenu :\n%s", string(envBytes))
+	}
+}

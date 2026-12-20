@@ -2165,6 +2165,32 @@ async function loadConfig() {
         populateModelSelect(cachedOllamaModels, cfg.ollama_model || "", false);
         document.getElementById('cfg-timeout').value = cfg.timeout_s || 30;
         document.getElementById('cfg-docker-llm').checked = !!cfg.docker_llm;
+
+        // Mode IA : Ollama vs Clé API Cloud
+        const provider = (cfg.llm_provider || 'ollama').toLowerCase();
+        const isCloud = provider !== '' && provider !== 'ollama';
+        const modeSelect = document.getElementById('cfg-llm-mode');
+        if (modeSelect) modeSelect.value = isCloud ? 'cloud' : 'ollama';
+        updateLLMModeUI(isCloud);
+
+        const keyStatusEl = document.getElementById('cfg-llm-key-status');
+        const hasKey = !!(cfg.llm_api_key_set || cfg.openai_api_key_set || cfg.anthropic_api_key_set);
+        if (keyStatusEl) {
+            if (hasKey) {
+                keyStatusEl.style.display = 'inline-block';
+                keyStatusEl.className = 'badge badge-success';
+                keyStatusEl.textContent = isCloud ? `Clé configurée (${provider})` : 'Clé enregistrée';
+            } else {
+                keyStatusEl.style.display = 'none';
+            }
+        }
+        populateCloudModelSelect(cachedCloudModels, cfg.llm_model || "", false);
+        const llmBaseUrlEl = document.getElementById('cfg-llm-base-url');
+        if (llmBaseUrlEl) llmBaseUrlEl.value = cfg.llm_base_url || "";
+        const llmKeyInput = document.getElementById('cfg-llm-api-key');
+        if (llmKeyInput) llmKeyInput.value = "";
+        const llmSaveRes = document.getElementById('cfg-llm-save-result');
+        if (llmSaveRes) llmSaveRes.textContent = "";
         const mockInterfaceEl = document.getElementById('cfg-mock-interface');
         if (mockInterfaceEl) mockInterfaceEl.checked = !!cfg.mock_interface;
         const mockAIEl = document.getElementById('cfg-mock-ai');
@@ -2745,7 +2771,168 @@ function scheduleAutoSaveConfig(delayMs = 500) {
     }, delayMs);
 }
 
+let cachedCloudModels = [];
+
+function populateCloudModelSelect(models, currentModel, serverChecked = false) {
+    const selectEl = document.getElementById('cfg-llm-model');
+    const customInput = document.getElementById('cfg-llm-model-custom');
+    const hintEl = document.getElementById('cfg-llm-model-hint');
+    if (!selectEl) return;
+
+    const cleanCurrent = (currentModel || "").trim();
+    const list = Array.isArray(models) ? models.filter(Boolean) : [];
+    const options = [];
+    const seen = new Set();
+
+    const pushOption = (value, label) => {
+        if (!value || seen.has(value)) return;
+        seen.add(value);
+        options.push({ value, label });
+    };
+
+    if (list.length > 0) {
+        if (cleanCurrent && !list.includes(cleanCurrent)) {
+            const suffix = serverChecked ? " (actuel — absent de la liste)" : " (actuel)";
+            pushOption(cleanCurrent, `${cleanCurrent}${suffix}`);
+        }
+        list.forEach(m => pushOption(m, m));
+        if (hintEl) {
+            hintEl.textContent = `${list.length} modèle(s) disponible(s) chez le fournisseur.`;
+        }
+    } else {
+        if (cleanCurrent) {
+            pushOption(cleanCurrent, `${cleanCurrent} (actuel)`);
+        }
+        pushOption("", "Modèle par défaut du fournisseur");
+        if (hintEl) {
+            hintEl.textContent = serverChecked
+                ? "Impossible de récupérer la liste : enregistrez la clé puis cliquez sur 🔄."
+                : "Enregistrez votre clé API puis cliquez sur 🔄 pour charger les modèles disponibles.";
+        }
+    }
+
+    selectEl.innerHTML =
+        options.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('') +
+        `<option value="__custom__">✏️ Autre modèle (saisie manuelle)...</option>`;
+
+    if (cleanCurrent && seen.has(cleanCurrent)) {
+        selectEl.value = cleanCurrent;
+    } else if (options.length > 0) {
+        selectEl.value = options[0].value;
+    }
+
+    if (customInput) {
+        customInput.style.display = selectEl.value === '__custom__' ? 'block' : 'none';
+        if (selectEl.value !== '__custom__') customInput.value = '';
+    }
+}
+
+function getSelectedCloudModelValue() {
+    const selectEl = document.getElementById('cfg-llm-model');
+    const customInput = document.getElementById('cfg-llm-model-custom');
+    if (!selectEl) return "";
+    if (selectEl.value === '__custom__') {
+        return customInput?.value?.trim() || "";
+    }
+    return selectEl.value.trim();
+}
+
+async function refreshCloudModels(silent = true) {
+    if (!appApi || !appApi.PingOllama) return;
+    const refreshBtn = document.getElementById('cfg-llm-refresh-models-btn');
+    const current = getSelectedCloudModelValue();
+    if (refreshBtn) refreshBtn.disabled = true;
+
+    try {
+        const ping = await appApi.PingOllama();
+        if (ping && (ping.available || ping.reachable) && Array.isArray(ping.installed_models)) {
+            cachedCloudModels = ping.installed_models;
+            populateCloudModelSelect(cachedCloudModels, current, true);
+            if (!silent) {
+                showToast(`${cachedCloudModels.length} modèle(s) chargé(s) depuis le fournisseur.`, "success");
+            }
+        } else {
+            populateCloudModelSelect(cachedCloudModels, current, true);
+            if (!silent) {
+                showToast("Impossible de charger les modèles : vérifiez votre clé API.", "warning");
+            }
+        }
+    } catch (err) {
+        populateCloudModelSelect(cachedCloudModels, current, true);
+        if (!silent) {
+            showToast("Erreur lors du chargement des modèles : " + err, "error");
+        }
+    } finally {
+        if (refreshBtn) refreshBtn.disabled = false;
+    }
+}
+
+function updateLLMModeUI(isCloud) {
+    const ollamaFields = document.getElementById('cfg-ollama-fields');
+    const cloudFields = document.getElementById('cfg-cloud-fields');
+    if (ollamaFields) ollamaFields.style.display = isCloud ? 'none' : 'block';
+    if (cloudFields) cloudFields.style.display = isCloud ? 'block' : 'none';
+}
+
+async function handleSaveLLMKeyConfig() {
+    if (!appApi || !appApi.SaveLLMKeyConfig) return;
+    const apiKey = document.getElementById('cfg-llm-api-key')?.value?.trim() || "";
+    const model = getSelectedCloudModelValue();
+    const baseUrl = document.getElementById('cfg-llm-base-url')?.value?.trim() || "";
+    const resEl = document.getElementById('cfg-llm-save-result');
+    const saveBtn = document.getElementById('cfg-llm-save-btn');
+    if (saveBtn) saveBtn.disabled = true;
+    if (resEl) resEl.textContent = "Enregistrement...";
+    try {
+        const res = await appApi.SaveLLMKeyConfig(apiKey, model, baseUrl);
+        if (res && res.success) {
+            if (resEl) resEl.textContent = "✅ " + (res.message || "Clé API enregistrée");
+            showToast(res.message || "Clé API enregistrée.", "success");
+            await loadConfig();
+            await refreshDashboard();
+        } else {
+            const errMsg = res?.error || "Impossible d'enregistrer la clé API";
+            if (resEl) resEl.textContent = "❌ " + errMsg;
+            showToast(errMsg, "error");
+        }
+    } catch (err) {
+        if (resEl) resEl.textContent = "❌ " + err;
+        showToast("Erreur : " + err, "error");
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+}
+
 function bindConfigAutoSave() {
+    document.getElementById('cfg-llm-mode')?.addEventListener('change', async (e) => {
+        const isCloud = e.target.value === 'cloud';
+        updateLLMModeUI(isCloud);
+        if (!isCloud && appApi?.SetOllamaProvider) {
+            try {
+                await appApi.SetOllamaProvider();
+                showToast("Mode Ollama activé.", "success");
+                await loadConfig();
+                await refreshDashboard();
+            } catch (err) {
+                showToast("Erreur bascule Ollama : " + err, "error");
+            }
+        }
+    });
+    document.getElementById('cfg-llm-toggle-key-btn')?.addEventListener('click', () => {
+        const input = document.getElementById('cfg-llm-api-key');
+        if (!input) return;
+        input.type = input.type === 'password' ? 'text' : 'password';
+    });
+    document.getElementById('cfg-llm-save-btn')?.addEventListener('click', handleSaveLLMKeyConfig);
+    document.getElementById('cfg-llm-refresh-models-btn')?.addEventListener('click', () => refreshCloudModels(false));
+    document.getElementById('cfg-llm-model')?.addEventListener('change', (e) => {
+        const customInput = document.getElementById('cfg-llm-model-custom');
+        if (customInput) {
+            customInput.style.display = e.target.value === '__custom__' ? 'block' : 'none';
+            if (e.target.value === '__custom__') customInput.focus();
+        }
+    });
+
     const immediateIds = [
         'cfg-docker-llm',
         'cfg-mock-interface',

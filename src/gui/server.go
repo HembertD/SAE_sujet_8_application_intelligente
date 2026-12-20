@@ -409,6 +409,22 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 			return nil, err
 		}
 		return app.SaveConfig(baseURL, model, timeout, mockInterface, dockerLLM, mockAI)
+	case "SaveLLMKeyConfig":
+		apiKey, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		model, err := decodeArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		baseURL, err := decodeArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		return app.SaveLLMKeyConfig(apiKey, model, baseURL)
+	case "SetOllamaProvider":
+		return app.SetOllamaProvider()
 	case "SaveNotifications":
 		enabled, err := decodeArg[bool](args, 0)
 		if err != nil {

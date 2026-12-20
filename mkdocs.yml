@@ -40,6 +40,10 @@ nav:
               - Client Python: doc_src_files/bridge/python_client.md
               - Annulation des générations: doc_src_files/bridge/cancel.md
               - Logs Docker Ollama: doc_src_files/bridge/docker_logs.md
+              - Backend embarqué (release): doc_src_files/bridge/release_backend.md
+              - Backend embarqué (dev): doc_src_files/bridge/release_backend_dev.md
+              - Embed Unix: doc_src_files/bridge/release_embed_unix.md
+              - Embed Windows: doc_src_files/bridge/release_embed_windows.md
               - Modèles: doc_src_files/bridge/models/types.md
               - Notifications: doc_src_files/bridge/notifications/notification.md
           - CLI Go:

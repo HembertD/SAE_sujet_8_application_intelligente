@@ -54,3 +54,10 @@ Précisions issues des commentaires retirés de `env.go` :
 - `ReadDockerLLMSettingFromEnv()` : Lit l'activation du serveur Ollama via Docker depuis l'environnement.
 - `ReadEnableNotificationsFromEnv()` : Lit l'activation des notifications de bureau depuis l'environnement.
 - `WriteNotificationsSetting()` : Persiste l'activation des notifications dans le fichier .env applicatif.
+
+## Mode release portable (`-tags release`)
+
+Lorsque `isReleaseBuild` vaut `true` (cf. `release_backend.go`) :
+
+- `FindAppRoot` retourne directement `portableAppDir()`, c'est-à-dire le dossier de l'exécutable (ou le dossier parent du `.app` sur macOS).
+- `FindAppEnvPath`, `readDockerLLMFromEnvFile` et `writeEnvFileWithDockerLLMLocked` ne remontent **jamais** les dossiers `isInternalSubDir` (`gui`, `cli`, `src`, `bridge`) afin de garantir que le fichier `.env` reste toujours à côté du binaire (ex. `dist/gui/.env` et non `dist/.env`).

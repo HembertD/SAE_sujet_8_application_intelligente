@@ -74,3 +74,12 @@ Précisions issues des commentaires retirés de `python_client.go` :
 - `PythonClient.CancelGeneration()` : Interrompt la génération LLM en cours en tuant le sous-processus Python (`exec.CommandContext`), ce qui ferme la connexion HTTP vers Ollama. La génération renvoie `ErrGenerationCanceled` au lieu de l'erreur technique produite par l'arrêt forcé. Les commandes de génération passent par `buildPythonCommandContext`, `runPythonCommandContext` et `runPythonStreamingCommand(ctx, ...)`.
 - `PythonClient.GetSprintReport(sprintNumber int, since, until string, onProgress func(models.GenerationProgress)) (*models.SprintReportResponse, error)` : Génère un compte-rendu de sprint structuré (objectifs, user stories, livrables/DoR&DoD, métriques) sur une plage de dates. `sprintNumber=0` = auto. `since`/`until` acceptent formats relatifs (`7 days ago`) ou ISO (`YYYY-MM-DD`). Supporte le streaming de progression NDJSON via `onProgress`.
 - `PythonClient.GetSprintReportSync(sprintNumber int, since, until string) (*models.SprintReportResponse, error)` : Version synchrone (sans callback de progression).
+
+## Mode release portable (`-tags release`)
+
+Lorsque le binaire est compilé avec `-tags release` (cf. `release_backend.go`) :
+
+- `ResolvePythonBin` appelle `ResolveEmbeddedBackend(appRoot)` en priorité pour extraire et retourner `gitelligence-backend` (ou `gitelligence-backend.exe`).
+- `runPythonProbe` ignore la sonde `-c` si le binaire résolu est `gitelligence-backend[.exe]` (qui n'accepte que `--action`) et retourne directement un `PythonEnvReport{Success: true}` après vérification de la présence du fichier.
+- `buildPythonCommandContext` omet `-m <module>` lors de l'exécution de `gitelligence-backend[.exe]`.
+- `dockerComposeCommand` utilise `ResolveEmbeddedDockerDir(p.appRoot)` pour localiser les fichiers Compose extraits et ajoute explicitement `--env-file <appRoot>/.env` lorsque ce fichier existe.

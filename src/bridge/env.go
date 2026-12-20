@@ -79,6 +79,13 @@ func isTestDir(dir string) bool {
 
 // FindAppRoot localise la racine de l'application Gitelligence (où vit le code et le .env applicatif).
 func FindAppRoot(hints ...string) string {
+	// En mode release portable, le dossier de l'exécutable est toujours la racine de l'application.
+	if isReleaseBuild {
+		if dir := portableAppDir(); dir != "" {
+			return dir
+		}
+	}
+
 	for _, h := range hints {
 		if h != "" && isAppRoot(h) {
 			if abs, err := filepath.Abs(h); err == nil {
@@ -166,8 +173,12 @@ func FindAppEnvPath(appRoot string) string {
 	}
 
 	clean := filepath.Clean(appRoot)
-	for isInternalSubDir(filepath.Base(clean)) {
-		clean = filepath.Dir(clean)
+	// En mode release portable, le dossier de l'exécutable peut s'appeler
+	// "gui" ou "cli" (ex. dist/gui) : il ne faut jamais remonter au parent.
+	if !isReleaseBuild {
+		for isInternalSubDir(filepath.Base(clean)) {
+			clean = filepath.Dir(clean)
+		}
 	}
 
 	return filepath.Join(clean, ".env")
@@ -1126,8 +1137,10 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 func readDockerLLMFromEnvFile(envPath string) bool {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for isInternalSubDir(filepath.Base(dir)) {
-		dir = filepath.Dir(dir)
+	if !isReleaseBuild {
+		for isInternalSubDir(filepath.Base(dir)) {
+			dir = filepath.Dir(dir)
+		}
 	}
 
 	data, err := readAppEnvFile(filepath.Join(dir, ".env"))
@@ -1167,9 +1180,11 @@ func WriteEnvFileWithDockerLLM(envPath string, baseURL, model string, timeout fl
 func writeEnvFileWithDockerLLMLocked(envPath string, baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAIArgs ...bool) error {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for isInternalSubDir(filepath.Base(dir)) {
-		dir = filepath.Dir(dir)
-		cleanPath = filepath.Join(dir, ".env")
+	if !isReleaseBuild {
+		for isInternalSubDir(filepath.Base(dir)) {
+			dir = filepath.Dir(dir)
+			cleanPath = filepath.Join(dir, ".env")
+		}
 	}
 
 	if err := os.MkdirAll(dir, 0755); err != nil {

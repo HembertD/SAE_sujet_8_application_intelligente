@@ -1364,9 +1364,10 @@ def test_gui_exhaustive_http_errors_empty_states_and_polling(
         pg_a.locator("#cfg-model-custom").fill("qwen2.5:7b")
         pg_a.wait_for_timeout(900)
 
-        # Test SavePythonBin retournant success=false
+        # Test SavePythonBin retournant success=false (section masquée hors --dev)
+        assert not pg_a.locator("#cfg-python-section").is_visible()
         pg_a.route("**/api/call/SavePythonBin", _fulfill_json({"result": {"success": False, "error": "binaire invalide"}}))
-        pg_a.locator("#cfg-py-save-btn").click()
+        pg_a.locator("#cfg-py-save-btn").evaluate("el => el.click()")
         pg_a.wait_for_timeout(200)
 
         assert errors_a == [], f"Erreurs JS phase A : {errors_a}"

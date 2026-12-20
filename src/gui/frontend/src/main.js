@@ -425,6 +425,11 @@ async function syncDevModeUI() {
     if (devSection) {
         devSection.style.display = isDevMode ? '' : 'none';
     }
+
+    const pythonSection = document.getElementById('cfg-python-section');
+    if (pythonSection) {
+        pythonSection.style.display = isDevMode ? '' : 'none';
+    }
 }
 
 function onWailsReady() {
@@ -2999,14 +3004,16 @@ async function handleSaveConfig(isAutoSave = false) {
                 }
             }
 
-            // Si le champ Python a été modifié par rapport à l'existant, on le valide et l'enregistre
-            const currentCfg = await appApi.GetConfig();
-            const configuredPy = (currentCfg?.python_bin || "").trim();
-            if (pyInput !== configuredPy && appApi.SavePythonBin) {
-                const isAuto = pyInput === "";
-                const pyRes = await appApi.SavePythonBin(pyInput, isAuto);
-                if (!pyRes || !pyRes.success) {
-                    showToast("Avertissement Python : " + (pyRes?.error || "Interpréteur non validé"), "warning");
+            // Si le champ Python a été modifié par rapport à l'existant (en mode --dev uniquement), on le valide et l'enregistre
+            if (isDevMode && appApi.SavePythonBin) {
+                const currentCfg = await appApi.GetConfig();
+                const configuredPy = (currentCfg?.python_bin || "").trim();
+                if (pyInput !== configuredPy) {
+                    const isAuto = pyInput === "";
+                    const pyRes = await appApi.SavePythonBin(pyInput, isAuto);
+                    if (!pyRes || !pyRes.success) {
+                        showToast("Avertissement Python : " + (pyRes?.error || "Interpréteur non validé"), "warning");
+                    }
                 }
             }
 

@@ -75,6 +75,8 @@ export function StartDockerOllama():Promise<models.ActionResult>;
 
 export function StopDockerOllama():Promise<models.ActionResult>;
 
+export function StopDockerOllamaWithVolumes(arg1:boolean):Promise<models.ActionResult>;
+
 export function TakeSide(arg1:string,arg2:string):Promise<models.ActionResult>;
 
 export function VerifyPythonCandidate(arg1:string,arg2:boolean):Promise<bridge.PythonEnvReport>;

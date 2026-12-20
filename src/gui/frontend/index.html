@@ -794,7 +794,7 @@
                         <div class="panel">
                             <div class="panel-header">
                                 <div class="panel-title">⚙️ Paramètres & Diagnostics Système</div>
-                                <button class="btn btn-primary btn-sm" id="config-save-btn">💾 Enregistrer les réglages</button>
+                                <span class="text-muted" id="config-autosave-status" style="font-size: 0.85rem;">Enregistrement automatique actif</span>
                             </div>
                             <div class="panel-body">
                                 <div class="config-grid">
@@ -867,124 +867,6 @@
                                         </div>
                                     </div>
 
-                                    <!-- Bloc Docker Ollama -->
-                                    <div class="config-section docker-config-section">
-                                        <div class="config-section-header">
-                                            <h3 class="config-section-title">🐳 Serveur Ollama sous Docker Compose</h3>
-                                            <div class="docker-quick-status">
-                                                <span class="pulse-indicator" id="cfg-docker-pulse"></span>
-                                                <span class="badge" id="cfg-docker-badge">Détection...</span>
-                                            </div>
-                                        </div>
-
-                                        <div class="switch-row">
-                                            <div>
-                                                <div class="switch-title">Activer le routage vers Ollama Docker (USE_DOCKER_LLM)</div>
-                                                <div class="switch-desc">Fait pointer Gitelligence vers le serveur local Docker (http://localhost:11434).</div>
-                                            </div>
-                                            <label class="switch">
-                                                <input type="checkbox" id="cfg-docker-llm"/>
-                                                <span class="slider"></span>
-                                            </label>
-                                        </div>
-
-                                        <!-- Carte d'état détaillée du conteneur -->
-                                        <div class="docker-detail-card" id="cfg-docker-detail-card">
-                                            <div class="docker-card-header">
-                                                <div class="docker-headline">
-                                                    <span class="docker-state-icon" id="cfg-docker-state-icon">⏳</span>
-                                                    <div>
-                                                        <div class="docker-status-text" id="cfg-docker-status-text">Interrogation du démon Docker...</div>
-                                                        <div class="docker-sub-text" id="cfg-docker-sub-text">Vérification de l'état du service ollama</div>
-                                                    </div>
-                                                </div>
-                                                <div class="docker-header-actions">
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-refresh-status-btn" title="Rafraîchir l'état du conteneur">🔄 Actualiser</button>
-                                                    <button class="btn btn-xs btn-secondary" id="cfg-docker-ping-btn" title="Tester la réactivité de l'API Ollama locale">🧪 Tester HTTP</button>
-                                                </div>
-                                            </div>
-
-                                            <!-- Jauge de progression du téléchargement de modèle (affichée si is_pulling) -->
-                                            <div class="docker-pull-progress-box" id="cfg-docker-pull-box" style="display: none;">
-                                                <div class="pull-label-row">
-                                                    <span class="pull-label">📥 Téléchargement du modèle en cours dans le conteneur...</span>
-                                                    <span class="pull-spinner"></span>
-                                                </div>
-                                                <div class="pull-progress-track">
-                                                    <div class="pull-progress-bar-indeterminate"></div>
-                                                </div>
-                                                <div class="pull-info-text text-truncate font-mono" id="cfg-docker-pull-info">Démarrage du téléchargement...</div>
-                                            </div>
-
-                                            <!-- Grille de métadonnées Docker -->
-                                            <div class="docker-meta-grid">
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Modèle cible :</span>
-                                                    <code class="meta-val font-mono text-cyan" id="cfg-docker-meta-model">gemma4:26b</code>
-                                                </div>
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Conteneur ID :</span>
-                                                    <code class="meta-val font-mono" id="cfg-docker-meta-cid">—</code>
-                                                </div>
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Santé (Healthcheck) :</span>
-                                                    <span class="meta-val" id="cfg-docker-meta-health">Inconnue</span>
-                                                </div>
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Statut Docker :</span>
-                                                    <span class="meta-val" id="cfg-docker-meta-state">Arrêté</span>
-                                                </div>
-                                            </div>
-
-                                            <!-- Barre d'actions Docker -->
-                                            <div class="docker-toolbar">
-                                                <button class="btn btn-sm btn-primary" id="cfg-docker-start">
-                                                    🚀 Démarrer Docker Ollama
-                                                </button>
-                                                <button class="btn btn-sm btn-secondary" id="cfg-docker-restart">
-                                                    🔄 Redémarrer
-                                                </button>
-                                                <button class="btn btn-sm btn-danger" id="cfg-docker-stop">
-                                                    ⏹ Arrêter
-                                                </button>
-                                                <span class="docker-action-feedback" id="cfg-docker-action-feedback"></span>
-                                            </div>
-                                        </div>
-
-                                        <!-- Visualiseur de Journaux d'Exécution (Logs Docker) -->
-                                        <div class="docker-logs-section">
-                                            <div class="logs-section-header">
-                                                <div class="logs-title-group">
-                                                    <span class="logs-icon">📋</span>
-                                                    <span class="logs-title">Journaux du conteneur (`docker compose logs`)</span>
-                                                    <span class="logs-updated-time text-muted" id="cfg-docker-logs-timestamp"></span>
-                                                </div>
-                                                <div class="logs-controls">
-                                                    <label class="logs-checkbox-label">
-                                                        <input type="checkbox" id="cfg-docker-log-autorefresh"/>
-                                                        <span>Auto-refresh (5s)</span>
-                                                    </label>
-                                                    <label class="logs-checkbox-label">
-                                                        <input type="checkbox" id="cfg-docker-log-autoscroll" checked/>
-                                                        <span>Défilement auto</span>
-                                                    </label>
-                                                    <select id="cfg-docker-log-lines" class="form-control form-control-xs font-mono" title="Nombre de lignes">
-                                                        <option value="50">50 lignes</option>
-                                                        <option value="100" selected>100 lignes</option>
-                                                        <option value="250">250 lignes</option>
-                                                        <option value="500">500 lignes</option>
-                                                    </select>
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-refresh" title="Recharger les logs maintenant">🔄 Actualiser</button>
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-copy" title="Copier les logs dans le presse-papier">📋 Copier</button>
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-clear" title="Vider l'affichage de la console">🧹 Vider</button>
-                                                </div>
-                                            </div>
-                                            <div class="docker-logs-terminal-wrap">
-                                                <pre class="docker-logs-terminal font-mono" id="cfg-docker-logs-terminal">En attente de chargement des logs...</pre>
-                                            </div>
-                                        </div>
-                                    </div>
-
                                     <!-- Bloc Préférences & Notifications -->
                                     <div class="config-section">
                                         <h3 class="config-section-title">🔔 Préférences & Notifications</h3>
@@ -1024,6 +906,128 @@
                                             </label>
                                         </div>
                                     </div>
+
+                                    <!-- Bloc Docker Ollama -->
+                                    <div class="config-section docker-config-section">
+                                        <div class="config-section-header">
+                                            <h3 class="config-section-title">🐳 Serveur Ollama sous Docker Compose</h3>
+                                            <div class="docker-quick-status">
+                                                <span class="pulse-indicator" id="cfg-docker-pulse"></span>
+                                                <span class="badge" id="cfg-docker-badge">Détection...</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="switch-row">
+                                            <div>
+                                                <div class="switch-title">Activer le routage vers Ollama Docker</div>
+                                                <div class="switch-desc">Fait pointer Gitelligence vers le serveur local Docker</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="cfg-docker-llm"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+
+                                        <!-- Carte d'état détaillée du conteneur -->
+                                        <div class="docker-detail-card" id="cfg-docker-detail-card">
+                                            <div class="docker-card-header">
+                                                <div class="docker-headline">
+                                                    <span class="docker-state-icon" id="cfg-docker-state-icon">⏳</span>
+                                                    <div>
+                                                        <div class="docker-status-text" id="cfg-docker-status-text">Interrogation du démon Docker...</div>
+                                                        <div class="docker-sub-text" id="cfg-docker-sub-text">Vérification de l'état du service ollama</div>
+                                                    </div>
+                                                </div>
+                                                <div class="docker-header-actions">
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-refresh-status-btn" title="Rafraîchir l'état du conteneur">🔄 Actualiser</button>
+                                                    <button class="btn btn-xs btn-secondary" id="cfg-docker-ping-btn" title="Tester la réactivité de l'API Ollama locale">🧪 Tester HTTP</button>
+                                                </div>
+                                            </div>
+
+                                            <!-- Jauge de progression du téléchargement de modèle (affichée si is_pulling) -->
+                                            <div class="docker-pull-progress-box" id="cfg-docker-pull-box" style="display: none;">
+                                                <div class="pull-label-row">
+                                                    <span class="pull-label">📥 Téléchargement du modèle en cours dans le conteneur...</span>
+                                                    <span class="pull-spinner"></span>
+                                                </div>
+                                                <div class="pull-progress-track">
+                                                    <div class="pull-progress-bar-indeterminate"></div>
+                                                </div>
+                                                <div class="pull-info-text text-truncate font-mono" id="cfg-docker-pull-info">Démarrage du téléchargement...</div>
+                                            </div>
+
+                                            <!-- Grille de métadonnées Docker -->
+                                            <div class="docker-meta-grid">
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Modèle cible :</span>
+                                                    <code class="meta-val font-mono text-cyan" id="cfg-docker-meta-model">—</code>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Conteneur ID :</span>
+                                                    <code class="meta-val font-mono" id="cfg-docker-meta-cid">—</code>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Santé (Healthcheck) :</span>
+                                                    <span class="meta-val" id="cfg-docker-meta-health">Inconnue</span>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Statut Docker :</span>
+                                                    <span class="meta-val" id="cfg-docker-meta-state">Arrêté</span>
+                                                </div>
+                                            </div>
+
+                                            <!-- Barre d'actions Docker -->
+                                            <div class="docker-toolbar">
+                                                <button class="btn btn-sm btn-primary" id="cfg-docker-start">
+                                                    🚀 Démarrer Docker Ollama
+                                                </button>
+                                                <button class="btn btn-sm btn-secondary" id="cfg-docker-restart">
+                                                    🔄 Redémarrer
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" id="cfg-docker-stop">
+                                                    ⏹ Arrêter
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" id="cfg-docker-delete" title="Exécute docker compose down -v (supprime le conteneur et les volumes)">
+                                                    🗑️ Supprimer le conteneur
+                                                </button>
+                                                <span class="docker-action-feedback" id="cfg-docker-action-feedback"></span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Visualiseur de Journaux d'Exécution (Logs Docker) -->
+                                        <div class="docker-logs-section">
+                                            <div class="logs-section-header">
+                                                <div class="logs-title-group">
+                                                    <span class="logs-icon">📋</span>
+                                                    <span class="logs-title">Journaux du conteneur (`docker compose logs`)</span>
+                                                    <span class="logs-updated-time text-muted" id="cfg-docker-logs-timestamp"></span>
+                                                </div>
+                                                <div class="logs-controls">
+                                                    <label class="logs-checkbox-label">
+                                                        <input type="checkbox" id="cfg-docker-log-autorefresh"/>
+                                                        <span>Auto-refresh (5s)</span>
+                                                    </label>
+                                                    <label class="logs-checkbox-label">
+                                                        <input type="checkbox" id="cfg-docker-log-autoscroll" checked/>
+                                                        <span>Défilement auto</span>
+                                                    </label>
+                                                    <select id="cfg-docker-log-lines" class="form-control form-control-xs font-mono" title="Nombre de lignes">
+                                                        <option value="50">50 lignes</option>
+                                                        <option value="100" selected>100 lignes</option>
+                                                        <option value="250">250 lignes</option>
+                                                        <option value="500">500 lignes</option>
+                                                    </select>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-refresh" title="Recharger les logs maintenant">🔄 Actualiser</button>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-copy" title="Copier les logs dans le presse-papier">📋 Copier</button>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-clear" title="Vider l'affichage de la console">🧹 Vider</button>
+                                                </div>
+                                            </div>
+                                            <div class="docker-logs-terminal-wrap">
+                                                <pre class="docker-logs-terminal font-mono" id="cfg-docker-logs-terminal">En attente de chargement des logs...</pre>
+                                            </div>
+                                        </div>
+                                    </div>
+
                                 </div>
                             </div>
                         </div>

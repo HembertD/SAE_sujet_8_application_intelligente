@@ -674,7 +674,6 @@ func (a *App) SaveConfig(baseURL, model string, timeout float64, mockInterface b
 	}
 	res, err := client.SaveConfigWithDockerLLM(baseURL, model, timeout, mockInterface, dockerLLM, mockAI)
 	if err == nil && res != nil && res.Success {
-		notifications.NotifySuccess("Configuration mise à jour dans le .env")
 		a.initClient()
 	}
 	return res, err
@@ -813,6 +812,26 @@ func (a *App) StopDockerOllama() (*models.ActionResult, error) {
 	res, err := client.StopDockerOllama()
 	if err == nil && res != nil && res.Success {
 		notifications.NotifySuccess("Conteneur Ollama arrêté !")
+	}
+	return res, err
+}
+
+// StopDockerOllamaWithVolumes arrête et supprime le conteneur Docker Ollama,
+// et supprime les volumes associés si removeVolumes vaut true (docker compose down -v).
+func (a *App) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	res, err := client.StopDockerOllamaWithVolumes(removeVolumes)
+	if err == nil && res != nil && res.Success {
+		if removeVolumes {
+			notifications.NotifySuccess("Conteneur Ollama et volumes supprimés !")
+		} else {
+			notifications.NotifySuccess("Conteneur Ollama arrêté !")
+		}
 	}
 	return res, err
 }

@@ -146,6 +146,10 @@ export function StopDockerOllama() {
   return window['go']['main']['App']['StopDockerOllama']();
 }
 
+export function StopDockerOllamaWithVolumes(arg1) {
+  return window['go']['main']['App']['StopDockerOllamaWithVolumes'](arg1);
+}
+
 export function TakeSide(arg1, arg2) {
   return window['go']['main']['App']['TakeSide'](arg1, arg2);
 }

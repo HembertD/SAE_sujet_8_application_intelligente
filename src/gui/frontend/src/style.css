@@ -1770,6 +1770,7 @@ input:checked + .slider:before {
 /* ========================================================================== */
 .docker-config-section {
     position: relative;
+    grid-column: 1 / -1;
 }
 
 .config-section-header {

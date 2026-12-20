@@ -175,7 +175,6 @@ function onTabActivated(tabName) {
 function initThemeAndAccents() {
     const body = document.body;
     const themeBtn = document.getElementById('theme-toggle');
-    const accentBtns = document.querySelectorAll('.accent-btn');
 
     // Restauration du thème sauvegardé
     const savedTheme = localStorage.getItem('gitelligence_theme') || 'dark';
@@ -595,12 +594,13 @@ function initEventListeners() {
         });
     });
 
-    // Configuration, Docker & Python
+    // Configuration, Docker & Python (enregistrement automatique)
     document.getElementById('cfg-ping-btn')?.addEventListener('click', handlePingOllama);
-    document.getElementById('config-save-btn')?.addEventListener('click', handleSaveConfig);
+    bindConfigAutoSave();
     document.getElementById('cfg-docker-start')?.addEventListener('click', handleStartDocker);
     document.getElementById('cfg-docker-restart')?.addEventListener('click', handleRestartDocker);
     document.getElementById('cfg-docker-stop')?.addEventListener('click', handleStopDocker);
+    document.getElementById('cfg-docker-delete')?.addEventListener('click', handleDeleteDocker);
     document.getElementById('cfg-docker-refresh-status-btn')?.addEventListener('click', () => {
         updateDockerStatusAndLogs(true);
         showToast("Statut Docker actualisé !", "info");
@@ -636,11 +636,17 @@ function initEventListeners() {
     // Actions rapides Python
     document.getElementById('cfg-py-quick-monenv')?.addEventListener('click', () => {
         const input = document.getElementById('cfg-python-bin');
-        if (input) input.value = '/usr/bin/python3';
+        if (input) {
+            input.value = '/usr/bin/python3';
+            scheduleAutoSaveConfig(0);
+        }
     });
     document.getElementById('cfg-py-quick-auto')?.addEventListener('click', () => {
         const input = document.getElementById('cfg-python-bin');
-        if (input) input.value = '';
+        if (input) {
+            input.value = '';
+            scheduleAutoSaveConfig(0);
+        }
     });
     document.getElementById('cfg-py-test-candidate')?.addEventListener('click', handleTestPythonCandidate);
     document.getElementById('cfg-py-save-btn')?.addEventListener('click', handleSavePythonBin);
@@ -658,10 +664,14 @@ function initEventListeners() {
     document.getElementById('cfg-refresh-models-btn')?.addEventListener('click', () => refreshOllamaModels(false));
     document.getElementById('cfg-model')?.addEventListener('change', (e) => {
         const customInput = document.getElementById('cfg-model-custom');
-        if (!customInput) return;
         const isCustom = e.target.value === '__custom__';
-        customInput.style.display = isCustom ? 'block' : 'none';
-        if (isCustom) customInput.focus();
+        if (customInput) {
+            customInput.style.display = isCustom ? 'block' : 'none';
+            if (isCustom) customInput.focus();
+        }
+        if (!isCustom || customInput?.value?.trim()) {
+            scheduleAutoSaveConfig(0);
+        }
     });
 }
 
@@ -2267,6 +2277,72 @@ function stopDockerPolling() {
     }
 }
 
+function inferDockerStateFromLogs(logsRaw) {
+    const result = {
+        is_ready: false,
+        is_pulling: false,
+        health: 'starting',
+        pull_info: '',
+        status_text: ''
+    };
+    if (!logsRaw || !logsRaw.trim()) return result;
+
+    const lines = logsRaw.split('\n').map(l => l.trim()).filter(Boolean);
+    let lastWaitingIdx = -1;
+    let lastPullStartIdx = -1;
+    let lastAlreadyPresentIdx = -1;
+    let lastPullSuccessIdx = -1;
+    let lastErrorIdx = -1;
+    let lastPullLine = '';
+
+    for (let i = 0; i < lines.length; i++) {
+        const lower = lines[i].toLowerCase();
+        if (lower.includes('waiting for ollama server')) {
+            lastWaitingIdx = i;
+        } else if (lower.includes('pulling model ')) {
+            lastPullStartIdx = i;
+            lastPullLine = lines[i];
+        } else if (lower.includes('already present')) {
+            lastAlreadyPresentIdx = i;
+        } else if (lastPullStartIdx !== -1 && i > lastPullStartIdx && /\bsuccess\b/.test(lower)) {
+            lastPullSuccessIdx = i;
+        } else if (lower.includes('erreur : impossible de télécharger') || lower.includes('erreur : le serveur ollama')) {
+            lastErrorIdx = i;
+        } else if (lastPullStartIdx !== -1 && i > lastPullStartIdx && (lower.includes('pulling') || lower.includes('downloading') || lower.includes('verifying') || lower.includes('writing manifest') || lower.includes('%'))) {
+            lastPullLine = lines[i];
+        }
+    }
+
+    if (lastErrorIdx > lastPullStartIdx && lastErrorIdx > lastAlreadyPresentIdx && lastErrorIdx > lastWaitingIdx) {
+        result.health = 'unhealthy';
+        result.status_text = lines[lastErrorIdx];
+        return result;
+    }
+
+    if (lastAlreadyPresentIdx !== -1 && lastAlreadyPresentIdx > lastWaitingIdx && lastAlreadyPresentIdx > lastPullStartIdx) {
+        result.is_ready = true;
+        result.health = 'healthy';
+        result.status_text = 'Serveur Ollama prêt à répondre';
+        return result;
+    }
+
+    if (lastPullStartIdx !== -1 && lastPullStartIdx >= lastWaitingIdx) {
+        if (lastPullSuccessIdx > lastPullStartIdx) {
+            result.is_ready = true;
+            result.health = 'healthy';
+            result.status_text = 'Modèle téléchargé — Serveur Ollama prêt';
+        } else {
+            result.is_pulling = true;
+            result.health = 'starting';
+            result.pull_info = lastPullLine || 'Téléchargement du modèle en cours...';
+            result.status_text = 'Téléchargement du modèle en cours...';
+        }
+        return result;
+    }
+
+    return result;
+}
+
 async function updateDockerStatusAndLogs(shouldFetchLogs = false) {
     if (!appApi) return;
     const pulseEl = document.getElementById('cfg-docker-pulse');
@@ -2286,8 +2362,30 @@ async function updateDockerStatusAndLogs(shouldFetchLogs = false) {
         const status = await appApi.DockerOllamaStatus();
         if (!status) return;
 
+        // Le pont Go ne retourne que success/running/container_id : on déduit l'état réel
+        // du conteneur depuis ses propres logs (entrypoint.sh), jamais via PingOllama()
+        // qui pourrait interroger un autre serveur Ollama configuré dans le .env.
+        if (status.running && typeof status.is_ready === 'undefined' && typeof status.is_pulling === 'undefined') {
+            status.state = status.state || 'running';
+            if (appApi.GetDockerLogs) {
+                try {
+                    const logsRes = await appApi.GetDockerLogs(150);
+                    if (logsRes && logsRes.success) {
+                        const inferred = inferDockerStateFromLogs(logsRes.logs || '');
+                        status.is_ready = inferred.is_ready;
+                        status.is_pulling = inferred.is_pulling;
+                        status.health = status.health || inferred.health;
+                        if (inferred.pull_info) status.pull_info = inferred.pull_info;
+                        if (inferred.status_text) status.status_text = inferred.status_text;
+                    }
+                } catch (_) {
+                    // En cas d'échec de lecture des logs, on reste en état d'initialisation
+                }
+            }
+        }
+
         // Modèle cible et conteneur
-        if (metaModelEl) metaModelEl.textContent = status.target_model || "gemma4:26b";
+        if (metaModelEl) metaModelEl.textContent = getSelectedModelValue() || status.target_model || "—";
         if (metaCidEl) metaCidEl.textContent = status.container_id ? status.container_id.substring(0, 12) : "Aucun";
 
         // État de santé
@@ -2332,8 +2430,12 @@ async function updateDockerStatusAndLogs(shouldFetchLogs = false) {
             }
             if (stateIconEl) stateIconEl.textContent = '🟢';
             if (statusTextEl) statusTextEl.textContent = status.status_text || 'Serveur Ollama prêt à répondre';
-            if (subTextEl) subTextEl.textContent = "Le démon et le modèle sont chargés et joignables sur http://localhost:11434";
+            if (subTextEl) subTextEl.textContent = "Le démon et le modèle sont chargés et prêts";
             if (pullBoxEl) pullBoxEl.style.display = 'none';
+            const feedbackEl = document.getElementById('cfg-docker-action-feedback');
+            if (feedbackEl && feedbackEl.textContent.includes('Initialisation en cours')) {
+                feedbackEl.textContent = "";
+            }
             if (kpiDocker) {
                 kpiDocker.textContent = "Actif (Prêt)";
                 kpiDocker.style.color = "#34d399";
@@ -2517,6 +2619,36 @@ async function handleStopDocker() {
     }
 }
 
+async function handleDeleteDocker() {
+    if (!appApi || !appApi.StopDockerOllamaWithVolumes) return;
+    const confirmed = window.confirm(
+        "Supprimer le conteneur Ollama et tous ses volumes (docker compose down -v) ?\nLes modèles téléchargés seront perdus et devront être re-téléchargés."
+    );
+    if (!confirmed) return;
+
+    const feedback = document.getElementById('cfg-docker-action-feedback');
+    if (feedback) feedback.textContent = "Suppression (docker compose down -v)...";
+    showToast("Suppression du conteneur et des volumes...", "info");
+    stopDockerPolling();
+
+    try {
+        const res = await appApi.StopDockerOllamaWithVolumes(true);
+        if (res && res.success) {
+            showToast("Conteneur et volumes Ollama supprimés !", "success");
+            if (feedback) feedback.textContent = "Conteneur et volumes supprimés";
+            const terminal = document.getElementById('cfg-docker-logs-terminal');
+            if (terminal) terminal.textContent = "Conteneur supprimé (volumes effacés).";
+            await updateDockerStatusAndLogs(false);
+        } else {
+            showToast("Échec suppression Docker : " + (res?.error || "Inconnu"), "error");
+            if (feedback) feedback.textContent = "Échec suppression";
+        }
+    } catch (err) {
+        showToast("Erreur : " + err, "error");
+        if (feedback) feedback.textContent = "Erreur : " + err;
+    }
+}
+
 async function handleDockerPing() {
     if (!appApi) return;
     const feedback = document.getElementById('cfg-docker-action-feedback');
@@ -2538,14 +2670,66 @@ async function handleDockerPing() {
     }
 }
 
-async function handleSaveConfig() {
+let configAutoSaveTimer = null;
+
+function setConfigAutoSaveStatus(text, isError = false) {
+    const statusEl = document.getElementById('config-autosave-status');
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.style.color = isError ? '#fb7185' : '';
+}
+
+function scheduleAutoSaveConfig(delayMs = 500) {
+    if (configAutoSaveTimer) {
+        clearTimeout(configAutoSaveTimer);
+        configAutoSaveTimer = null;
+    }
+    setConfigAutoSaveStatus('Enregistrement...');
+    configAutoSaveTimer = setTimeout(() => {
+        configAutoSaveTimer = null;
+        handleSaveConfig(true);
+    }, delayMs);
+}
+
+function bindConfigAutoSave() {
+    const immediateIds = [
+        'cfg-docker-llm',
+        'cfg-mock-interface',
+        'cfg-mock-ai',
+        'cfg-notifications'
+    ];
+    immediateIds.forEach((id) => {
+        document.getElementById(id)?.addEventListener('change', () => scheduleAutoSaveConfig(0));
+    });
+
+    const debouncedIds = [
+        'cfg-base-url',
+        'cfg-model-custom',
+        'cfg-timeout',
+        'cfg-python-bin'
+    ];
+    debouncedIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => scheduleAutoSaveConfig(600));
+        el.addEventListener('change', () => scheduleAutoSaveConfig(0));
+    });
+}
+
+async function handleSaveConfig(isAutoSave = false) {
     if (!appApi) return;
     const baseUrl = document.getElementById('cfg-base-url')?.value?.trim() || "";
+    const baseUrlChanged = baseUrl !== ((lastLoadedConfig?.ollama_base_url || "").trim());
     const model = getSelectedModelValue();
     if (!model) {
-        showToast("Veuillez sélectionner ou saisir un modèle Ollama.", "warning");
+        if (!isAutoSave) {
+            showToast("Veuillez sélectionner ou saisir un modèle Ollama.", "warning");
+        }
+        setConfigAutoSaveStatus('En attente d’un modèle valide', true);
         return;
     }
+    const metaModelEl = document.getElementById('cfg-docker-meta-model');
+    if (metaModelEl) metaModelEl.textContent = model;
     const timeout = parseFloat(document.getElementById('cfg-timeout')?.value || "30");
     const dockerLLM = document.getElementById('cfg-docker-llm')?.checked || false;
     const mockInterface = isDevMode
@@ -2580,13 +2764,30 @@ async function handleSaveConfig() {
                 }
             }
 
-            showToast("Configuration enregistrée dans .env !", "success");
-            await loadConfig();
+            lastLoadedConfig = {
+                ...(lastLoadedConfig || {}),
+                ollama_base_url: baseUrl,
+                ollama_model: model,
+                timeout_s: timeout,
+                mock_interface: mockInterface,
+                docker_llm: dockerLLM,
+                mock_ai: mockAI,
+                enable_notifications: notifications,
+                python_bin: pyInput
+            };
+            setConfigAutoSaveStatus('✓ Enregistré automatiquement');
+            if (!isAutoSave) {
+                await loadConfig();
+            } else if (baseUrlChanged) {
+                await refreshOllamaModels(true);
+            }
             await refreshDashboard();
         } else {
+            setConfigAutoSaveStatus('⚠️ Erreur d’enregistrement', true);
             showToast("Erreur enregistrement config : " + (res?.error || "Inconnue"), "error");
         }
     } catch (err) {
+        setConfigAutoSaveStatus('⚠️ Erreur d’enregistrement', true);
         showToast("Erreur : " + err, "error");
     }
 }

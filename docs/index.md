@@ -12,11 +12,19 @@ Il s’adresse aussi bien à un développeur débutant qu’à un développeur e
 - **Messages de commit** : propose un message conforme à la convention *Conventional Commits*, que vous pouvez accepter, corriger ou régénérer.
 - **Release notes** : résume l’historique entre deux commits ou deux tags et produit un changelog Markdown.
 - **Sécurité** : masque les secrets détectés dans le diff et exclut les fichiers binaires du contenu envoyé au modèle.
-- **Système d’aide moderne** : interface terminal interactive en Go, backend Python et modèle Ollama distant ou local via Docker.
+- **Système d’aide moderne** : interface terminal interactive (CLI/TUI) et interface graphique locale (GUI Wails) en Go, backend Python et modèle Ollama distant ou local via Docker.
 
-![Menu principal de Gitelligence](assets/images/utilisateur/menu-principal.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture du menu principal, réalisée avec un dépôt de démonstration.*
+![Menu principal de Gitelligence (CLI/TUI)](assets/images/utilisateur/menu-principal.png)
+
+*Capture du menu principal dans le terminal, réalisée avec un dépôt de démonstration.*
+
+**Interface graphique (GUI Wails)**
+
+![Tableau de bord de Gitelligence (GUI Wails)](assets/images/utilisateur/menu-principal-GUI.png)
+
+*Capture du tableau de bord principal dans l’interface graphique Wails.*
 
 ## Démarrer rapidement
 

@@ -24,9 +24,17 @@ Un sélecteur interactif affiche les commits les plus récents.
 
 Choisissez le commit ou le tag qui marque le **début** de la version. Il s’agit souvent du tag de la version précédente, par exemple `v0.1.0`.
 
-![Sélection du commit de départ](../assets/images/utilisateur/release-notes-selection.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture du sélecteur de commits utilisé pour choisir le point de départ.*
+![Sélection du commit de départ (CLI/TUI)](../assets/images/utilisateur/release-notes-selection.png)
+
+*Capture du sélecteur de commits utilisé pour choisir le point de départ dans le terminal.*
+
+**Interface graphique (GUI Wails)**
+
+![Sélection des bornes de release notes (GUI Wails)](../assets/images/utilisateur/release-notes-selection-GUI.png)
+
+*Capture de la sélection des bornes de commits dans l’onglet Release Notes (GUI Wails).*
 
 ### 3. Sélectionner le point d’arrivée
 
@@ -38,9 +46,17 @@ Validez avec `Entrée`, ou choisissez un commit antérieur si vous voulez géné
 
 L’application interroge le modèle avec l’intervalle sélectionné, puis affiche le changelog dans une carte dédiée.
 
-![Résultat des release notes](../assets/images/utilisateur/release-notes-result.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture du changelog généré entre deux versions du dépôt de démonstration.*
+![Résultat des release notes (CLI/TUI)](../assets/images/utilisateur/release-notes-result.png)
+
+*Capture du changelog généré entre deux versions dans le terminal.*
+
+**Interface graphique (GUI Wails)**
+
+![Résultat des release notes (GUI Wails)](../assets/images/utilisateur/release-notes-result-GUI.png)
+
+*Capture du changelog généré entre deux versions dans l’onglet Release Notes (GUI Wails).*
 
 Exemple de sortie :
 

@@ -1,8 +1,13 @@
 # Prise en main de l’interface
 
-L’interface de Gitelligence est une interface terminal interactive. Elle s’utilise entièrement au clavier.
+Gitelligence propose deux interfaces locales partageant le même backend Python :
+
+- une **interface terminal interactive (CLI / TUI)** pilotable au clavier (`git-generator`) ;
+- une **interface graphique de bureau (GUI Wails)** (`gitelligence-gui`).
 
 ## Lancer l’application
+
+### En ligne de commande (CLI / TUI)
 
 ```bash
 ./git-generator
@@ -18,6 +23,14 @@ L’option `--app-dir` permet de préciser la racine de Gitelligence si le binai
 
 ```bash
 ./git-generator --repo /chemin/vers/mon-projet --app-dir /chemin/vers/Gitelligence
+```
+
+### En interface graphique (GUI Wails)
+
+Après compilation des assets web (`make build-gui-frontend`), lancez la fenêtre graphique avec les mêmes options `--repo` et `--app-dir` :
+
+```bash
+go -C src/gui run . --repo /chemin/vers/mon-projet --app-dir /chemin/vers/Gitelligence
 ```
 
 Pour afficher l’aide intégrée ou la version sans lancer l’interface :
@@ -51,9 +64,17 @@ Les options se divisent en deux catégories :
 
 > **Attention** : seuls `--mockIA` et `--mockInterface` sans `--dev` provoquent une erreur bloquante. `--python-bin`, `--model`, `--docker-llm`, `--repo` et `--app-dir` restent utilisables directement.
 
-![Menu principal](../assets/images/utilisateur/menu-principal.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture du menu principal avec un dépôt de démonstration.*
+![Menu principal (CLI/TUI)](../assets/images/utilisateur/menu-principal.png)
+
+*Capture du menu principal dans le terminal avec un dépôt de démonstration.*
+
+**Interface graphique (GUI Wails)**
+
+![Tableau de bord principal (GUI Wails)](../assets/images/utilisateur/menu-principal-GUI.png)
+
+*Capture du tableau de bord principal dans l’interface graphique Wails.*
 
 ## Comprendre la bannière
 

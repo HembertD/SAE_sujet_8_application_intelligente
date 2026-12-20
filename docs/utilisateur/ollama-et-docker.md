@@ -40,9 +40,17 @@ L’écran de configuration affiche deux informations distinctes :
 - **LLM via Docker** : le mode choisi dans l’application ;
 - **Conteneur Docker** : l’état réel du conteneur (`En cours`, `Arrêté` ou `Indisponible`).
 
-![Configuration Docker](../assets/images/utilisateur/configuration.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture de l’écran de configuration, avec l’état du serveur Ollama.*
+![Configuration Docker (CLI/TUI)](../assets/images/utilisateur/configuration.png)
+
+*Capture de l’écran de configuration dans le terminal, avec l’état du serveur Ollama.*
+
+**Interface graphique (GUI Wails)**
+
+![Configuration Docker (GUI Wails)](../assets/images/utilisateur/configuration-GUI.png)
+
+*Capture de l’onglet Configuration dans l’interface graphique Wails, avec l’état du serveur Ollama et de Docker.*
 
 ### Activer le mode Docker au lancement
 

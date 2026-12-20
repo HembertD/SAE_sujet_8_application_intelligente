@@ -32,9 +32,17 @@ Le tableau affiche pour chaque fichier :
 - un badge `[Binaire]` si le contenu ne peut pas être envoyé au modèle ;
 - un badge `[Secret Masqué]` si une donnée sensible a été détectée et remplacée.
 
-![Diff indexé](../assets/images/utilisateur/commit-diff.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture du tableau des modifications détectées dans le diff indexé.*
+![Diff indexé (CLI/TUI)](../assets/images/utilisateur/commit-diff.png)
+
+*Capture du tableau des modifications détectées dans le diff indexé (CLI/TUI).*
+
+**Interface graphique (GUI Wails)**
+
+![Diff indexé (GUI Wails)](../assets/images/utilisateur/commit-diff-GUI.png)
+
+*Capture de l’inspection des fichiers modifiés et du diff indexé dans l’onglet Commit IA (GUI Wails).*
 
 Les fichiers binaires et les secrets ne sont pas transmis en clair au modèle.
 
@@ -50,9 +58,17 @@ Intègre la gestion des jetons d’accès et filtre automatiquement les variable
 
 La carte affichée sépare le **type**, le **scope**, le **sujet** et la **description**.
 
-![Proposition de commit](../assets/images/utilisateur/commit-proposition.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture d’une proposition de message de commit.*
+![Proposition de commit (CLI/TUI)](../assets/images/utilisateur/commit-proposition.png)
+
+*Capture d’une proposition de message de commit dans le terminal.*
+
+**Interface graphique (GUI Wails)**
+
+![Proposition de commit (GUI Wails)](../assets/images/utilisateur/commit-proposition-GUI.png)
+
+*Capture d’une proposition de message de commit dans l’onglet Commit IA (GUI Wails).*
 
 ### 5. Choisir une action
 

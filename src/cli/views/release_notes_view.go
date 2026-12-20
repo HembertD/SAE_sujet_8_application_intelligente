@@ -2,44 +2,151 @@ package views
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 
-	"sae-git-cli/bridge"
-	"sae-git-cli/models"
-	"sae-git-cli/ui"
+	bridge "gitelligence-bridge"
+	"gitelligence-bridge/models"
+	"gitelligence-cli/ui"
 )
 
-// ShowReleaseNotesFlow orchestre l'écran de génération de changelog / release notes
+// ReleaseNotesDir est le dossier, relatif à la racine du dépôt analysé, qui reçoit les release notes.
+const ReleaseNotesDir = "release-notes"
+
+var unsafeFileNameChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// ReleaseNotesFilePath renvoie le chemin relatif du fichier d'une génération :
+// un fichier par intervalle, pour ne jamais écraser les release notes d'une
+// autre version (ex: release-notes/v1.0.0_v1.1.0.md).
+func ReleaseNotesFilePath(from, to models.CommitItem) string {
+	return filepath.Join(ReleaseNotesDir, releaseRefLabel(from)+"_"+releaseRefLabel(to)+".md")
+}
+
+// releaseRefLabel nomme une borne par son tag (plus lisible), sinon par son SHA,
+// en remplaçant les caractères interdits dans un nom de fichier ("/" de
+// "release/1.0", ":" sous Windows...).
+func releaseRefLabel(c models.CommitItem) string {
+	label := c.Tag
+	if label == "" {
+		label = c.Sha
+	}
+	label = strings.Trim(unsafeFileNameChars.ReplaceAllString(label, "-"), "-.")
+	if label == "" {
+		return "inconnu"
+	}
+	return label
+}
+
+// releaseNotesAsyncResult transporte le résultat d'une génération en tâche de fond.
+type releaseNotesAsyncResult struct {
+	notes *models.ReleaseNotesResponse
+	err   error
+}
+
+// generateReleaseNotesAsync lance l'inférence dans une goroutine tout en
+// laissant le panneau de progression animé et annulable (issue #83).
+func generateReleaseNotesAsync(client bridge.BackendClient, run func() (*models.ReleaseNotesResponse, error), progress *ui.LiveProgress) (*models.ReleaseNotesResponse, error, bool) {
+	progress.Start()
+	resultCh := make(chan releaseNotesAsyncResult, 1)
+	go func() {
+		notes, err := run()
+		resultCh <- releaseNotesAsyncResult{notes: notes, err: err}
+	}()
+
+	var result releaseNotesAsyncResult
+	select {
+	case result = <-resultCh:
+	case <-progress.Context().Done():
+		client.CancelGeneration()
+		result = <-resultCh
+	}
+	cancelled := progress.Cancelled()
+	progress.Stop()
+	return result.notes, result.err, cancelled
+}
+
+// ShowReleaseNotesFlow orchestre l'écran modernisé de génération de Release Notes
+// avec sélection interactive filtrable des commits et rendu Markdown stylisé.
 func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, status *models.RepoStatus) {
 	ui.ClearTerminal()
-	ui.PrintBanner(status)
-	width := 72
+	ui.PrintAppHeader(status, "Accueil", "Release Notes")
 
-	fmt.Println(ui.Bold + ui.Cyan + "📦 Génération de Release Notes (Changelog)" + ui.Reset)
-	fmt.Println(ui.Dim + "Synthèse automatique de l'historique Git catégorisée par le LLM." + ui.Reset)
-	fmt.Println()
+	rnSteps := []string{"Départ", "Arrivée", "Génération IA", "Sauvegarde"}
+	ui.PrintStepBar(rnSteps, 0)
 
-	// Saisie des bornes de révision
-	fmt.Printf("  %s• Tag ou révision de départ [v0.1.0] :%s ", ui.Bold, ui.Reset)
-	fromTag, _ := reader.ReadString('\n')
-	fromTag = strings.TrimSpace(fromTag)
-	if fromTag == "" {
-		fromTag = "v0.1.0"
+	// 1. Récupération de l'historique complet des commits
+	spinnerCommits := ui.NewSpinner("Chargement de l'historique complet des commits...")
+	spinnerCommits.Start()
+	commitsResp, errCommits := client.GetRecentCommits(0)
+	spinnerCommits.Stop("")
+
+	if errCommits != nil || commitsResp == nil || !commitsResp.Success || len(commitsResp.Commits) == 0 {
+		errMsg := "Aucun commit trouvé dans ce dépôt Git."
+		if errCommits != nil {
+			errMsg = errCommits.Error()
+		} else if commitsResp != nil && commitsResp.Error != "" {
+			errMsg = commitsResp.Error
+		}
+
+		ui.PrintErrorCard("Historique Git Inaccessible", errMsg,
+			"Assurez-vous que le dépôt Git contient au moins un commit",
+			"Vous pouvez retourner au menu principal avec [R]",
+		)
+		waitForEnter(reader)
+		return
 	}
 
-	fmt.Printf("  %s• Tag ou révision d'arrivée [HEAD]   :%s ", ui.Bold, ui.Reset)
-	toTag, _ := reader.ReadString('\n')
-	toTag = strings.TrimSpace(toTag)
-	if toTag == "" {
-		toTag = "HEAD"
+	commits := commitsResp.Commits
+
+	// 2. Sélection interactive du commit de DÉPART
+	startCommit, cancelled, err := ui.SelectCommit(commits, "Sélection du commit de DÉPART", 0)
+	if cancelled || err != nil {
+		ui.PrintInfo("Opération annulée par l'utilisateur.")
+		waitForEnter(reader)
+		return
 	}
 
-	fmt.Println()
-	spinner := ui.NewSpinner(fmt.Sprintf("Extraction des commits (%s ➔ %s) et rédaction par le LLM...", fromTag, toTag))
-	spinner.Start()
-	notes, err := client.GetReleaseNotes(fromTag, toTag)
-	spinner.Stop("")
+	startTagBadge := ""
+	if startCommit.Tag != "" {
+		startTagBadge = fmt.Sprintf(" %s(%s)%s", ui.Magenta, startCommit.Tag, ui.Reset)
+	}
+	fmt.Printf("  %s✔ Point de départ :%s %s[%s]%s%s %s\n\n",
+		ui.Green+ui.Bold, ui.Reset, ui.Cyan+ui.Bold, startCommit.Sha, ui.Reset, startTagBadge, startCommit.Message)
+
+	// 3. Sélection interactive du commit d'ARRIVÉE (pré-positionné sur HEAD)
+	ui.PrintStepBar(rnSteps, 1)
+	arrivalCommit, cancelled, err := ui.SelectCommit(commits, "Sélection du commit d'ARRIVÉE", 0)
+	if cancelled || err != nil {
+		ui.PrintInfo("Opération annulée par l'utilisateur.")
+		waitForEnter(reader)
+		return
+	}
+
+	arrivalTagBadge := ""
+	if arrivalCommit.Tag != "" {
+		arrivalTagBadge = fmt.Sprintf(" %s(%s)%s", ui.Magenta, arrivalCommit.Tag, ui.Reset)
+	}
+	fmt.Printf("  %s✔ Point d'arrivée :%s %s[%s]%s%s %s\n\n",
+		ui.Green+ui.Bold, ui.Reset, ui.Cyan+ui.Bold, arrivalCommit.Sha, ui.Reset, arrivalTagBadge, arrivalCommit.Message)
+
+	// 4. Génération des Release Notes par le LLM
+	ui.PrintStepBar(rnSteps, 2)
+	fromRef := startCommit.Sha
+	toRef := arrivalCommit.Sha
+
+	progress := ui.NewLiveProgress(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef))
+	notes, err, wasCancelled := generateReleaseNotesAsync(client, func() (*models.ReleaseNotesResponse, error) {
+		return client.GetReleaseNotesWithProgress(fromRef, toRef, progress.Update)
+	}, progress)
+	wasCancelled = wasCancelled || errors.Is(err, bridge.ErrGenerationCanceled)
+
+	if wasCancelled {
+		ui.PrintWarning("Génération annulée : aucune release note n'a été générée.")
+		return
+	}
 
 	isError := (err != nil) || (notes != nil && (!notes.Success || notes.Markdown == ""))
 	if isError {
@@ -50,52 +157,80 @@ func ShowReleaseNotesFlow(reader *bufio.Reader, client bridge.BackendClient, sta
 			errMsg = notes.Error
 		}
 
-		ui.PrintError(fmt.Sprintf("Impossible de générer les Release Notes : %s", errMsg))
-		notes = &models.ReleaseNotesResponse{
-			Success:  false,
-			Error:    errMsg,
-			FromTag:  fromTag,
-			ToTag:    toTag,
-			Markdown: fmt.Sprintf("# Erreur\n\nImpossible de générer les Release Notes : %s\n\nVérifiez l'état du serveur Ollama dans le menu [3] Configuration.", errMsg),
+		ui.PrintErrorCard("Erreur de Génération des Release Notes", errMsg,
+			"Vérifiez que le serveur Ollama est démarré et accessible (menu [5] Configuration)",
+			fmt.Sprintf("Vérifiez la validité de l'intervalle '%s ➔ %s'", fromRef, toRef),
+			"Vous pouvez retourner au menu principal avec [R]",
+		)
+		if notes != nil && notes.Metrics != nil && (notes.Metrics.DurationMs > 0 || notes.Metrics.TotalTokens > 0) {
+			ui.PrintInfo(fmt.Sprintf("Durée avant échec : %s  •  Tokens consommés : %d",
+				ui.FormatDurationMs(notes.Metrics.DurationMs), notes.Metrics.TotalTokens))
 		}
+
+		if notes == nil {
+			notes = &models.ReleaseNotesResponse{
+				Success: false,
+				Error:   errMsg,
+				FromTag: fromRef,
+				ToTag:   toRef,
+			}
+		}
+
+		ui.NotifyError(fmt.Sprintf("Échec de la génération des release notes : %s", errMsg))
+	} else {
+		ui.NotifySuccess("Release notes générées avec succès !")
+		fmt.Println()
+		ui.PrintStepBar(rnSteps, 3)
+
+		mdLines := ui.RenderMarkdownLines(notes.Markdown, ui.LayoutWidth()-4)
+		ui.PrintCard(fmt.Sprintf("Release Notes (%s ➔ %s)", fromRef, toRef), mdLines, 0, ui.Magenta)
+		if notes.Metrics != nil {
+			ui.PrintGenerationMetricsCard(notes.Metrics, 0)
+		}
+		fmt.Println()
 	}
 
-	fmt.Println()
-	var lines []string
-	for _, l := range strings.Split(notes.Markdown, "\n") {
-		lines = append(lines, l)
-	}
-	cardColor := ui.Magenta
-	if isError {
-		cardColor = ui.Red
-	}
-	ui.PrintCard(fmt.Sprintf("Release Notes (%s ➔ %s)", fromTag, toTag), lines, width, cardColor)
-	fmt.Println()
+	// 5. Menu d'actions interactif (Sauvegarde / Retour)
+	outPath := ReleaseNotesFilePath(startCommit, arrivalCommit)
+	for {
+		var items []ui.MenuItem
+		if !isError {
+			items = append(items, ui.MenuItem{
+				Key:    "S",
+				Label:  fmt.Sprintf("💾 Sauvegarder dans %s", outPath),
+				Detail: "Enregistre le fichier Markdown dans le dossier release-notes/ du dépôt analysé.",
+				Color:  ui.Green,
+			})
+		}
+		items = append(items, ui.MenuItem{
+			Key:    "R",
+			Label:  "🚪 Retourner au menu principal",
+			Detail: "Revenir au tableau de bord principal.",
+			Color:  ui.Yellow,
+		})
 
-	// Choix utilisateur
-	fmt.Println(ui.Bold + "  Options :" + ui.Reset)
-	fmt.Printf("    %s[S]%s Sauvegarder dans un fichier RELEASE_NOTES.md\n", ui.Green+ui.Bold, ui.Reset)
-	fmt.Printf("    %s[R]%s Retourner au menu principal\n\n", ui.Yellow+ui.Bold, ui.Reset)
-
-	fmt.Printf("  %s👉 Votre choix (S/R) :%s ", ui.Bold+ui.Yellow, ui.Reset)
-	choice, err := reader.ReadString('\n')
-	if err != nil {
-		return
-	}
-	choice = strings.ToUpper(strings.TrimSpace(choice))
-
-	if choice == "S" {
-		if !notes.Success {
-			ui.PrintError("Impossible d'enregistrer des Release Notes en erreur.")
-			waitForEnter(reader)
+		choice, selErr := ui.SelectMenuItem(reader, "Actions Release Notes", items, 0, "R")
+		if selErr != nil {
 			return
 		}
-		saveErr := client.SaveMarkdownFile("RELEASE_NOTES.md", notes.Markdown)
-		if saveErr != nil {
-			ui.PrintError(fmt.Sprintf("Erreur lors de l'enregistrement du fichier : %v", saveErr))
-		} else {
-			ui.PrintSuccess("Le fichier RELEASE_NOTES.md a été enregistré avec succès à la racine du dépôt !")
+
+		if choice == "S" {
+			if isError || notes == nil || !notes.Success || notes.Markdown == "" {
+				ui.PrintErrorCard("Sauvegarde Impossible", "Impossible d'enregistrer des Release Notes en erreur.",
+					"Assurez-vous qu'une génération valide a été effectuée avant d'enregistrer",
+				)
+				continue
+			}
+			saveErr := client.SaveMarkdownFile(outPath, notes.Markdown)
+			if saveErr != nil {
+				ui.PrintErrorCard("Échec d'Enregistrement", fmt.Sprintf("Erreur lors de l'enregistrement de %s : %v", outPath, saveErr))
+			} else {
+				ui.PrintSuccess(fmt.Sprintf("Release notes enregistrées dans %s (à la racine du dépôt analysé).", outPath))
+			}
+			waitForEnter(reader)
+			return
+		} else if choice == "R" {
+			return
 		}
-		waitForEnter(reader)
 	}
 }

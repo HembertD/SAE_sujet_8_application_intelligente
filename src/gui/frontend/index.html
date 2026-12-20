@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Gitelligence — Assistant Git Intelligent</title>
+    <link rel="icon" type="image/png" href="/appicon.png"/>
+    <link rel="stylesheet" href="/src/style.css"/>
+</head>
+<body class="theme-dark">
+    <!-- Ambiance lumineuse d'arrière-plan (Glow Orbs) -->
+    <div class="glow-orb orb-1"></div>
+    <div class="glow-orb orb-2"></div>
+
+    <div class="app-layout">
+        <!-- SIDEBAR DE NAVIGATION GAUCHE -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">
+                    <img src="/appicon.png" alt="Logo Gitelligence" class="brand-icon-img"/>
+                </div>
+                <div class="brand-text">
+                    <div class="brand-title">Gitelligence</div>
+                    <div class="brand-sub">Wails v2 + Python Bridge</div>
+                </div>
+            </div>
+
+            <!-- Résumé du dépôt courant dans la barre latérale -->
+            <div class="sidebar-repo-card">
+                <div class="repo-badge-label">DÉPÔT ACTIF</div>
+                <div class="repo-name" id="sidebar-repo-name" title="Dépôt cible">Chargement...</div>
+                <div class="repo-branch-pill">
+                    <span class="branch-icon">🌿</span>
+                    <span id="sidebar-branch-name">...</span>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-item active" data-tab="dashboard">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-label">Dashboard & État</span>
+                </button>
+                <button class="nav-item" data-tab="commit">
+                    <span class="nav-icon">⚡</span>
+                    <span class="nav-label">Diffs & Commits</span>
+                    <span class="badge-count" id="sidebar-diff-badge" style="display: none;">0</span>
+                </button>
+                <button class="nav-item" data-tab="release-notes">
+                    <span class="nav-icon">📝</span>
+                    <span class="nav-label">Release Notes</span>
+                </button>
+                <button class="nav-item" data-tab="merge">
+                    <span class="nav-icon">🔀</span>
+                    <span class="nav-label">Merge / Rebase</span>
+                </button>
+                <button class="nav-item" data-tab="pr">
+                    <span class="nav-icon">🚀</span>
+                    <span class="nav-label">Pull Request</span>
+                </button>
+                <button class="nav-item" data-tab="pr-review">
+                    <span class="nav-icon">🔍</span>
+                    <span class="nav-label">Review PR</span>
+                </button>
+                <button class="nav-item" data-tab="sprint-report">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-label">Compte rendu de sprint</span>
+                </button>
+                <button class="nav-item" data-tab="conflicts">
+                    <span class="nav-icon">⚔️</span>
+                    <span class="nav-label">Conflits Git</span>
+                    <span class="badge-count badge-warning-count" id="sidebar-conflicts-badge" style="display: none;">0</span>
+                </button>
+                <button class="nav-item" data-tab="config">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-label">Configuration</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-card">
+                    <div class="user-status-dot" id="sidebar-backend-dot"></div>
+                    <div class="user-info">
+                        <div class="user-name" id="sidebar-backend-label">Backend Python</div>
+                        <div class="user-role" id="sidebar-backend-sub">Initialisation...</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ZONE CENTRALE (TOPBAR + CONTENU) -->
+        <main class="main-wrapper">
+            <!-- TOPBAR SUPÉRIEURE -->
+            <header class="topbar">
+                <div class="breadcrumb" id="breadcrumb-title">
+                    <span class="crumb-root">Gitelligence</span>
+                    <span class="crumb-separator">/</span>
+                    <span class="crumb-active" id="crumb-active">Dashboard</span>
+                </div>
+
+                <!-- Sélecteur de répertoire cible -->
+                <div class="repo-selector-bar">
+                    <span class="folder-icon">📁</span>
+                    <input type="text" id="target-repo-input" placeholder="Chemin du dépôt Git à analyser..." title="Chemin du dépôt"/>
+                    <button class="btn btn-sm btn-ghost" id="btn-browse-repo" title="Parcourir le système de fichiers">Parcourir</button>
+                    <button class="btn btn-sm btn-primary" id="btn-apply-repo" title="Charger ce dépôt">Ouvrir</button>
+                </div>
+
+                <div class="header-actions">
+                    <!-- Bouton rafraîchir global -->
+                    <button class="btn-icon" id="btn-global-refresh" title="Actualiser le statut Git (F5)">
+                        🔄
+                    </button>
+
+                    <!-- Sélecteur de couleur d'accentuation -->
+                    <div class="accent-picker">
+                        <button class="accent-btn active" data-color="cyan" title="Cyan Vercel" style="background: #38bdf8;"></button>
+                        <button class="accent-btn" data-color="purple" title="Violet Cyber" style="background: #a855f7;"></button>
+                        <button class="accent-btn" data-color="green" title="Émeraude" style="background: #34d399;"></button>
+                        <button class="accent-btn" data-color="orange" title="Sunset Orange" style="background: #fb923c;"></button>
+                        <button class="accent-btn" data-color="rose" title="Rose Néon" style="background: #fb7185;"></button>
+                    </div>
+
+                    <!-- Bascule thème sombre / clair -->
+                    <button class="btn-theme-toggle" id="theme-toggle" title="Basculer Thème Sombre / Clair">
+                        🌙
+                    </button>
+                </div>
+            </header>
+
+            <!-- Bannière d'alerte environnement Python non valide -->
+            <div class="banner-alert banner-alert-danger" id="python-error-banner" style="display: none;">
+                <div class="banner-content">
+                    <span class="banner-icon">🐍</span>
+                    <div class="banner-text">
+                        <strong>Environnement Python non opérationnel :</strong>
+                        <span id="python-error-detail">Vérification en cours...</span>
+                    </div>
+                </div>
+                <button class="btn btn-xs btn-primary" id="btn-fix-python">⚙️ Configurer Python</button>
+            </div>
+
+            <!-- VUES DU CONTENU PRINCIPAL -->
+            <div class="content-stage">
+
+                <!-- ======================================================== -->
+                <!-- ONGLET 1 : DASHBOARD -->
+                <!-- ======================================================== -->
+                <section class="tab-view active" id="view-dashboard">
+                    <!-- Bannière d'accueil -->
+                    <div class="hero-card">
+                        <div class="hero-content">
+                            <h2 class="hero-title">Tableau de bord Gitelligence ⚡</h2>
+                            <p class="hero-desc">
+                                Analyse automatisée de vos diffs Git, génération intelligente de commits Conventional Commits et rédaction de release notes structurées via LLM.
+                            </p>
+                            <div class="hero-actions">
+                                <button class="btn btn-primary" id="dash-btn-gen-commit">🤖 Générer un commit</button>
+                                <button class="btn btn-secondary" id="dash-btn-view-diff">⚡ Inspecter les diffs</button>
+                                <button class="btn btn-ghost" id="dash-btn-stage-all">➕ Indexer tout (Stage All)</button>
+                                <button class="btn btn-ghost" id="dash-btn-push">🚀 Git Push</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cartes KPI État du dépôt et IA -->
+                    <div class="kpi-grid">
+                        <div class="kpi-card">
+                            <div class="kpi-icon">🌿</div>
+                            <div class="kpi-data">
+                                <div class="kpi-label">Branche courante</div>
+                                <div class="kpi-value" id="kpi-branch">Détection...</div>
+                                <div class="kpi-sub" id="kpi-repo-status">Vérification de l'index...</div>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-icon">📝</div>
+                            <div class="kpi-data">
+                                <div class="kpi-label">Fichiers modifiés</div>
+                                <div class="kpi-value" id="kpi-modified-count">0</div>
+                                <div class="kpi-sub" id="kpi-staged-unstaged">0 indexés · 0 non-indexés</div>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-icon">🤖</div>
+                            <div class="kpi-data">
+                                <div class="kpi-label">Serveur LLM Ollama</div>
+                                <div class="kpi-value" id="kpi-ollama-model">Modèle inconnu</div>
+                                <div class="kpi-sub" id="kpi-ollama-status">Test de connexion...</div>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-icon">🐳</div>
+                            <div class="kpi-data">
+                                <div class="kpi-label">Ollama Docker Compose</div>
+                                <div class="kpi-value" id="kpi-docker-status">Inactif</div>
+                                <div class="kpi-sub" id="kpi-docker-mode">Mode distant .env</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section Commits récents & Métriques -->
+                    <div class="dashboard-columns">
+                        <!-- Commits récents -->
+                        <div class="panel flex-2">
+                            <div class="panel-header">
+                                <div class="panel-title">📜 Historique des commits récents</div>
+                                <button class="btn btn-xs btn-ghost" id="dash-refresh-commits">Actualiser</button>
+                            </div>
+                            <div class="panel-body commits-list-container" id="dash-commits-list">
+                                <div class="empty-state">Chargement de l'historique...</div>
+                            </div>
+                        </div>
+
+                        <!-- Métriques Système Go -->
+                        <div class="panel flex-1">
+                            <div class="panel-header">
+                                <div class="panel-title">💻 Métriques Go Runtime</div>
+                            </div>
+                            <div class="panel-body">
+                                <ul class="specs-list" id="dash-specs-list">
+                                    <li><span class="spec-label">Système d'exploitation :</span> <span class="spec-val" id="spec-os">Linux</span></li>
+                                    <li><span class="spec-label">Architecture :</span> <span class="spec-val" id="spec-arch">amd64</span></li>
+                                    <li><span class="spec-label">Version Go :</span> <span class="spec-val" id="spec-go">1.27</span></li>
+                                    <li><span class="spec-label">Mémoire allouée :</span> <span class="spec-val" id="spec-mem">0 MB</span></li>
+                                    <li><span class="spec-label">Cœurs CPU :</span> <span class="spec-val" id="spec-cpu">0</span></li>
+                                    <li><span class="spec-label">Goroutines actives :</span> <span class="spec-val" id="spec-goroutines">0</span></li>
+                                    <li><span class="spec-label">Moteur Webview :</span> <span class="spec-val" id="spec-webview">WebKitGTK 4.1</span></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET 2 : DIFFS GIT & GÉNÉRATEUR DE COMMITS IA -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-commit">
+                    <div class="diff-commit-stack">
+                        <!-- Zone supérieure : analyseur de diffs Git -->
+                        <div class="diff-view-layout diff-commit-workspace">
+                            <!-- Colonne gauche : liste des fichiers -->
+                            <div class="diff-files-sidebar panel">
+                                <div class="panel-header">
+                                    <div class="panel-title">📂 Fichiers modifiés (<span id="diff-file-count">0</span>)</div>
+                                    <button class="btn btn-xs btn-primary" id="diff-stage-all-btn" title="Indexer tous les fichiers">Stage All</button>
+                                </div>
+                                <div class="panel-body diff-files-list" id="diff-files-container">
+                                    <div class="empty-state">Aucun fichier modifié détecté.</div>
+                                </div>
+                            </div>
+
+                            <!-- Colonne droite : contenu du patch -->
+                            <div class="diff-content-panel panel">
+                                <div class="panel-header">
+                                    <div class="diff-header-info">
+                                        <span class="diff-active-file" id="diff-current-file">Sélectionnez un fichier</span>
+                                        <span class="badge badge-success" id="diff-added-badge">+0</span>
+                                        <span class="badge badge-danger" id="diff-deleted-badge">-0</span>
+                                        <span class="badge badge-warning" id="diff-secret-badge" style="display: none;">🔒 Secrets masqués</span>
+                                        <span class="badge badge-info" id="diff-binary-badge" style="display: none;">Fichier binaire</span>
+                                    </div>
+                                    <div class="diff-actions">
+                                        <button class="btn btn-xs btn-ghost" id="diff-copy-patch-btn">📋 Copier le patch</button>
+                                    </div>
+                                </div>
+                                <div class="panel-body diff-viewer-wrapper">
+                                    <pre class="diff-viewer" id="diff-patch-content"><code class="diff-code">Sélectionnez un fichier dans la liste à gauche pour afficher son patch différentiel.</code></pre>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Zone inférieure : générateur de commit IA -->
+                        <div class="commit-view-container">
+                        <!-- En-tête de génération -->
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">🤖 Assistant Conventional Commits</div>
+                                <div class="commit-header-actions">
+                                    <button class="btn btn-primary" id="commit-generate-btn">
+                                        ⚡ Générer un message de commit
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="panel-body">
+                                <!-- Spinner de chargement -->
+                                <div class="loading-state" id="commit-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text">Analyse des modifications et interrogation du LLM en cours...</p>
+                                    <div class="loading-progress-meta" id="commit-progress-meta"></div>
+                                </div>
+
+                                <!-- Bandeau d'erreur persistant en cas d'échec IA -->
+                                <div class="error-banner-inline" id="commit-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⚠️</span>
+                                    <div class="banner-text">
+                                        <strong>Erreur lors de la génération du commit</strong>
+                                        <span id="commit-error-text"></span>
+                                    </div>
+                                </div>
+
+                                <!-- Décomposition du commit généré -->
+                                <div class="commit-proposal-card" id="commit-proposal-area" style="display: none;">
+                                    <div class="proposal-meta-row">
+                                        <div class="meta-field">
+                                            <label>Type :</label>
+                                            <span class="type-pill" id="commit-type-badge">feat</span>
+                                        </div>
+                                        <div class="meta-field">
+                                            <label>Scope :</label>
+                                            <span class="scope-pill" id="commit-scope-badge">core</span>
+                                        </div>
+                                        <div class="meta-field flex-grow">
+                                            <label>Sujet :</label>
+                                            <span class="subject-text" id="commit-subject-display">Ajout de la nouvelle fonctionnalité</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Éditeur du message de commit complet -->
+                                    <div class="commit-editor-group">
+                                        <label for="commit-full-message">Message complet (Titre + Corps détaillé selon norme) :</label>
+                                        <textarea id="commit-full-message" rows="8" class="form-control font-mono" placeholder="Le message de commit apparaîtra ici..."></textarea>
+                                    </div>
+
+                                    <!-- Actions d'application du commit -->
+                                    <div class="commit-actions-bar">
+                                        <button class="btn btn-success" id="commit-apply-btn">
+                                            ✅ Valider et appliquer le commit (`git commit`)
+                                        </button>
+                                        <button class="btn btn-secondary" id="commit-copy-btn">
+                                            📋 Copier dans le presse-papier
+                                        </button>
+                                        <button class="btn btn-ghost" id="commit-push-btn">
+                                            🚀 Pousser vers le distant (`git push`)
+                                        </button>
+                                    </div>
+
+                                    <!-- Proposition de Push post-commit (comme le prompt [o/N] du CLI) -->
+                                    <div class="post-commit-box" id="post-commit-push-prompt" style="display: none;">
+                                        <div class="post-commit-info">
+                                            <span class="post-commit-icon">🚀</span>
+                                            <div>
+                                                <div class="post-commit-title">Commit créé avec succès !</div>
+                                                <div class="text-muted" style="font-size: 12px;">Voulez-vous pousser vos modifications vers le serveur distant (git push) ?</div>
+                                            </div>
+                                        </div>
+                                        <div class="post-commit-actions">
+                                            <button class="btn btn-sm btn-primary" id="btn-post-commit-push">Pousser maintenant</button>
+                                            <button class="btn btn-sm btn-ghost" id="btn-post-commit-dismiss">Non merci</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Imposer un type Conventional Commit (Option [T] du CLI) -->
+                                <div class="forced-type-section" id="commit-forced-type-area" style="display: none;">
+                                    <div class="forced-type-title">
+                                        <span>🏷️ Imposer un type Conventional Commit (Option [T] du CLI) :</span>
+                                        <span class="text-muted" style="font-size: 12px;">Cliquez pour régénérer immédiatement en forçant ce type :</span>
+                                    </div>
+                                    <div class="type-chips-grid">
+                                        <button class="type-chip" data-type="feat" title="Nouvelle fonctionnalité"><span class="chip-badge badge-feat">feat</span> Fonctionnalité</button>
+                                        <button class="type-chip" data-type="fix" title="Correction de bug"><span class="chip-badge badge-fix">fix</span> Correction</button>
+                                        <button class="type-chip" data-type="chore" title="Maintenance générale"><span class="chip-badge badge-chore">chore</span> Maintenance</button>
+                                        <button class="type-chip" data-type="docs" title="Documentation"><span class="chip-badge badge-docs">docs</span> Documentation</button>
+                                        <button class="type-chip" data-type="refactor" title="Refactorisation de code"><span class="chip-badge badge-refactor">refactor</span> Refonte</button>
+                                        <button class="type-chip" data-type="perf" title="Performances"><span class="chip-badge badge-perf">perf</span> Performance</button>
+                                        <button class="type-chip" data-type="test" title="Tests unitaires/intégration"><span class="chip-badge badge-test">test</span> Tests</button>
+                                        <button class="type-chip" data-type="build" title="Build & Dépendances"><span class="chip-badge badge-build">build</span> Build</button>
+                                        <button class="type-chip" data-type="ci" title="Intégration continue CI/CD"><span class="chip-badge badge-ci">ci</span> CI/CD</button>
+                                    </div>
+                                </div>
+
+                                <!-- Zone de feedback interactif pour l'IA (Option [R] du CLI) -->
+                                <div class="feedback-group" id="commit-feedback-area" style="display: none;">
+                                    <label for="commit-feedback-input">💬 Refuser et commenter pour régénérer avec l'IA (Option [R] du CLI) :</label>
+                                    <div class="input-with-button">
+                                        <input type="text" id="commit-feedback-input" class="form-control" placeholder="Ex: Mentionne l'impact sur l'interface Wails et précise le refactoring..."/>
+                                        <button class="btn btn-primary" id="commit-refine-btn">Régénérer avec feedback</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET 4 : RELEASE NOTES -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-release-notes">
+                    <div class="release-notes-container">
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">📝 Rédacteur de Release Notes & Changelogs</div>
+                            </div>
+                            <div class="panel-body">
+                                <!-- Sélecteur interactif des commits (Copie Conforme CLI) -->
+                                <div class="rn-selection-container">
+                                    <!-- Bandeau de synthèse et déclencheur principal -->
+                                    <div class="rn-range-summary-card">
+                                        <div class="rn-range-flow">
+                                            <div class="rn-point-box point-start" id="rn-point-start-box">
+                                                <div class="point-badge-row">
+                                                    <span class="point-badge badge-start">Point de départ (1/2)</span>
+                                                </div>
+                                                <div class="point-sha-row">
+                                                    <span class="sha-pill" id="rn-selected-start-sha">Chargement...</span>
+                                                    <span class="tag-badge" id="rn-selected-start-tag" style="display: none;"></span>
+                                                </div>
+                                                <div class="point-msg text-truncate" id="rn-selected-start-msg">Sélectionnez le commit de départ ci-dessous</div>
+                                            </div>
+
+                                            <div class="rn-arrow-separator">
+                                                <span class="arrow-icon">➔</span>
+                                                <span class="rn-interval-badge" id="rn-interval-count-badge">0 commit(s)</span>
+                                            </div>
+
+                                            <div class="rn-point-box point-end" id="rn-point-end-box">
+                                                <div class="point-badge-row">
+                                                    <span class="point-badge badge-end">Point d'arrivée (2/2)</span>
+                                                </div>
+                                                <div class="point-sha-row">
+                                                    <span class="sha-pill" id="rn-selected-end-sha">HEAD</span>
+                                                    <span class="tag-badge" id="rn-selected-end-tag" style="display: none;"></span>
+                                                </div>
+                                                <div class="point-msg text-truncate" id="rn-selected-end-msg">Dernier commit (HEAD)</div>
+                                            </div>
+                                        </div>
+
+                                        <div class="rn-main-action-row">
+                                            <button class="btn btn-primary btn-lg" id="rn-generate-btn">
+                                                ⚡ Rédiger les Release Notes (Changelog)
+                                            </button>
+                                            <button class="btn btn-ghost btn-sm" id="rn-refresh-commits-btn" title="Recharger l'historique complet des commits">
+                                                🔄 Actualiser l'historique
+                                            </button>
+                                        </div>
+
+                                        <!-- Presets rapides de sélection -->
+                                        <div class="rn-presets-row">
+                                            <span class="presets-label">Raccourcis :</span>
+                                            <button class="btn-preset-chip" id="rn-preset-all" title="Sélectionne du premier commit jusqu'à HEAD">📜 Historique complet ➔ HEAD</button>
+                                            <button class="btn-preset-chip" id="rn-preset-last-tag" title="Sélectionne du dernier tag Git jusqu'à HEAD">🏷️ Dernier tag ➔ HEAD</button>
+                                            <button class="btn-preset-chip" id="rn-preset-last-5" title="Sélectionne les 5 derniers commits">5 derniers commits</button>
+                                            <button class="btn-preset-chip" id="rn-preset-last-10" title="Sélectionne les 10 derniers commits">10 derniers commits</button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Double panneau de sélection interactive des commits (Start & End) -->
+                                    <div class="rn-commit-pickers-grid">
+                                        <!-- Colonne Commit de DÉPART -->
+                                        <div class="commit-picker-column">
+                                            <div class="picker-header start-header">
+                                                <span class="picker-step-badge">1</span>
+                                                <div>
+                                                    <h4 class="picker-title">Point de DÉPART (Ancien commit / Tag)</h4>
+                                                    <p class="picker-sub">Origine du changelog à synthétiser</p>
+                                                </div>
+                                            </div>
+                                            <div class="picker-search-bar">
+                                                <input type="text" id="rn-search-start" class="form-control form-control-sm" placeholder="🔍 Filtrer (message, sha, auteur, tag)..."/>
+                                            </div>
+                                            <div class="picker-commits-list" id="rn-commits-list-start">
+                                                <div class="loading-commits-text">Chargement des commits...</div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Colonne Commit d'ARRIVÉE -->
+                                        <div class="commit-picker-column">
+                                            <div class="picker-header end-header">
+                                                <span class="picker-step-badge">2</span>
+                                                <div>
+                                                    <h4 class="picker-title">Point d'ARRIVÉE (Commit récent / HEAD)</h4>
+                                                    <p class="picker-sub">Fin de la période d'analyse (défaut : HEAD)</p>
+                                                </div>
+                                            </div>
+                                            <div class="picker-search-bar">
+                                                <input type="text" id="rn-search-end" class="form-control form-control-sm" placeholder="🔍 Filtrer (message, sha, auteur, tag)..."/>
+                                            </div>
+                                            <div class="picker-commits-list" id="rn-commits-list-end">
+                                                <div class="loading-commits-text">Chargement des commits...</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Spinner de génération des release notes -->
+                                <div class="loading-state" id="rn-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text">Synthèse de l'historique et rédaction des release notes par l'IA...</p>
+                                    <div class="loading-progress-meta" id="rn-progress-meta"></div>
+                                </div>
+
+                                <!-- Bandeau d'erreur persistant en cas d'échec IA -->
+                                <div class="error-banner-inline" id="rn-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⚠️</span>
+                                    <div class="banner-text">
+                                        <strong>Erreur lors de la génération des Release Notes</strong>
+                                        <span id="rn-error-text"></span>
+                                    </div>
+                                </div>
+
+                                <!-- Zone de résultat -->
+                                <div class="rn-result-area" id="rn-result-area" style="display: none;">
+                                    <div class="rn-output-header">
+                                        <div class="rn-stats">
+                                            <span class="badge badge-info" id="rn-commit-count-badge">0 commits analysés</span>
+                                        </div>
+                                        <div class="rn-save-group">
+                                            <input type="text" id="rn-filename-input" class="form-control form-control-sm" value="RELEASE_NOTES.md"/>
+                                            <button class="btn btn-sm btn-success" id="rn-save-file-btn">💾 Enregistrer sur le disque</button>
+                                            <button class="btn btn-sm btn-ghost" id="rn-copy-btn">📋 Copier</button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Aperçu rendu et brut -->
+                                    <div class="rn-preview-tabs">
+                                        <button class="subtab-btn active" data-subtab="rn-preview">Rendu Formaté</button>
+                                        <button class="subtab-btn" data-subtab="rn-raw">Markdown Brut</button>
+                                    </div>
+
+                                    <div class="rn-subtab-content active" id="rn-subtab-preview">
+                                        <div class="markdown-body" id="rn-rendered-html"></div>
+                                    </div>
+                                    <div class="rn-subtab-content" id="rn-subtab-raw">
+                                        <textarea id="rn-raw-markdown" rows="12" class="form-control font-mono"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET SPRINT REPORT : COMPTE RENDU DE SPRINT            -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-sprint-report">
+                    <div class="release-notes-container">
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">📋 Générateur de Compte Rendu de Sprint</div>
+                            </div>
+                            <div class="panel-body">
+                                <div class="sr-form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+                                    <div class="form-group">
+                                        <label for="sr-number-input">Numéro du sprint</label>
+                                        <input type="number" id="sr-number-input" class="form-control" min="1" value="1"/>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="sr-since-input">Date de début</label>
+                                        <input type="date" id="sr-since-input" class="form-control"/>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="sr-until-input">Date de fin</label>
+                                        <input type="date" id="sr-until-input" class="form-control"/>
+                                    </div>
+                                </div>
+
+                                <div class="rn-main-action-row" style="margin-bottom: 1rem;">
+                                    <button class="btn btn-primary btn-lg" id="sr-generate-btn">
+                                        ⚡ Générer le compte rendu de sprint
+                                    </button>
+                                    <button class="btn btn-danger btn-sm" id="sr-cancel-btn" style="display: none;">
+                                        ⛔ Annuler la génération
+                                    </button>
+                                </div>
+
+                                <div class="loading-state" id="sr-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text">Analyse de l'historique Git et rédaction du compte rendu de sprint via le LLM...</p>
+                                    <div class="loading-progress-meta" id="sr-progress-meta"></div>
+                                </div>
+
+                                <div class="error-banner-inline" id="sr-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⚠️</span>
+                                    <span id="sr-error-text"></span>
+                                </div>
+
+                                <div class="rn-result-area" id="sr-result-area" style="display: none;">
+                                    <div class="rn-result-toolbar">
+                                        <div class="rn-stats">
+                                            <span class="badge badge-info" id="sr-meta-badge">Sprint 1</span>
+                                            <span class="badge badge-success" id="sr-commits-badge">0 commits</span>
+                                        </div>
+                                        <div class="rn-save-group">
+                                            <span class="font-mono text-muted" id="sr-target-path-label">sprint/sprint-01.md</span>
+                                            <button class="btn btn-sm btn-success" id="sr-save-file-btn">💾 Enregistrer</button>
+                                            <button class="btn btn-sm btn-ghost" id="sr-copy-btn">📋 Copier</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="rn-preview-tabs">
+                                        <button class="subtab-btn active" data-subtab="sr-preview">Rendu Formaté</button>
+                                        <button class="subtab-btn" data-subtab="sr-raw">Markdown Brut</button>
+                                    </div>
+
+                                    <div class="rn-subtab-content active" id="sr-subtab-preview">
+                                        <div class="markdown-body" id="sr-rendered-html"></div>
+                                    </div>
+                                    <div class="rn-subtab-content" id="sr-subtab-raw">
+                                        <textarea id="sr-raw-markdown" rows="14" class="form-control font-mono"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET CONFLITS : RÉSOLUTION ASSISTÉE DES CONFLITS GIT -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-conflicts">
+                    <div class="diff-view-layout">
+                        <!-- Colonne gauche : liste des conflits -->
+                        <div class="diff-files-sidebar panel">
+                            <div class="panel-header">
+                                <div class="panel-title">⚔️ Conflits (<span id="conflicts-file-count">0</span>)</div>
+                                <button class="btn btn-xs btn-ghost" id="conflicts-refresh-btn" title="Rechercher les conflits Git">🔄 Actualiser</button>
+                            </div>
+                            <div class="panel-body">
+                                <div class="conflicts-status-bar">
+                                    <span class="badge badge-info" id="conflicts-operation-badge">Aucune fusion en cours</span>
+                                    <button class="btn btn-xs btn-danger" id="conflicts-abort-btn" style="display: none;" title="Annuler l'opération Git en cours (merge/rebase/cherry-pick/revert)">⛔ Annuler l'opération</button>
+                                </div>
+                                <div class="diff-files-list" id="conflicts-files-container">
+                                    <div class="empty-state">Aucun conflit Git actif dans ce dépôt.</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Colonne droite : résolution IA & éditeur -->
+                        <div class="diff-content-panel panel">
+                            <div class="panel-header">
+                                <div class="diff-header-info">
+                                    <span class="diff-active-file" id="conflicts-selected-path">Sélectionnez un fichier en conflit</span>
+                                    <span class="badge badge-warning" id="conflicts-type-badge" style="display: none;">both_modified</span>
+                                </div>
+                                <div class="diff-actions">
+                                    <button class="btn btn-sm btn-ghost" id="conflicts-take-ours-btn" disabled title="Conserver intégralement notre version (ours)">⬅️ Garder Ours</button>
+                                    <button class="btn btn-sm btn-ghost" id="conflicts-take-theirs-btn" disabled title="Conserver intégralement la version entrante (theirs)">➡️ Garder Theirs</button>
+                                    <button class="btn btn-sm btn-primary" id="conflicts-resolve-btn" disabled>✨ Proposer une résolution IA</button>
+                                </div>
+                            </div>
+                            <div class="panel-body">
+                                <div class="loading-state" id="conflicts-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text">Analyse des marqueurs de conflit et interrogation du LLM...</p>
+                                    <div class="loading-progress-meta" id="conflicts-progress-meta"></div>
+                                </div>
+                                <div class="error-banner-inline" id="conflicts-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⚠️</span>
+                                    <div class="banner-text">
+                                        <strong>Erreur de résolution du conflit</strong>
+                                        <span id="conflicts-error-text"></span>
+                                    </div>
+                                </div>
+                                <div id="conflicts-vscode-preview" class="vscode-conflict-container" style="display: none;">
+                                    <div class="vscode-conflict-toolbar">
+                                        <span class="vscode-conflict-summary" id="conflicts-vscode-summary">Aperçu des conflits</span>
+                                        <div class="vscode-legend">
+                                            <span class="vscode-legend-item vscode-legend-ours">■ Actuel (Ours)</span>
+                                            <span class="vscode-legend-item vscode-legend-theirs">■ Entrant (Theirs)</span>
+                                        </div>
+                                    </div>
+                                    <div id="conflicts-vscode-body" class="vscode-conflict-viewer"></div>
+                                </div>
+                                <div id="conflicts-resolution-area" style="display: none;">
+                                    <div id="conflicts-sections-list" class="conflicts-sections-list"></div>
+                                    <div class="commit-editor-group" style="margin-top: 14px;">
+                                        <label for="conflicts-resolved-editor">Contenu complet résolu (éditable avant écriture) :</label>
+                                        <textarea id="conflicts-resolved-editor" rows="10" class="form-control font-mono"></textarea>
+                                    </div>
+                                    <div class="commit-actions-bar" style="margin-top: 12px;">
+                                        <button class="btn btn-success" id="conflicts-apply-btn">✅ Appliquer et marquer résolu (`git add`)</button>
+                                    </div>
+                                </div>
+                                <div class="empty-state" id="conflicts-placeholder">Sélectionnez un fichier en conflit dans la colonne de gauche puis cliquez sur « Proposer une résolution IA ».</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET : INTÉGRATION DE BRANCHES (MERGE / REBASE)         -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-merge">
+                    <div class="merge-view-container">
+                        <!-- Bandeau si une opération Git est déjà en cours -->
+                        <div class="banner-alert banner-alert-danger" id="merge-in-progress-banner" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">⚠️</span>
+                                <div class="banner-text">
+                                    <strong>Opération Git déjà en cours :</strong>
+                                    <span id="merge-in-progress-text">Terminez ou annulez l'opération avant d'intégrer une autre branche.</span>
+                                </div>
+                            </div>
+                            <div class="merge-banner-actions">
+                                <button class="btn btn-xs btn-primary" id="merge-goto-conflicts-btn">⚔️ Résoudre les conflits</button>
+                                <button class="btn btn-xs btn-ghost" id="merge-banner-abort-btn">🛑 Annuler l'opération</button>
+                            </div>
+                        </div>
+
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">🔀 Intégration de branches (Merge / Rebase)</div>
+                                <button class="btn btn-xs btn-ghost" id="merge-refresh-branches-btn" title="Actualiser la liste des branches">🔄 Actualiser les branches</button>
+                            </div>
+                            <div class="panel-body">
+                                <p class="text-muted" style="margin-bottom: 14px;">
+                                    Fusionner ou rebaser une branche dans la branche courante (<strong id="merge-current-branch">...</strong>) avec analyse préalable et recommandation de stratégie.
+                                </p>
+
+                                <!-- État de chargement -->
+                                <div class="loading-state" id="merge-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text" id="merge-loading-text">Chargement des branches...</p>
+                                </div>
+
+                                <!-- Bandeau d'erreur -->
+                                <div class="error-banner-inline" id="merge-error-banner" style="display: none;" role="alert">
+                                    <span class="banner-icon">⛔</span>
+                                    <div class="banner-text">
+                                        <strong>Erreur lors de l'intégration</strong>
+                                        <span id="merge-error-text"></span>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 1 : Sélection de la branche cible -->
+                                <div class="merge-step-card">
+                                    <div class="merge-step-title">1. Sélectionner la branche à intégrer</div>
+                                    <div class="merge-branch-list" id="merge-branches-list">
+                                        <div class="empty-state">Cliquez sur « Actualiser les branches » pour charger les branches du dépôt.</div>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 2 : Analyse de l'intégration -->
+                                <div class="merge-step-card" id="merge-analysis-card" style="display: none;">
+                                    <div class="merge-step-title">2. Analyse de l'intégration</div>
+                                    <div class="merge-analysis-summary" id="merge-analysis-summary"></div>
+                                    <div class="merge-analysis-reason text-muted" id="merge-analysis-reason"></div>
+                                    <div class="merge-blockers-box" id="merge-blockers-box" style="display: none;"></div>
+                                </div>
+
+                                <!-- Étape 3 : Stratégie d'intégration -->
+                                <div class="merge-step-card" id="merge-strategy-card" style="display: none;">
+                                    <div class="merge-step-title">3. Choisir la stratégie d'intégration</div>
+                                    <div class="merge-strategy-grid" id="merge-strategy-grid">
+                                        <button type="button" class="merge-strategy-option" data-strategy="merge">
+                                            <div class="merge-strategy-head">
+                                                <span class="merge-strategy-name">Merge</span>
+                                                <span class="badge badge-success merge-rec-badge" data-rec="merge" style="display: none;">★ Recommandée</span>
+                                            </div>
+                                            <div class="merge-strategy-desc">Fusion standard (fast-forward si possible, sinon commit de merge).</div>
+                                        </button>
+                                        <button type="button" class="merge-strategy-option" data-strategy="merge-no-ff">
+                                            <div class="merge-strategy-head">
+                                                <span class="merge-strategy-name">Merge --no-ff</span>
+                                                <span class="badge badge-success merge-rec-badge" data-rec="merge-no-ff" style="display: none;">★ Recommandée</span>
+                                            </div>
+                                            <div class="merge-strategy-desc">Crée toujours un commit de merge pour conserver la trace de la branche.</div>
+                                        </button>
+                                        <button type="button" class="merge-strategy-option" data-strategy="rebase">
+                                            <div class="merge-strategy-head">
+                                                <span class="merge-strategy-name">Rebase</span>
+                                                <span class="badge badge-success merge-rec-badge" data-rec="rebase" style="display: none;">★ Recommandée</span>
+                                            </div>
+                                            <div class="merge-strategy-desc">Réapplique vos commits au-dessus de la cible pour un historique linéaire.</div>
+                                        </button>
+                                    </div>
+
+                                    <!-- Avertissement rebase sur branche publiée -->
+                                    <div class="merge-warning-box" id="merge-rebase-warning" style="display: none;">
+                                        <strong>⚠️ Attention : réécriture d'historique</strong>
+                                        <span id="merge-rebase-warning-text"></span>
+                                    </div>
+
+                                    <!-- Confirmation & exécution -->
+                                    <div class="merge-confirm-bar">
+                                        <div class="merge-confirm-question" id="merge-confirm-question"></div>
+                                        <button class="btn btn-primary" id="merge-execute-btn">✅ Confirmer et lancer</button>
+                                    </div>
+                                </div>
+
+                                <!-- Résultat -->
+                                <div class="merge-result-card" id="merge-result-card" style="display: none;">
+                                    <div class="merge-result-title" id="merge-result-title"></div>
+                                    <div class="merge-result-body" id="merge-result-body"></div>
+                                    <div class="merge-result-actions" id="merge-result-actions">
+                                        <button class="btn btn-primary btn-sm" id="merge-result-conflicts-btn" style="display: none;">⚔️ Ouvrir l'écran des conflits</button>
+                                        <button class="btn btn-ghost btn-sm" id="merge-result-abort-btn" style="display: none;">🛑 Annuler l'opération</button>
+                                        <button class="btn btn-secondary btn-sm" id="merge-result-reset-btn">🔄 Nouvelle intégration</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET 5 : CONFIGURATION & DIAGNOSTIC -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-config">
+                    <div class="config-view-container">
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">⚙️ Paramètres & Diagnostics Système</div>
+                                <button class="btn btn-primary btn-sm" id="config-save-btn">💾 Enregistrer les réglages</button>
+                            </div>
+                            <div class="panel-body">
+                                <div class="config-grid">
+                                    <!-- Bloc Ollama Base URL & Modèle -->
+                                    <div class="config-section">
+                                        <h3 class="config-section-title">🤖 Serveur Ollama & IA</h3>
+                                        <div class="form-group">
+                                            <label for="cfg-base-url">Adresse URL du serveur Ollama :</label>
+                                            <input type="text" id="cfg-base-url" class="form-control" placeholder="http://localhost:11434"/>
+                                            <small class="form-hint">Serveur local ou serveur IUT.</small>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="cfg-model">Modèle Ollama :</label>
+                                            <div class="model-select-row">
+                                                <select id="cfg-model" class="form-control" aria-label="Modèle Ollama"></select>
+                                                <button type="button" class="btn btn-secondary btn-sm" id="cfg-refresh-models-btn" title="Rafraîchir la liste des modèles depuis le serveur Ollama">🔄</button>
+                                            </div>
+                                            <input type="text" id="cfg-model-custom" class="form-control" placeholder="Nom exact du modèle (ex. gemma4:12b)" style="display: none; margin-top: 8px;"/>
+                                            <small class="form-hint" id="cfg-model-hint">Liste chargée depuis le serveur Ollama (comme l'option [L] du CLI).</small>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="cfg-timeout">Délai d'attente (timeout en secondes) :</label>
+                                            <input type="number" id="cfg-timeout" class="form-control" min="5" max="300" step="1" value="30"/>
+                                        </div>
+                                        <div class="form-group">
+                                            <button class="btn btn-secondary btn-sm" id="cfg-ping-btn">🧪 Tester la connexion (Ping Ollama - Option [T])</button>
+                                            <span class="ping-result" id="cfg-ping-result"></span>
+                                        </div>
+                                        <div id="cfg-installed-models-box" style="display: none; margin-top: 10px;">
+                                            <div class="text-muted" style="font-size: 11px; margin-bottom: 4px;">Modèles installés détectés sur le serveur :</div>
+                                            <div id="cfg-installed-models-list" class="installed-models-chips"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Bloc Environnement & Interpréteur Python (Copie Conforme CLI) -->
+                                    <div class="config-section">
+                                        <h3 class="config-section-title">🐍 Interpréteur & Environnement Python</h3>
+                                        
+                                        <div class="py-status-box">
+                                            <div class="py-status-line">
+                                                <span class="py-label">Statut :</span>
+                                                <span class="badge" id="cfg-py-badge">Vérification...</span>
+                                            </div>
+                                            <div class="py-status-line">
+                                                <span class="py-label">Exécutable résolu :</span>
+                                                <code id="cfg-py-resolved-bin" class="font-mono text-cyan" style="font-size: 11.5px; word-break: break-all;">Détection...</code>
+                                            </div>
+                                            <div class="py-status-line">
+                                                <span class="py-label">Mode d'attribution :</span>
+                                                <span id="cfg-py-mode" class="text-yellow" style="font-size: 12px;">Détection...</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group" style="margin-top: 14px;">
+                                            <label for="cfg-python-bin">Interpréteur personnalisé (variable PYTHON_BIN) :</label>
+                                            <input type="text" id="cfg-python-bin" class="form-control" placeholder="/home/maxence/monenv/bin/python (ou vide pour .venv)"/>
+                                            <small class="form-hint">Chemin complet vers l'exécutable python (ou le script activate). Laisser vide pour rétablir la détection automatique (.venv).</small>
+                                        </div>
+
+                                        <div class="py-quick-actions">
+                                            <button class="btn btn-xs btn-ghost" id="cfg-py-quick-monenv" title="Pré-remplir avec l'environnement de référence BUT3">👤 ~/monenv</button>
+                                            <button class="btn btn-xs btn-ghost" id="cfg-py-quick-auto" title="Vider le champ pour réactiver .venv automatique">🔄 Auto (.venv)</button>
+                                            <button class="btn btn-xs btn-secondary" id="cfg-py-test-candidate" title="Vérifier avant d'enregistrer">🧪 Tester candidat</button>
+                                            <button class="btn btn-xs btn-primary" id="cfg-py-save-btn" title="Sauvegarder immédiatement dans le .env">💾 Appliquer Python</button>
+                                        </div>
+
+                                        <div style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+                                            <button class="btn btn-secondary btn-sm" id="cfg-py-diagnose-btn">🐍 Diagnostic complet (Option [P] du CLI)</button>
+                                            <div class="py-report-card" id="cfg-py-report-card" style="display: none; margin-top: 10px;"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Bloc Docker Ollama -->
+                                    <div class="config-section docker-config-section">
+                                        <div class="config-section-header">
+                                            <h3 class="config-section-title">🐳 Serveur Ollama sous Docker Compose</h3>
+                                            <div class="docker-quick-status">
+                                                <span class="pulse-indicator" id="cfg-docker-pulse"></span>
+                                                <span class="badge" id="cfg-docker-badge">Détection...</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="switch-row">
+                                            <div>
+                                                <div class="switch-title">Activer le routage vers Ollama Docker (USE_DOCKER_LLM)</div>
+                                                <div class="switch-desc">Fait pointer Gitelligence vers le serveur local Docker (http://localhost:11434).</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="cfg-docker-llm"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+
+                                        <!-- Carte d'état détaillée du conteneur -->
+                                        <div class="docker-detail-card" id="cfg-docker-detail-card">
+                                            <div class="docker-card-header">
+                                                <div class="docker-headline">
+                                                    <span class="docker-state-icon" id="cfg-docker-state-icon">⏳</span>
+                                                    <div>
+                                                        <div class="docker-status-text" id="cfg-docker-status-text">Interrogation du démon Docker...</div>
+                                                        <div class="docker-sub-text" id="cfg-docker-sub-text">Vérification de l'état du service ollama</div>
+                                                    </div>
+                                                </div>
+                                                <div class="docker-header-actions">
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-refresh-status-btn" title="Rafraîchir l'état du conteneur">🔄 Actualiser</button>
+                                                    <button class="btn btn-xs btn-secondary" id="cfg-docker-ping-btn" title="Tester la réactivité de l'API Ollama locale">🧪 Tester HTTP</button>
+                                                </div>
+                                            </div>
+
+                                            <!-- Jauge de progression du téléchargement de modèle (affichée si is_pulling) -->
+                                            <div class="docker-pull-progress-box" id="cfg-docker-pull-box" style="display: none;">
+                                                <div class="pull-label-row">
+                                                    <span class="pull-label">📥 Téléchargement du modèle en cours dans le conteneur...</span>
+                                                    <span class="pull-spinner"></span>
+                                                </div>
+                                                <div class="pull-progress-track">
+                                                    <div class="pull-progress-bar-indeterminate"></div>
+                                                </div>
+                                                <div class="pull-info-text text-truncate font-mono" id="cfg-docker-pull-info">Démarrage du téléchargement...</div>
+                                            </div>
+
+                                            <!-- Grille de métadonnées Docker -->
+                                            <div class="docker-meta-grid">
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Modèle cible :</span>
+                                                    <code class="meta-val font-mono text-cyan" id="cfg-docker-meta-model">gemma4:26b</code>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Conteneur ID :</span>
+                                                    <code class="meta-val font-mono" id="cfg-docker-meta-cid">—</code>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Santé (Healthcheck) :</span>
+                                                    <span class="meta-val" id="cfg-docker-meta-health">Inconnue</span>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Statut Docker :</span>
+                                                    <span class="meta-val" id="cfg-docker-meta-state">Arrêté</span>
+                                                </div>
+                                            </div>
+
+                                            <!-- Barre d'actions Docker -->
+                                            <div class="docker-toolbar">
+                                                <button class="btn btn-sm btn-primary" id="cfg-docker-start">
+                                                    🚀 Démarrer Docker Ollama
+                                                </button>
+                                                <button class="btn btn-sm btn-secondary" id="cfg-docker-restart">
+                                                    🔄 Redémarrer
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" id="cfg-docker-stop">
+                                                    ⏹ Arrêter
+                                                </button>
+                                                <span class="docker-action-feedback" id="cfg-docker-action-feedback"></span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Visualiseur de Journaux d'Exécution (Logs Docker) -->
+                                        <div class="docker-logs-section">
+                                            <div class="logs-section-header">
+                                                <div class="logs-title-group">
+                                                    <span class="logs-icon">📋</span>
+                                                    <span class="logs-title">Journaux du conteneur (`docker compose logs`)</span>
+                                                    <span class="logs-updated-time text-muted" id="cfg-docker-logs-timestamp"></span>
+                                                </div>
+                                                <div class="logs-controls">
+                                                    <label class="logs-checkbox-label">
+                                                        <input type="checkbox" id="cfg-docker-log-autorefresh"/>
+                                                        <span>Auto-refresh (5s)</span>
+                                                    </label>
+                                                    <label class="logs-checkbox-label">
+                                                        <input type="checkbox" id="cfg-docker-log-autoscroll" checked/>
+                                                        <span>Défilement auto</span>
+                                                    </label>
+                                                    <select id="cfg-docker-log-lines" class="form-control form-control-xs font-mono" title="Nombre de lignes">
+                                                        <option value="50">50 lignes</option>
+                                                        <option value="100" selected>100 lignes</option>
+                                                        <option value="250">250 lignes</option>
+                                                        <option value="500">500 lignes</option>
+                                                    </select>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-refresh" title="Recharger les logs maintenant">🔄 Actualiser</button>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-copy" title="Copier les logs dans le presse-papier">📋 Copier</button>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-clear" title="Vider l'affichage de la console">🧹 Vider</button>
+                                                </div>
+                                            </div>
+                                            <div class="docker-logs-terminal-wrap">
+                                                <pre class="docker-logs-terminal font-mono" id="cfg-docker-logs-terminal">En attente de chargement des logs...</pre>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Bloc Préférences & Notifications -->
+                                    <div class="config-section">
+                                        <h3 class="config-section-title">🔔 Préférences & Notifications</h3>
+                                        <div class="switch-row">
+                                            <div>
+                                                <div class="switch-title">Notifications de bureau</div>
+                                                <div class="switch-desc">Affiche les alertes système lors de la génération de commits ou d'erreurs.</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="cfg-notifications"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <!-- Bloc Simulation & Mode Développeur (affiché uniquement avec --dev) -->
+                                    <div class="config-section" id="cfg-dev-section" style="display: none;">
+                                        <h3 class="config-section-title">🛠️ Options de Développement & Mocks <span class="badge badge-success" style="margin-left: 8px;">--dev actif</span></h3>
+                                        <div class="switch-row">
+                                            <div>
+                                                <div class="switch-title">Simulation complète de l'interface (Mock Interface)</div>
+                                                <div class="switch-desc">Permet de tester l'interface de façon autonome sans dépôt Git réel ni Python.</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="cfg-mock-interface"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+                                        <div class="switch-row">
+                                            <div>
+                                                <div class="switch-title">Simulation de l'IA (Mock IA)</div>
+                                                <div class="switch-desc">Simule les réponses de génération de commit et release notes sans serveur Ollama.</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="cfg-mock-ai"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET : CRÉATION DE PULL REQUEST                         -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-pr">
+                    <div class="merge-view-container">
+                        <!-- Bandeaux d'état (gh indisponible / non authentifié / branche non poussée) -->
+                        <div class="banner-alert banner-alert-danger" id="pr-gh-warning" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">⚠️</span>
+                                <div class="banner-text" id="pr-gh-warning-text"></div>
+                            </div>
+                        </div>
+                        <div class="banner-alert" id="pr-unpushed-warning" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">☁️</span>
+                                <div class="banner-text">
+                                    <strong>Branche locale non poussée :</strong> pensez à pousser votre branche avant de créer la Pull Request sur GitHub.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="panel-title">🚀 Création de Pull Request</div>
+                                <button class="btn btn-xs btn-ghost" id="btn-pr-refresh" title="Actualiser les branches">🔄 Actualiser les branches</button>
+                            </div>
+                            <div class="panel-body">
+                                <p class="text-muted" style="margin-bottom: 14px;">
+                                    Génération IA de la description et création via <code>gh</code> depuis la branche courante (<strong id="pr-head-branch">...</strong>).
+                                </p>
+
+                                <!-- État de chargement (pendant le chargement des branches ou la génération IA) -->
+                                <div class="loading-state" id="pr-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text" id="pr-loading-text">Génération de la Pull Request par l'IA...</p>
+                                    <span id="pr-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                </div>
+
+                                <!-- Étape 1 : Choisir la branche cible (clic = lancement immédiat de la génération IA) -->
+                                <div class="merge-step-card" id="pr-branch-step">
+                                    <div class="merge-step-title">Choisir la branche cible</div>
+                                    <div class="merge-branch-list" id="pr-branches-list">
+                                        <div class="empty-state">Chargement des branches...</div>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 2 : Résultat généré par l'IA, édition & création via gh -->
+                                <div class="merge-step-card" id="pr-review-card" style="display: none;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+                                        <div class="merge-step-title" style="margin-bottom: 0;">Proposition générée pour <span id="pr-selected-base" class="font-mono">...</span></div>
+                                        <span id="pr-commit-count-badge" class="badge badge-info" style="display: none;">0 commit</span>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="pr-title-input">Titre de la Pull Request :</label>
+                                        <input type="text" id="pr-title-input" class="form-control" placeholder="feat(scope): résumé de la Pull Request"/>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="pr-body-input">Description (Markdown) :</label>
+                                        <textarea id="pr-body-input" class="form-control font-mono" rows="10" placeholder="## Contexte&#10;...&#10;&#10;## Changements&#10;- ..."></textarea>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="pr-feedback">Instructions pour régénérer (optionnel) :</label>
+                                        <div class="model-select-row">
+                                            <input type="text" id="pr-feedback" class="form-control" placeholder="Ex: Mettre l'accent sur la compatibilité Windows..."/>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="btn-pr-generate">↻ Régénérer</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="switch-row" style="margin-bottom: 16px;">
+                                        <div>
+                                            <div class="switch-title">Créer en brouillon (Draft)</div>
+                                            <div class="switch-desc">Ouvre la Pull Request en mode Draft pour relecture avant marquage prête.</div>
+                                        </div>
+                                        <label class="switch">
+                                            <input type="checkbox" id="pr-draft-checkbox"/>
+                                            <span class="slider"></span>
+                                        </label>
+                                    </div>
+
+                                    <div class="merge-confirm-bar">
+                                        <button class="btn btn-success" id="btn-pr-create">🚀 Créer la Pull Request</button>
+                                        <button class="btn btn-ghost" id="btn-pr-reset">← Choisir une autre branche</button>
+                                    </div>
+                                </div>
+
+                                <div class="banner-alert" id="pr-status-banner" style="display: none; margin-top: 14px;">
+                                    <div class="banner-content">
+                                        <span class="banner-icon" id="pr-status-icon">ℹ️</span>
+                                        <div class="banner-text" id="pr-status-text"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- ONGLET : REVIEW DE PULL REQUEST                           -->
+                <!-- ======================================================== -->
+                <section class="tab-view" id="view-pr-review">
+                    <div class="merge-view-container">
+                        <!-- Bandeau d'état (gh indisponible / non authentifié) -->
+                        <div class="banner-alert banner-alert-danger" id="pr-review-gh-warning" style="display: none;">
+                            <div class="banner-content">
+                                <span class="banner-icon">⚠️</span>
+                                <div class="banner-text" id="pr-review-gh-warning-text"></div>
+                            </div>
+                        </div>
+
+                        <div class="panel">
+                            <div class="panel-header">
+                                <h2 class="panel-title">🔍 Review de Pull Request</h2>
+                                <div class="panel-actions">
+                                    <button class="btn btn-secondary btn-sm" id="btn-pr-review-refresh">↻ Rafraîchir</button>
+                                </div>
+                            </div>
+                            <div class="panel-body">
+                                <!-- Indicateur de chargement IA / analyse -->
+                                <div class="pr-review-loading-box" id="pr-review-loading" style="display: none;">
+                                    <div class="spinner"></div>
+                                    <p class="loading-text" id="pr-review-loading-text">Analyse de la Pull Request en cours...</p>
+                                    <span id="pr-review-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                </div>
+
+                                <!-- Étape 1 : Choix de la cible (PR ouverte ou comparaison de branches) -->
+                                <div class="merge-step-card" id="pr-review-target-step">
+                                    <div class="merge-step-title">Choisir la cible à reviewer</div>
+
+                                    <div class="form-group">
+                                        <label>Pull Requests ouvertes (via <code>gh</code>) — cliquez pour analyser :</label>
+                                        <div class="pr-review-pr-list" id="pr-review-prs-list">
+                                            <div class="empty-state">Chargement des Pull Requests...</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pr-review-divider">ou comparer deux branches</div>
+
+                                    <div class="pr-review-branch-grid">
+                                        <div>
+                                            <label for="pr-review-base-select">Branche de base :</label>
+                                            <select id="pr-review-base-select" class="form-control">
+                                                <option value="">— Sélectionner —</option>
+                                            </select>
+                                        </div>
+                                        <div class="pr-review-branch-arrow" aria-hidden="true">←</div>
+                                        <div>
+                                            <label for="pr-review-head-select">Branche à analyser (head) :</label>
+                                            <select id="pr-review-head-select" class="form-control">
+                                                <option value="">— Sélectionner —</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="pr-review-options-box">
+                                        <div class="switch-row" style="margin-bottom: 10px;">
+                                            <div>
+                                                <div class="switch-title">Exécuter les vérifications (tests / linter)</div>
+                                                <div class="switch-desc">Lance une commande de validation avant le verdict de l'IA.</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="pr-review-run-checks"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+
+                                        <div class="form-group" id="pr-review-check-cmd-group" style="display: none; margin-bottom: 0;">
+                                            <label for="pr-review-check-cmd">Commande de vérification (optionnel) :</label>
+                                            <input type="text" id="pr-review-check-cmd" class="form-control font-mono" placeholder="Ex: make test ou pytest"/>
+                                        </div>
+                                    </div>
+
+                                    <div class="merge-confirm-bar">
+                                        <button class="btn btn-primary" id="btn-pr-review-generate">🔍 Lancer la review</button>
+                                    </div>
+                                </div>
+
+                                <!-- Étape 2 : Résultat de la review & publication -->
+                                <div class="merge-step-card" id="pr-review-result-card" style="display: none;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+                                        <div class="merge-step-title" style="margin-bottom: 0;">Rapport de review : <span id="pr-review-result-target" class="font-mono">...</span></div>
+                                        <span id="pr-review-verdict-badge" class="badge badge-info">COMMENT</span>
+                                    </div>
+
+                                    <div class="pr-review-summary-box" id="pr-review-summary"></div>
+
+                                    <div class="pr-review-findings-grid">
+                                        <div class="pr-review-finding-card pr-review-finding-blocking" id="pr-review-blocking-group" style="display: none;">
+                                            <h4>🛑 Points bloquants</h4>
+                                            <ul id="pr-review-blocking"></ul>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group" id="pr-review-check-summary-group" style="display: none;">
+                                        <label>🧪 Résultat des vérifications :</label>
+                                        <div id="pr-review-check-summary" class="pr-review-check-bar font-mono"></div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <div class="rn-preview-tabs">
+                                            <button type="button" class="subtab-btn active" data-subtab="pr-review-preview">Rendu Formaté</button>
+                                            <button type="button" class="subtab-btn" data-subtab="pr-review-raw">Markdown Brut</button>
+                                        </div>
+
+                                        <div class="rn-subtab-content active" id="pr-review-subtab-preview">
+                                            <div class="markdown-body" id="pr-review-rendered-html"></div>
+                                        </div>
+                                        <div class="rn-subtab-content" id="pr-review-subtab-raw">
+                                            <textarea id="pr-review-markdown-input" class="form-control font-mono" rows="12"></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div class="merge-confirm-bar">
+                                        <button class="btn btn-success" id="btn-pr-review-publish" style="display: none;">📤 Publier sur GitHub</button>
+                                        <button class="btn btn-secondary" id="btn-pr-review-copy">📋 Copier le Markdown</button>
+                                        <button class="btn btn-ghost" id="btn-pr-review-reset">← Nouvelle review</button>
+                                    </div>
+                                </div>
+
+                                <div class="banner-alert" id="pr-review-status-banner" style="display: none; margin-top: 14px;">
+                                    <div class="banner-content">
+                                        <span class="banner-icon" id="pr-review-status-icon">ℹ️</span>
+                                        <div class="banner-text" id="pr-review-status-text"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Conteneur des notifications toasts -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Script principal de l'application -->
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>

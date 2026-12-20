@@ -1,0 +1,27 @@
+# Sprint N°13 : Extraction de `src/bridge`, écran TUI des conflits, sélection dynamique du modèle Ollama, CI/E2E multi-langages et guide PDF Gitelligence
+
+User Stories :
+
+- US 13.1 : En tant que développeur, j'extrais le pont Go ↔ Python dans un module Go indépendant (`src/bridge/go.mod`, `client.go`, `python_client.go`, `mock_client.go`, `env.go`, `models/types.go`, `notifications/notification.go`) afin de découpler la couche d'accès backend de la CLI (`src/cli/`) et de permettre sa réutilisation propre par l'interface graphique (`src/gui/`), tout en adaptant les imports Go, le `Makefile` et le workflow CI (PR #115).
+
+- US 13.2 : En tant que développeur, j'expose la résolution assistée des conflits Git dans la TUI (`src/cli/views/conflict_view.go`, `src/cli/ui/menu_selector.go`, intégration dans `menu_view.go`, `commit_view.go` et le pont `src/bridge/`, PR #112 / issue #84), tout en fiabilisant le moteur de merge côté backend : rétablissement automatique de l'indentation perdue par le LLM (`ollama_client/conflict_resolver.py`, `prompts/conflict_resolution_system.txt`, PR #79 / issue #85) et sécurisation de la finalisation de merge avec protection de l'index Git tant qu'un conflit subsiste (`service/core.py`, `service/git_wrapper.py`, PR #102).
+
+- US 13.3 : En tant que développeur, j'implémente le choix dynamique du modèle IA parmi les modèles exposés par le serveur Ollama (`src/cli/views/model_view.go`, intégration dans `config_view.go`, `src/cli/flags/flags.go`, `src/cli/main.go` et `src/bridge/env.go`), accompagné du filtrage des noms invalides et d'un contrôle backend dans `ollama_client/llm.py` refusant un serveur Ollama sans modèle disponible avant de lancer une génération (PR #114 / issue #111).
+
+- US 13.4 : En tant que développeur, j'affiche en temps réel la consommation de tokens et la durée de génération IA dans la CLI (`src/cli/ui/progress.go`, `commit_view.go`, `release_notes_view.go`, `src/bridge/python_client.go`, `mock_client.go`, `models.py` et `service/core.py`, PR #78), et je clarifie le périmètre du drapeau `--dev` pour les options avancées dans `src/cli/flags/flags.go` et `src/cli/main.go` tout en conservant `--python-bin` accessible en usage standard (PR #101 / issue #89).
+
+- US 13.5 : En tant que développeur, je refactorise le mode Mock IA au niveau du transport HTTP Ollama (`ollama_client/mock_llm.py` et clients `llm.py`, `release_notes.py`, `conflict_resolver.py`, `vision.py`) afin de fournir des réponses contextuelles, des scénarios de panne injectables et une trace JSONL (PR #77), et je corrige `entrypoint.sh` (avec `.gitattributes` pour garantir les fins de ligne LF) afin d'éviter le re-téléchargement infini des modèles Docker déclarés sans tag explicite (PR #100 / issue #80).
+
+- US 13.6 : En tant que développeur, j'automatise et renforce la CI et les suites de tests automatisés : exécution des tests Go du module séparé `test/cli` dans `.github/workflows/ci.yml` (PR #98 / issue #81), suite E2E backend et CLI PTY automatisée avec Mock IA (`test/e2e/repo_factory.py`, `helpers.py`, `test_e2e_backend_scenarios.py`, `test_e2e_cli_pty.py`, remplaçant `situation_test/`), mesure de couverture multi-langages Python/Go avec seuils minimaux (`.coveragerc`, `Makefile` unifié) et mise en cache CI (PR #103 / issues #86, #95), saut automatique des tests `slow` si Ollama est injoignable (`test/conftest.py`, `test/test_conftest.py`, PR #75), isolation de `TestAppEnvNeverInSrc` vis-à-vis du `.env` réel (`test/cli/bridge_test.go`, PR #113) et nouveaux tests dédiés (`test/test_entrypoint.py`, `test/test_mock_ai.py`, `test/cli/progress_test.go`, `dev_scope_test.go`, `conflict_view_test.go`, `conflict_bridge_test.go`, `model_view_test.go`).
+
+- US 13.7 : En tant que développeur, je déploie la documentation utilisateur dédiée (`docs/utilisateur/*.md`, captures d'écran `docs/assets/images/utilisateur/`), je stylise le guide utilisateur PDF aux couleurs de Gitelligence (`assets/pdf/style.tex`, `scripts/generate_documentation_pdf.py`, `documentation.pdf`, PR #70 et PR #99 / issue #87) et je synchronise l'ensemble de la documentation technique miroir et la navigation MkDocs (`docs/doc_src_files/`, `docs/doc_test_files/`, `doc_architecture.md`, `docs/explication_go_cli.md`, `docs/deploiement_tests_workflows.md`, `mkdocs.yml`, PR #118 / issue #108).
+
+
+Livrables / DoR & DoD :
+
+- Module Go indépendant `src/bridge/` extrait et opérationnel pour la CLI et la future GUI, avec CI et `Makefile` adaptés (PR #115).
+- Écran TUI de résolution des conflits Git (`conflict_view.go`) fonctionnel et connecté au backend, avec rétablissement de l'indentation LLM et protection de l'index lors des merges (PR #79, #102, #112).
+- Sélecteur dynamique de modèle Ollama (`model_view.go`) intégré dans la CLI avec garde-fou backend si aucun modèle n'est disponible (PR #114).
+- Suivi temps réel des tokens/durée de génération (`ui/progress.go`), périmètre `--dev` clarifié (`flags/flags.go`), Mock IA HTTP avec trace JSONL (`mock_llm.py`) et correctif Docker `entrypoint.sh` fusionnés dans `dev` (PR #77, #78, #100, #101).
+- Pipeline GitHub Actions enrichi (tests Go `test/cli`, E2E backend/PTY, couverture Python/Go avec seuils et caches CI) et suites de tests stabilisées hors ligne et sous Windows/Linux (PR #75, #98, #103, #113).
+- Documentation utilisateur complète, `documentation.pdf` stylisé Gitelligence et documentation technique miroir MkDocs intégralement synchronisés (PR #70, #99, #118).

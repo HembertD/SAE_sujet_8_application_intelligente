@@ -239,6 +239,8 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 		return app.GetDiff()
 	case "StageAll":
 		return app.StageAll()
+	case "CancelGeneration":
+		return app.CancelGeneration(), nil
 	case "GenerateCommit":
 		feedback, err := decodeArg[string](args, 0)
 		if err != nil {
@@ -443,6 +445,12 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 		return app.StartDockerOllama()
 	case "StopDockerOllama":
 		return app.StopDockerOllama()
+	case "StopDockerOllamaWithVolumes":
+		removeVolumes, err := decodeArg[bool](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return app.StopDockerOllamaWithVolumes(removeVolumes)
 	case "RestartDockerOllama":
 		return app.RestartDockerOllama()
 	case "GetDockerLogs":

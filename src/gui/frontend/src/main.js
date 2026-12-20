@@ -20,6 +20,33 @@ let mergeSelectedTarget = "";
 let mergeSelectedStrategy = "merge";
 let mergeCurrentAnalysis = null;
 let mergeListenersBound = false;
+let activeGenerationCount = 0;
+
+function isGenerationCanceledError(err) {
+    const msg = (err?.message || String(err || '')).toLowerCase();
+    return msg.includes("annulée par l'utilisateur") || msg.includes('generation canceled') || msg.includes('context canceled');
+}
+
+function setCancelButtonsDisabled(disabled) {
+    document.querySelectorAll('.btn-cancel-generation').forEach(btn => {
+        btn.disabled = disabled;
+    });
+}
+
+async function cancelActiveGeneration() {
+    if (!appApi || typeof appApi.CancelGeneration !== 'function') return;
+    setCancelButtonsDisabled(true);
+    try {
+        const canceled = await appApi.CancelGeneration();
+        if (canceled !== false) {
+            showToast("Annulation de la génération demandée...", "info");
+        }
+    } catch (err) {
+        showToast(`Impossible d'annuler : ${err?.message || err}`, "error");
+    } finally {
+        setCancelButtonsDisabled(false);
+    }
+}
 
 // Initialisation au chargement du DOM ou immédiate si déjà chargé
 function boot() {
@@ -100,8 +127,13 @@ function initNavigation() {
         });
     });
 
-    // Raccourcis clavier (Ctrl+1 à Ctrl+5)
+    // Raccourcis clavier (Ctrl+1 à Ctrl+N pour les onglets, Échap pour annuler la génération LLM active)
     window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && activeGenerationCount > 0) {
+            e.preventDefault();
+            cancelActiveGeneration();
+            return;
+        }
         if (e.ctrlKey && !e.shiftKey && !e.altKey) {
             const num = parseInt(e.key, 10);
             if (num >= 1 && num <= navButtons.length) {
@@ -175,7 +207,6 @@ function onTabActivated(tabName) {
 function initThemeAndAccents() {
     const body = document.body;
     const themeBtn = document.getElementById('theme-toggle');
-    const accentBtns = document.querySelectorAll('.accent-btn');
 
     // Restauration du thème sauvegardé
     const savedTheme = localStorage.getItem('gitelligence_theme') || 'dark';
@@ -205,35 +236,6 @@ function initThemeAndAccents() {
             }
         });
     }
-
-    // Couleurs d'accent
-    const savedAccent = localStorage.getItem('gitelligence_accent') || 'cyan';
-    setAccentColor(savedAccent);
-
-    accentBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const color = btn.dataset.color;
-            if (!color) return;
-            accentBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            setAccentColor(color);
-            localStorage.setItem('gitelligence_accent', color);
-        });
-    });
-}
-
-function setAccentColor(colorName) {
-    const colors = {
-        cyan: { hex: '#38bdf8', glow: 'rgba(56, 189, 248, 0.35)' },
-        purple: { hex: '#a855f7', glow: 'rgba(168, 85, 247, 0.35)' },
-        green: { hex: '#34d399', glow: 'rgba(52, 211, 153, 0.35)' },
-        orange: { hex: '#fb923c', glow: 'rgba(251, 146, 60, 0.35)' },
-        rose: { hex: '#fb7185', glow: 'rgba(251, 113, 133, 0.35)' },
-    };
-
-    const sel = colors[colorName] || colors.cyan;
-    document.documentElement.style.setProperty('--accent-current', sel.hex);
-    document.documentElement.style.setProperty('--accent-current-glow', sel.glow);
 }
 
 // --------------------------------------------------------------------------
@@ -533,8 +535,10 @@ function initEventListeners() {
     initSprintReportDefaults();
     document.getElementById('sr-number-input')?.addEventListener('input', updateSprintReportTargetPath);
     document.getElementById('sr-generate-btn')?.addEventListener('click', handleGenerateSprintReport);
-    document.getElementById('sr-cancel-btn')?.addEventListener('click', handleCancelSprintReport);
     document.getElementById('sr-save-file-btn')?.addEventListener('click', handleSaveSprintReport);
+    document.querySelectorAll('.btn-cancel-generation').forEach(btn => {
+        btn.addEventListener('click', cancelActiveGeneration);
+    });
     document.getElementById('sr-copy-btn')?.addEventListener('click', () => {
         const md = document.getElementById('sr-raw-markdown')?.value;
         if (md) {
@@ -624,12 +628,13 @@ function initEventListeners() {
         });
     });
 
-    // Configuration, Docker & Python
+    // Configuration, Docker & Python (enregistrement automatique)
     document.getElementById('cfg-ping-btn')?.addEventListener('click', handlePingOllama);
-    document.getElementById('config-save-btn')?.addEventListener('click', handleSaveConfig);
+    bindConfigAutoSave();
     document.getElementById('cfg-docker-start')?.addEventListener('click', handleStartDocker);
     document.getElementById('cfg-docker-restart')?.addEventListener('click', handleRestartDocker);
     document.getElementById('cfg-docker-stop')?.addEventListener('click', handleStopDocker);
+    document.getElementById('cfg-docker-delete')?.addEventListener('click', handleDeleteDocker);
     document.getElementById('cfg-docker-refresh-status-btn')?.addEventListener('click', () => {
         updateDockerStatusAndLogs(true);
         showToast("Statut Docker actualisé !", "info");
@@ -665,11 +670,17 @@ function initEventListeners() {
     // Actions rapides Python
     document.getElementById('cfg-py-quick-monenv')?.addEventListener('click', () => {
         const input = document.getElementById('cfg-python-bin');
-        if (input) input.value = '/usr/bin/python3';
+        if (input) {
+            input.value = '/usr/bin/python3';
+            scheduleAutoSaveConfig(0);
+        }
     });
     document.getElementById('cfg-py-quick-auto')?.addEventListener('click', () => {
         const input = document.getElementById('cfg-python-bin');
-        if (input) input.value = '';
+        if (input) {
+            input.value = '';
+            scheduleAutoSaveConfig(0);
+        }
     });
     document.getElementById('cfg-py-test-candidate')?.addEventListener('click', handleTestPythonCandidate);
     document.getElementById('cfg-py-save-btn')?.addEventListener('click', handleSavePythonBin);
@@ -687,10 +698,14 @@ function initEventListeners() {
     document.getElementById('cfg-refresh-models-btn')?.addEventListener('click', () => refreshOllamaModels(false));
     document.getElementById('cfg-model')?.addEventListener('change', (e) => {
         const customInput = document.getElementById('cfg-model-custom');
-        if (!customInput) return;
         const isCustom = e.target.value === '__custom__';
-        customInput.style.display = isCustom ? 'block' : 'none';
-        if (isCustom) customInput.focus();
+        if (customInput) {
+            customInput.style.display = isCustom ? 'block' : 'none';
+            if (isCustom) customInput.focus();
+        }
+        if (!isCustom || customInput?.value?.trim()) {
+            scheduleAutoSaveConfig(0);
+        }
     });
 }
 
@@ -1094,6 +1109,7 @@ async function runCommitGeneration(fetchProposal, errorPrefix, successToast = ""
     if (postPrompt) postPrompt.style.display = 'none';
     if (genBtn) genBtn.disabled = true;
 
+    activeGenerationCount++;
     try {
         const proposal = await fetchProposal();
         applyCommitProposalToView(proposal);
@@ -1101,11 +1117,16 @@ async function runCommitGeneration(fetchProposal, errorPrefix, successToast = ""
             showToast(successToast, "info");
         }
     } catch (err) {
-        const msg = err?.message || String(err);
-        if (errBanner) errBanner.style.display = 'flex';
-        if (errText) errText.textContent = msg;
-        showToast(`${errorPrefix} : ${msg}`, "error");
+        if (isGenerationCanceledError(err)) {
+            showToast("Génération de commit annulée.", "warning");
+        } else {
+            const msg = err?.message || String(err);
+            if (errBanner) errBanner.style.display = 'flex';
+            if (errText) errText.textContent = msg;
+            showToast(`${errorPrefix} : ${msg}`, "error");
+        }
     } finally {
+        activeGenerationCount = Math.max(0, activeGenerationCount - 1);
         if (loadingEl) loadingEl.style.display = 'none';
         if (genBtn) genBtn.disabled = false;
     }
@@ -1413,6 +1434,7 @@ async function handleGenerateReleaseNotes() {
     if (resultArea) resultArea.style.display = 'none';
     if (genBtn) genBtn.disabled = true;
 
+    activeGenerationCount++;
     try {
         const notes = await appApi.GetReleaseNotes(rnSelectedStartSha, rnSelectedEndSha);
         if (!notes || !notes.success) {
@@ -1446,11 +1468,16 @@ async function handleGenerateReleaseNotes() {
         }
         showToast("Release notes rédigées avec succès !", "success");
     } catch (err) {
-        const msg = err?.message || String(err);
-        if (rnErrBanner) rnErrBanner.style.display = 'flex';
-        if (rnErrText) rnErrText.textContent = msg;
-        showToast("Erreur : " + msg, "error");
+        if (isGenerationCanceledError(err)) {
+            showToast("Génération des release notes annulée.", "warning");
+        } else {
+            const msg = err?.message || String(err);
+            if (rnErrBanner) rnErrBanner.style.display = 'flex';
+            if (rnErrText) rnErrText.textContent = msg;
+            showToast("Erreur : " + msg, "error");
+        }
     } finally {
+        activeGenerationCount = Math.max(0, activeGenerationCount - 1);
         if (loadingEl) loadingEl.style.display = 'none';
         if (genBtn) genBtn.disabled = false;
     }
@@ -1849,6 +1876,7 @@ async function handleResolveConflict() {
     if (placeholder) placeholder.style.display = 'none';
     if (resolveBtn) resolveBtn.disabled = true;
 
+    activeGenerationCount++;
     try {
         const res = await appApi.ResolveConflict(selectedConflictPath);
         if (!res || !res.success) {
@@ -1892,11 +1920,16 @@ async function handleResolveConflict() {
         if (resArea) resArea.style.display = 'block';
         showToast(`Proposition générée pour ${selectedConflictPath}`, "success");
     } catch (err) {
-        const msg = err?.message || String(err);
-        if (errBanner) errBanner.style.display = 'flex';
-        if (errText) errText.textContent = msg;
-        showToast("Erreur résolution : " + msg, "error");
+        if (isGenerationCanceledError(err)) {
+            showToast("Résolution du conflit annulée.", "warning");
+        } else {
+            const msg = err?.message || String(err);
+            if (errBanner) errBanner.style.display = 'flex';
+            if (errText) errText.textContent = msg;
+            showToast("Erreur résolution : " + msg, "error");
+        }
     } finally {
+        activeGenerationCount = Math.max(0, activeGenerationCount - 1);
         if (loadingEl) loadingEl.style.display = 'none';
         if (resolveBtn) resolveBtn.disabled = false;
     }
@@ -2296,6 +2329,72 @@ function stopDockerPolling() {
     }
 }
 
+function inferDockerStateFromLogs(logsRaw) {
+    const result = {
+        is_ready: false,
+        is_pulling: false,
+        health: 'starting',
+        pull_info: '',
+        status_text: ''
+    };
+    if (!logsRaw || !logsRaw.trim()) return result;
+
+    const lines = logsRaw.split('\n').map(l => l.trim()).filter(Boolean);
+    let lastWaitingIdx = -1;
+    let lastPullStartIdx = -1;
+    let lastAlreadyPresentIdx = -1;
+    let lastPullSuccessIdx = -1;
+    let lastErrorIdx = -1;
+    let lastPullLine = '';
+
+    for (let i = 0; i < lines.length; i++) {
+        const lower = lines[i].toLowerCase();
+        if (lower.includes('waiting for ollama server')) {
+            lastWaitingIdx = i;
+        } else if (lower.includes('pulling model ')) {
+            lastPullStartIdx = i;
+            lastPullLine = lines[i];
+        } else if (lower.includes('already present')) {
+            lastAlreadyPresentIdx = i;
+        } else if (lastPullStartIdx !== -1 && i > lastPullStartIdx && /\bsuccess\b/.test(lower)) {
+            lastPullSuccessIdx = i;
+        } else if (lower.includes('erreur : impossible de télécharger') || lower.includes('erreur : le serveur ollama')) {
+            lastErrorIdx = i;
+        } else if (lastPullStartIdx !== -1 && i > lastPullStartIdx && (lower.includes('pulling') || lower.includes('downloading') || lower.includes('verifying') || lower.includes('writing manifest') || lower.includes('%'))) {
+            lastPullLine = lines[i];
+        }
+    }
+
+    if (lastErrorIdx > lastPullStartIdx && lastErrorIdx > lastAlreadyPresentIdx && lastErrorIdx > lastWaitingIdx) {
+        result.health = 'unhealthy';
+        result.status_text = lines[lastErrorIdx];
+        return result;
+    }
+
+    if (lastAlreadyPresentIdx !== -1 && lastAlreadyPresentIdx > lastWaitingIdx && lastAlreadyPresentIdx > lastPullStartIdx) {
+        result.is_ready = true;
+        result.health = 'healthy';
+        result.status_text = 'Serveur Ollama prêt à répondre';
+        return result;
+    }
+
+    if (lastPullStartIdx !== -1 && lastPullStartIdx >= lastWaitingIdx) {
+        if (lastPullSuccessIdx > lastPullStartIdx) {
+            result.is_ready = true;
+            result.health = 'healthy';
+            result.status_text = 'Modèle téléchargé — Serveur Ollama prêt';
+        } else {
+            result.is_pulling = true;
+            result.health = 'starting';
+            result.pull_info = lastPullLine || 'Téléchargement du modèle en cours...';
+            result.status_text = 'Téléchargement du modèle en cours...';
+        }
+        return result;
+    }
+
+    return result;
+}
+
 async function updateDockerStatusAndLogs(shouldFetchLogs = false) {
     if (!appApi) return;
     const pulseEl = document.getElementById('cfg-docker-pulse');
@@ -2315,8 +2414,30 @@ async function updateDockerStatusAndLogs(shouldFetchLogs = false) {
         const status = await appApi.DockerOllamaStatus();
         if (!status) return;
 
+        // Le pont Go ne retourne que success/running/container_id : on déduit l'état réel
+        // du conteneur depuis ses propres logs (entrypoint.sh), jamais via PingOllama()
+        // qui pourrait interroger un autre serveur Ollama configuré dans le .env.
+        if (status.running && typeof status.is_ready === 'undefined' && typeof status.is_pulling === 'undefined') {
+            status.state = status.state || 'running';
+            if (appApi.GetDockerLogs) {
+                try {
+                    const logsRes = await appApi.GetDockerLogs(150);
+                    if (logsRes && logsRes.success) {
+                        const inferred = inferDockerStateFromLogs(logsRes.logs || '');
+                        status.is_ready = inferred.is_ready;
+                        status.is_pulling = inferred.is_pulling;
+                        status.health = status.health || inferred.health;
+                        if (inferred.pull_info) status.pull_info = inferred.pull_info;
+                        if (inferred.status_text) status.status_text = inferred.status_text;
+                    }
+                } catch (_) {
+                    // En cas d'échec de lecture des logs, on reste en état d'initialisation
+                }
+            }
+        }
+
         // Modèle cible et conteneur
-        if (metaModelEl) metaModelEl.textContent = status.target_model || "gemma4:26b";
+        if (metaModelEl) metaModelEl.textContent = getSelectedModelValue() || status.target_model || "—";
         if (metaCidEl) metaCidEl.textContent = status.container_id ? status.container_id.substring(0, 12) : "Aucun";
 
         // État de santé
@@ -2361,8 +2482,12 @@ async function updateDockerStatusAndLogs(shouldFetchLogs = false) {
             }
             if (stateIconEl) stateIconEl.textContent = '🟢';
             if (statusTextEl) statusTextEl.textContent = status.status_text || 'Serveur Ollama prêt à répondre';
-            if (subTextEl) subTextEl.textContent = "Le démon et le modèle sont chargés et joignables sur http://localhost:11434";
+            if (subTextEl) subTextEl.textContent = "Le démon et le modèle sont chargés et prêts";
             if (pullBoxEl) pullBoxEl.style.display = 'none';
+            const feedbackEl = document.getElementById('cfg-docker-action-feedback');
+            if (feedbackEl && feedbackEl.textContent.includes('Initialisation en cours')) {
+                feedbackEl.textContent = "";
+            }
             if (kpiDocker) {
                 kpiDocker.textContent = "Actif (Prêt)";
                 kpiDocker.style.color = "#34d399";
@@ -2546,6 +2671,36 @@ async function handleStopDocker() {
     }
 }
 
+async function handleDeleteDocker() {
+    if (!appApi || !appApi.StopDockerOllamaWithVolumes) return;
+    const confirmed = window.confirm(
+        "Supprimer le conteneur Ollama et tous ses volumes (docker compose down -v) ?\nLes modèles téléchargés seront perdus et devront être re-téléchargés."
+    );
+    if (!confirmed) return;
+
+    const feedback = document.getElementById('cfg-docker-action-feedback');
+    if (feedback) feedback.textContent = "Suppression (docker compose down -v)...";
+    showToast("Suppression du conteneur et des volumes...", "info");
+    stopDockerPolling();
+
+    try {
+        const res = await appApi.StopDockerOllamaWithVolumes(true);
+        if (res && res.success) {
+            showToast("Conteneur et volumes Ollama supprimés !", "success");
+            if (feedback) feedback.textContent = "Conteneur et volumes supprimés";
+            const terminal = document.getElementById('cfg-docker-logs-terminal');
+            if (terminal) terminal.textContent = "Conteneur supprimé (volumes effacés).";
+            await updateDockerStatusAndLogs(false);
+        } else {
+            showToast("Échec suppression Docker : " + (res?.error || "Inconnu"), "error");
+            if (feedback) feedback.textContent = "Échec suppression";
+        }
+    } catch (err) {
+        showToast("Erreur : " + err, "error");
+        if (feedback) feedback.textContent = "Erreur : " + err;
+    }
+}
+
 async function handleDockerPing() {
     if (!appApi) return;
     const feedback = document.getElementById('cfg-docker-action-feedback');
@@ -2567,14 +2722,66 @@ async function handleDockerPing() {
     }
 }
 
-async function handleSaveConfig() {
+let configAutoSaveTimer = null;
+
+function setConfigAutoSaveStatus(text, isError = false) {
+    const statusEl = document.getElementById('config-autosave-status');
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.style.color = isError ? '#fb7185' : '';
+}
+
+function scheduleAutoSaveConfig(delayMs = 500) {
+    if (configAutoSaveTimer) {
+        clearTimeout(configAutoSaveTimer);
+        configAutoSaveTimer = null;
+    }
+    setConfigAutoSaveStatus('Enregistrement...');
+    configAutoSaveTimer = setTimeout(() => {
+        configAutoSaveTimer = null;
+        handleSaveConfig(true);
+    }, delayMs);
+}
+
+function bindConfigAutoSave() {
+    const immediateIds = [
+        'cfg-docker-llm',
+        'cfg-mock-interface',
+        'cfg-mock-ai',
+        'cfg-notifications'
+    ];
+    immediateIds.forEach((id) => {
+        document.getElementById(id)?.addEventListener('change', () => scheduleAutoSaveConfig(0));
+    });
+
+    const debouncedIds = [
+        'cfg-base-url',
+        'cfg-model-custom',
+        'cfg-timeout',
+        'cfg-python-bin'
+    ];
+    debouncedIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => scheduleAutoSaveConfig(600));
+        el.addEventListener('change', () => scheduleAutoSaveConfig(0));
+    });
+}
+
+async function handleSaveConfig(isAutoSave = false) {
     if (!appApi) return;
     const baseUrl = document.getElementById('cfg-base-url')?.value?.trim() || "";
+    const baseUrlChanged = baseUrl !== ((lastLoadedConfig?.ollama_base_url || "").trim());
     const model = getSelectedModelValue();
     if (!model) {
-        showToast("Veuillez sélectionner ou saisir un modèle Ollama.", "warning");
+        if (!isAutoSave) {
+            showToast("Veuillez sélectionner ou saisir un modèle Ollama.", "warning");
+        }
+        setConfigAutoSaveStatus('En attente d’un modèle valide', true);
         return;
     }
+    const metaModelEl = document.getElementById('cfg-docker-meta-model');
+    if (metaModelEl) metaModelEl.textContent = model;
     const timeout = parseFloat(document.getElementById('cfg-timeout')?.value || "30");
     const dockerLLM = document.getElementById('cfg-docker-llm')?.checked || false;
     const mockInterface = isDevMode
@@ -2609,13 +2816,30 @@ async function handleSaveConfig() {
                 }
             }
 
-            showToast("Configuration enregistrée dans .env !", "success");
-            await loadConfig();
+            lastLoadedConfig = {
+                ...(lastLoadedConfig || {}),
+                ollama_base_url: baseUrl,
+                ollama_model: model,
+                timeout_s: timeout,
+                mock_interface: mockInterface,
+                docker_llm: dockerLLM,
+                mock_ai: mockAI,
+                enable_notifications: notifications,
+                python_bin: pyInput
+            };
+            setConfigAutoSaveStatus('✓ Enregistré automatiquement');
+            if (!isAutoSave) {
+                await loadConfig();
+            } else if (baseUrlChanged) {
+                await refreshOllamaModels(true);
+            }
             await refreshDashboard();
         } else {
+            setConfigAutoSaveStatus('⚠️ Erreur d’enregistrement', true);
             showToast("Erreur enregistrement config : " + (res?.error || "Inconnue"), "error");
         }
     } catch (err) {
+        setConfigAutoSaveStatus('⚠️ Erreur d’enregistrement', true);
         showToast("Erreur : " + err, "error");
     }
 }
@@ -2909,6 +3133,11 @@ function setupFallbackApi() {
         StartDockerOllama: async () => ({ success: true, message: "Docker Ollama démarré avec succès." }),
         RestartDockerOllama: async () => ({ success: true, message: "Docker Ollama redémarré avec succès." }),
         StopDockerOllama: async () => ({ success: true, message: "Docker Ollama arrêté avec succès." }),
+        StopDockerOllamaWithVolumes: async (removeVolumes) => ({
+            success: true,
+            message: removeVolumes ? "Conteneur et volumes Docker Ollama supprimés." : "Docker Ollama arrêté avec succès."
+        }),
+        CancelGeneration: async () => true,
         GetDockerLogs: async (lines) => ({
             success: true,
             logs: "2026-11-24T18:00:00Z [entrypoint] Démarre le serveur Ollama en arrière-plan...\n2026-11-24T18:00:01Z [entrypoint] Waiting for Ollama server... (1/30)\n2026-11-24T18:00:02Z [ollama] Listening on 0.0.0.0:11434 (schema: http)\n2026-11-24T18:00:03Z [entrypoint] Ollama server is ready.\n2026-11-24T18:00:04Z [entrypoint] Model gemma4:26b already present.\n2026-11-24T18:00:05Z [ollama] Health check passed (HTTP 200 OK)",
@@ -3825,8 +4054,11 @@ async function generatePRProposal(targetBranch = "") {
     if (genBtn) genBtn.disabled = true;
     if (progressMeta) progressMeta.textContent = 'Initialisation de la génération...';
     setPRStatusBanner('', '');
+    const prCancelBtn = document.getElementById('pr-cancel-btn');
+    if (prCancelBtn) prCancelBtn.style.display = 'inline-flex';
     setPRLoading(true, `Génération de la Pull Request vers « ${baseBranch} »...`);
 
+    activeGenerationCount++;
     try {
         const res = await appApi.GeneratePR(baseBranch, feedback);
         if (!res || !res.success) {
@@ -3844,9 +4076,15 @@ async function generatePRProposal(targetBranch = "") {
         if (reviewCard) reviewCard.style.display = 'block';
         showToast('Proposition de Pull Request générée !', 'success');
     } catch (err) {
-        setPRStatusBanner('error', `Erreur lors de la génération de la PR : ${err}`);
+        if (isGenerationCanceledError(err)) {
+            showToast('Génération de la Pull Request annulée.', 'warning');
+        } else {
+            setPRStatusBanner('error', `Erreur lors de la génération de la PR : ${err}`);
+        }
         if (branchStep) branchStep.style.display = 'block';
     } finally {
+        activeGenerationCount = Math.max(0, activeGenerationCount - 1);
+        if (prCancelBtn) prCancelBtn.style.display = 'none';
         setPRLoading(false);
         if (genBtn) genBtn.disabled = false;
     }
@@ -4141,6 +4379,7 @@ async function generatePRReviewReport() {
     if (progressMeta) progressMeta.textContent = '';
     setPRReviewStatusBanner('', '');
 
+    activeGenerationCount++;
     try {
         const res = await appApi.GeneratePRReview({
             BaseRef: baseRef,
@@ -4215,8 +4454,13 @@ async function generatePRReviewReport() {
         if (resultCard) resultCard.style.display = 'block';
         setPRReviewStatusBanner('success', 'Analyse de la Pull Request terminée.');
     } catch (err) {
-        setPRReviewStatusBanner('error', `Erreur lors de l'analyse : ${err.message || err}`);
+        if (isGenerationCanceledError(err)) {
+            showToast('Analyse de la Pull Request annulée.', 'warning');
+        } else {
+            setPRReviewStatusBanner('error', `Erreur lors de l'analyse : ${err.message || err}`);
+        }
     } finally {
+        activeGenerationCount = Math.max(0, activeGenerationCount - 1);
         if (loading) loading.style.display = 'none';
     }
 }
@@ -4336,8 +4580,8 @@ async function handleGenerateSprintReport() {
     if (progressMeta) progressMeta.textContent = '';
     if (loading) loading.style.display = 'flex';
     if (genBtn) genBtn.disabled = true;
-    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
 
+    activeGenerationCount++;
     try {
         const res = await appApi.GetSprintReport(num, since, until);
         if (!res || !res.success) {
@@ -4367,14 +4611,18 @@ async function handleGenerateSprintReport() {
         if (resultArea) resultArea.style.display = 'block';
         showToast(`Compte rendu du sprint ${num} généré !`, "success");
     } catch (err) {
-        const msg = err?.message || String(err);
-        if (errorText) errorText.textContent = msg;
-        if (errorBanner) errorBanner.style.display = 'flex';
-        showToast(`Erreur : ${msg}`, "error");
+        if (isGenerationCanceledError(err)) {
+            showToast("Génération du compte rendu annulée.", "warning");
+        } else {
+            const msg = err?.message || String(err);
+            if (errorText) errorText.textContent = msg;
+            if (errorBanner) errorBanner.style.display = 'flex';
+            showToast(`Erreur : ${msg}`, "error");
+        }
     } finally {
+        activeGenerationCount = Math.max(0, activeGenerationCount - 1);
         if (loading) loading.style.display = 'none';
         if (genBtn) genBtn.disabled = false;
-        if (cancelBtn) cancelBtn.style.display = 'none';
     }
 }
 

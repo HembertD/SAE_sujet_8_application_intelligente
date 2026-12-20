@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -218,6 +219,18 @@ func (a *App) StageAll() (*models.ActionResult, error) {
 	return res, err
 }
 
+// CancelGeneration interrompt immédiatement la génération LLM en cours.
+// Renvoie false si aucune génération n'était active.
+func (a *App) CancelGeneration() bool {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return false
+	}
+	return client.CancelGeneration()
+}
+
 // GenerateCommit sollicite le backend et le LLM pour générer une proposition Conventional Commits.
 func (a *App) GenerateCommit(feedback string) (*models.CommitProposal, error) {
 	a.mu.RLock()
@@ -245,7 +258,9 @@ func (a *App) GenerateCommit(feedback string) (*models.CommitProposal, error) {
 		a.emitProgress("commit", p)
 	})
 	if err != nil {
-		notifications.NotifyCommitGenerated(false, err.Error())
+		if !errors.Is(err, bridge.ErrGenerationCanceled) {
+			notifications.NotifyCommitGenerated(false, err.Error())
+		}
 		return nil, err
 	}
 	if proposal != nil && !proposal.Success {
@@ -304,7 +319,9 @@ func (a *App) GetReleaseNotes(fromTag, toTag string) (*models.ReleaseNotesRespon
 		a.emitProgress("release-notes", p)
 	})
 	if err != nil {
-		notifications.NotifyReleaseNotesGenerated(false, err.Error())
+		if !errors.Is(err, bridge.ErrGenerationCanceled) {
+			notifications.NotifyReleaseNotesGenerated(false, err.Error())
+		}
 		return nil, err
 	}
 	if notes != nil && !notes.Success {
@@ -330,7 +347,9 @@ func (a *App) GetSprintReport(sprintNumber int, since, until string) (*models.Sp
 		a.emitProgress("sprint-report", p)
 	})
 	if err != nil {
-		notifications.NotifyReleaseNotesGenerated(false, err.Error())
+		if !errors.Is(err, bridge.ErrGenerationCanceled) {
+			notifications.NotifyReleaseNotesGenerated(false, err.Error())
+		}
 		return nil, err
 	}
 	if report != nil && !report.Success {
@@ -582,7 +601,9 @@ func (a *App) ResolveConflict(filePath string) (*models.ConflictResolution, erro
 		a.emitProgress("conflict", p)
 	})
 	if err != nil {
-		notifications.NotifyError(fmt.Sprintf("Échec résolution du conflit '%s' : %s", filePath, err.Error()))
+		if !errors.Is(err, bridge.ErrGenerationCanceled) {
+			notifications.NotifyError(fmt.Sprintf("Échec résolution du conflit '%s' : %s", filePath, err.Error()))
+		}
 		return nil, err
 	}
 	notifications.NotifySuccess(fmt.Sprintf("Résolution proposée pour '%s'", filePath))
@@ -674,7 +695,6 @@ func (a *App) SaveConfig(baseURL, model string, timeout float64, mockInterface b
 	}
 	res, err := client.SaveConfigWithDockerLLM(baseURL, model, timeout, mockInterface, dockerLLM, mockAI)
 	if err == nil && res != nil && res.Success {
-		notifications.NotifySuccess("Configuration mise à jour dans le .env")
 		a.initClient()
 	}
 	return res, err
@@ -813,6 +833,26 @@ func (a *App) StopDockerOllama() (*models.ActionResult, error) {
 	res, err := client.StopDockerOllama()
 	if err == nil && res != nil && res.Success {
 		notifications.NotifySuccess("Conteneur Ollama arrêté !")
+	}
+	return res, err
+}
+
+// StopDockerOllamaWithVolumes arrête et supprime le conteneur Docker Ollama,
+// et supprime les volumes associés si removeVolumes vaut true (docker compose down -v).
+func (a *App) StopDockerOllamaWithVolumes(removeVolumes bool) (*models.ActionResult, error) {
+	a.mu.RLock()
+	client := a.client
+	a.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("client non initialisé")
+	}
+	res, err := client.StopDockerOllamaWithVolumes(removeVolumes)
+	if err == nil && res != nil && res.Success {
+		if removeVolumes {
+			notifications.NotifySuccess("Conteneur Ollama et volumes supprimés !")
+		} else {
+			notifications.NotifySuccess("Conteneur Ollama arrêté !")
+		}
 	}
 	return res, err
 }

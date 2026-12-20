@@ -205,35 +205,6 @@ function initThemeAndAccents() {
             }
         });
     }
-
-    // Couleurs d'accent
-    const savedAccent = localStorage.getItem('gitelligence_accent') || 'cyan';
-    setAccentColor(savedAccent);
-
-    accentBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const color = btn.dataset.color;
-            if (!color) return;
-            accentBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            setAccentColor(color);
-            localStorage.setItem('gitelligence_accent', color);
-        });
-    });
-}
-
-function setAccentColor(colorName) {
-    const colors = {
-        cyan: { hex: '#38bdf8', glow: 'rgba(56, 189, 248, 0.35)' },
-        purple: { hex: '#a855f7', glow: 'rgba(168, 85, 247, 0.35)' },
-        green: { hex: '#34d399', glow: 'rgba(52, 211, 153, 0.35)' },
-        orange: { hex: '#fb923c', glow: 'rgba(251, 146, 60, 0.35)' },
-        rose: { hex: '#fb7185', glow: 'rgba(251, 113, 133, 0.35)' },
-    };
-
-    const sel = colors[colorName] || colors.cyan;
-    document.documentElement.style.setProperty('--accent-current', sel.hex);
-    document.documentElement.style.setProperty('--accent-current-glow', sel.glow);
 }
 
 // --------------------------------------------------------------------------

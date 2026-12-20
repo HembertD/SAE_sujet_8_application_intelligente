@@ -2723,6 +2723,8 @@ async function handleDockerPing() {
 }
 
 let configAutoSaveTimer = null;
+let configSaveInFlight = false;
+let configSaveQueued = false;
 
 function setConfigAutoSaveStatus(text, isError = false) {
     const statusEl = document.getElementById('config-autosave-status');
@@ -2770,6 +2772,10 @@ function bindConfigAutoSave() {
 
 async function handleSaveConfig(isAutoSave = false) {
     if (!appApi) return;
+    if (configSaveInFlight) {
+        configSaveQueued = true;
+        return;
+    }
     const baseUrl = document.getElementById('cfg-base-url')?.value?.trim() || "";
     const baseUrlChanged = baseUrl !== ((lastLoadedConfig?.ollama_base_url || "").trim());
     const model = getSelectedModelValue();
@@ -2793,6 +2799,7 @@ async function handleSaveConfig(isAutoSave = false) {
     const notifications = document.getElementById('cfg-notifications')?.checked ?? true;
     const pyInput = document.getElementById('cfg-python-bin')?.value?.trim() || "";
 
+    configSaveInFlight = true;
     try {
         const res = await appApi.SaveConfig(baseUrl, model, timeout, mockInterface, dockerLLM, mockAI);
         if (res && res.success) {
@@ -2841,6 +2848,16 @@ async function handleSaveConfig(isAutoSave = false) {
     } catch (err) {
         setConfigAutoSaveStatus('⚠️ Erreur d’enregistrement', true);
         showToast("Erreur : " + err, "error");
+    } finally {
+        configSaveInFlight = false;
+        if (configSaveQueued) {
+            configSaveQueued = false;
+            if (configAutoSaveTimer) {
+                clearTimeout(configAutoSaveTimer);
+                configAutoSaveTimer = null;
+            }
+            await handleSaveConfig(isAutoSave);
+        }
     }
 }
 

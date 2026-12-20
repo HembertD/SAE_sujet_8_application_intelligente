@@ -223,8 +223,8 @@ Elle suit la même arborescence que le dossier source :
 
 Exemples :
 
-- [src/git_commit_release_notes_generator/config.py](src/git_commit_release_notes_generator/config.py)
-- [docs/doc_src_files/git_commit_release_notes_generator/config.md](docs/doc_src_files/git_commit_release_notes_generator/config.md)
+- [src/backend_python/config.py](src/backend_python/config.py)
+- [docs/doc_src_files/backend_python/config.md](docs/doc_src_files/backend_python/config.md)
 
 ### 4. Documentation des tests
 
@@ -275,7 +275,7 @@ La sortie attendue est un document unique contenant **uniquement la documentatio
 │       └── ci.yml
 ├── src/
 │   └── cli/
-│   └── git_commit_release_notes_generator/
+│   └── backend_python/
 ├── test/
 ├── docs/
 │   ├── index.md

@@ -321,7 +321,7 @@ func runPythonCheckDiagnostic() {
 				{Label: "Binaire exécutable", Value: ui.Cyan + report.Executable + ui.Reset},
 				{Label: "Mode d'attribution", Value: ui.Yellow + report.Mode + ui.Reset},
 				{Label: "Dépendances requises", Value: ui.Green + "✔ Toutes installées (GitPython, PyYAML)" + ui.Reset},
-				{Label: "Chargement du backend", Value: ui.Green + "✔ Succès (git_commit_release_notes_generator)" + ui.Reset},
+				{Label: "Chargement du backend", Value: ui.Green + "✔ Succès (backend_python)" + ui.Reset},
 			},
 		},
 	}

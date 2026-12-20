@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from git_commit_release_notes_generator.ollama_client import sprint_report
-from git_commit_release_notes_generator.ollama_client.exceptions import SprintReportError
+from backend_python.ollama_client import sprint_report
+from backend_python.ollama_client.exceptions import SprintReportError
 
 
 class FakeCommit:
@@ -25,7 +25,7 @@ class FakeCommit:
 
 def test_generate_sprint_report_basic():
     """Teste la génération d'un sprint report simple avec des commits mockés."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
 
     commits = [
         FakeCommit("a1b2c3d", "feat(auth): add JWT login", "Alice", "2024-01-15",
@@ -50,14 +50,14 @@ def test_generate_sprint_report_basic():
 
 def test_build_commits_prompt_empty():
     """Teste que generate_sprint_report lève ValueError sur liste vide."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
     with pytest.raises(ValueError, match="nécessite au moins un commit"):
         sprint_report.generate_sprint_report([], 1, "2024-01-01", "2024-01-07")
 
 
 def test_validate_sprint_report():
     """Teste la validation de la réponse sprint report."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
     # Valide
     assert sprint_report._validate({"markdown": "# Sprint #1\nContent"}) is None
 
@@ -73,7 +73,7 @@ def test_validate_sprint_report():
 
 def test_sprint_report_error_inheritance():
     """Vérifie que SprintReportError hérite bien de RuntimeError."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
     assert issubclass(sprint_report.SprintReportError, RuntimeError)
 
 
@@ -98,7 +98,7 @@ class MockLLMResponse:
 @contextmanager
 def mock_call_chat_json(return_value: dict | None = None, side_effect: Exception | None = None):
     """Context manager pour mocker llm.call_chat_json."""
-    import git_commit_release_notes_generator.ollama_client.llm as llm_module
+    import backend_python.ollama_client.llm as llm_module
     original = llm_module.call_chat_json
     if side_effect:
         mock_fn = MagicMock(side_effect=side_effect)
@@ -113,7 +113,7 @@ def mock_call_chat_json(return_value: dict | None = None, side_effect: Exception
 
 def test_generate_sprint_report_success():
     """Teste le cas nominal : LLM renvoie du markdown valide."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
     commits = [
         FakeCommit("a1b2c3d", "feat: add login", "Alice", "2024-01-15",
                    " src/auth.py | 10 ++++++++++\n"),
@@ -128,8 +128,8 @@ def test_generate_sprint_report_success():
 
 def test_generate_sprint_report_retry_on_malformed_json():
     """Teste le retry unique quand le LLM renvoie du JSON malformé."""
-    from git_commit_release_notes_generator.ollama_client.exceptions import MalformedResponseError
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client.exceptions import MalformedResponseError
+    from backend_python.ollama_client import sprint_report
 
     commits = [FakeCommit("a1b2c3d", "feat: test", "Alice", "2024-01-01")]
 
@@ -155,7 +155,7 @@ def test_generate_sprint_report_retry_on_malformed_json():
 
 def test_generate_sprint_report_retry_on_empty_markdown():
     """Teste le retry unique quand le markdown est vide."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
     commits = [FakeCommit("a1b2c3d", "feat: test", "Alice", "2024-01-01")]
 
     call_count = 0
@@ -179,8 +179,8 @@ def test_generate_sprint_report_retry_on_empty_markdown():
 
 def test_generate_sprint_report_raises_after_two_failures():
     """Teste que SprintReportError est levée après 2 échecs."""
-    from git_commit_release_notes_generator.ollama_client.exceptions import MalformedResponseError, SprintReportError
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client.exceptions import MalformedResponseError, SprintReportError
+    from backend_python.ollama_client import sprint_report
 
     commits = [FakeCommit("a1b2c3d", "feat: test", "Alice", "2024-01-01")]
 
@@ -191,7 +191,7 @@ def test_generate_sprint_report_raises_after_two_failures():
 
 def test_generate_sprint_report_empty_commits_raises():
     """Teste ValueError sur liste vide."""
-    from git_commit_release_notes_generator.ollama_client import sprint_report
+    from backend_python.ollama_client import sprint_report
     with pytest.raises(ValueError, match="nécessite au moins un commit"):
         sprint_report.generate_sprint_report([], 1, "2024-01-01", "2024-01-07")
 
@@ -207,9 +207,9 @@ class TestActionSprintReport:
 
     def test_no_commits_returns_empty_report(self, monkeypatch):
         """Teste action_sprint_report quand aucun commit n'est trouvé."""
-        from git_commit_release_notes_generator.service import core
-        from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
-        from git_commit_release_notes_generator.ollama_client import llm
+        from backend_python.service import core
+        from backend_python.service.git_wrapper import GitWrapper
+        from backend_python.ollama_client import llm
         monkeypatch.setattr(GitWrapper, "get_commits_since", lambda self, since, until, limit: [])
         # Mock check_ollama_reachable pour éviter l'appel réseau (même si pas appelé logiquement)
         monkeypatch.setattr(llm, "check_ollama_reachable", lambda timeout, validate_model: (True, None))
@@ -229,19 +229,19 @@ class TestActionSprintReport:
                        " src/auth.py | 10 ++++++++++\n"),
         ]
 
-        from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
+        from backend_python.service.git_wrapper import GitWrapper
         monkeypatch.setattr(GitWrapper, "get_commits_since", lambda self, since, until, limit: fake_commits)
 
         # Mock check_ollama_reachable SUR LE MODULE SOURCE (llm) AVANT d'importer core
-        from git_commit_release_notes_generator.ollama_client import llm
+        from backend_python.ollama_client import llm
         monkeypatch.setattr(llm, "check_ollama_reachable", lambda timeout, validate_model: (True, None))
 
         # Mock generate_sprint_report
-        import git_commit_release_notes_generator.ollama_client.sprint_report as sr_module
+        import backend_python.ollama_client.sprint_report as sr_module
         monkeypatch.setattr(sr_module, "generate_sprint_report", lambda commits, sn, since, until: "# Sprint #1\n\nMocked content")
 
         # Mock track_generation pour éviter le timeout
-        from git_commit_release_notes_generator.service import core
+        from backend_python.service import core
 
         original = core.track_generation
         @contextmanager
@@ -281,13 +281,13 @@ class TestActionSprintReport:
         """Teste le cas où Ollama est injoignable."""
         fake_commits = [FakeCommit("a1b2c3d", "feat: test", "Alice", "2024-01-01")]
 
-        from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
+        from backend_python.service.git_wrapper import GitWrapper
         monkeypatch.setattr(GitWrapper, "get_commits_since", lambda self, since, until, limit: fake_commits)
 
-        from git_commit_release_notes_generator.ollama_client import llm
+        from backend_python.ollama_client import llm
         monkeypatch.setattr(llm, "check_ollama_reachable", lambda timeout, validate_model: (False, "Connection refused"))
 
-        from git_commit_release_notes_generator.service import core
+        from backend_python.service import core
 
         original = core.track_generation
         @contextmanager
@@ -324,8 +324,8 @@ class TestActionSprintReport:
         """Teste le cas où la génération LLM échoue."""
         fake_commits = [FakeCommit("a1b2c3d", "feat: test", "Alice", "2024-01-01")]
 
-        from git_commit_release_notes_generator.service import core
-        from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
+        from backend_python.service import core
+        from backend_python.service.git_wrapper import GitWrapper
 
         monkeypatch.setattr(GitWrapper, "get_commits_since", lambda self, since, until, limit: fake_commits)
         monkeypatch.setattr(core, "check_ollama_reachable", lambda timeout=3.0, validate_model=True: (True, None))

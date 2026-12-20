@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from git_commit_release_notes_generator.models import DiffFile
+from backend_python.models import DiffFile
 
 
 @dataclass

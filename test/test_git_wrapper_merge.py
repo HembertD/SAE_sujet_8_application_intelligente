@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from git_commit_release_notes_generator.service.git_wrapper import GitWrapper, GitWrapperError
+from backend_python.service.git_wrapper import GitWrapper, GitWrapperError
 
 
 class GitWrapperMergeTests(unittest.TestCase):
@@ -491,13 +491,13 @@ after
                     wrapper._get_unmerged_stages()
 
             # _show_stage OSError et non-UTF8 ; _read_worktree_text sur bare repo
-            with _patch("git_commit_release_notes_generator.service.git_wrapper.subprocess.run", side_effect=OSError("no git")):
+            with _patch("backend_python.service.git_wrapper.subprocess.run", side_effect=OSError("no git")):
                 with self.assertRaises(GitWrapperError):
                     wrapper._show_stage("f.txt", 2)
             class _BinProc:
                 returncode = 0
                 stdout = b"\xff\xfe"
-            with _patch("git_commit_release_notes_generator.service.git_wrapper.subprocess.run", return_value=_BinProc()):
+            with _patch("backend_python.service.git_wrapper.subprocess.run", return_value=_BinProc()):
                 self.assertEqual(wrapper._show_stage("f.txt", 2), (None, True))
             with _patch.object(type(wrapper.repo), "working_tree_dir", None):
                 self.assertEqual(wrapper._read_worktree_text("f.txt"), (None, False))

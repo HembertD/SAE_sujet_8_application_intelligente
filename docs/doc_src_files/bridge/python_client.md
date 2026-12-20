@@ -4,7 +4,7 @@ Fichier source associé : src/bridge/python_client.go
 
 ## Description
 
-Ce module implémente l'interface `BackendClient` en exécutant le backend Python (`git_commit_release_notes_generator.service.core`) sous la forme de sous-processus système via `os/exec`.
+Ce module implémente l'interface `BackendClient` en exécutant le backend Python (`backend_python.service.core`) sous la forme de sous-processus système via `os/exec`.
 
 ## Responsabilités
 

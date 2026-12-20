@@ -17,9 +17,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.models import ConflictSection, DiffFile
-from git_commit_release_notes_generator.ollama_client import (
+from backend_python import config
+from backend_python.models import ConflictSection, DiffFile
+from backend_python.ollama_client import (
     AnthropicProvider,
     OllamaProvider,
     OpenAIProvider,
@@ -29,7 +29,7 @@ from git_commit_release_notes_generator.ollama_client import (
     release_notes,
     vision,
 )
-from git_commit_release_notes_generator.ollama_client.exceptions import OllamaCallError
+from backend_python.ollama_client.exceptions import OllamaCallError
 
 
 class _FakeHTTPResponse:
@@ -709,7 +709,7 @@ def test_gemini_gemma_skips_reasoning_effort(monkeypatch):
 
 def test_ollama_dynamic_thinking_detection(monkeypatch):
     """Détecte dynamiquement la capacité `thinking` via /api/show d'Ollama."""
-    from git_commit_release_notes_generator.ollama_client import providers
+    from backend_python.ollama_client import providers
 
     providers.clear_reasoning_support_cache()
     monkeypatch.setattr(config, "MOCK_AI", False)
@@ -745,7 +745,7 @@ def test_ollama_dynamic_thinking_detection(monkeypatch):
 
 def test_openrouter_dynamic_reasoning_detection(monkeypatch):
     """Détecte dynamiquement `supported_parameters` via GET /models d'OpenRouter."""
-    from git_commit_release_notes_generator.ollama_client import providers
+    from backend_python.ollama_client import providers
 
     providers.clear_reasoning_support_cache()
     monkeypatch.setattr(config, "MOCK_AI", False)
@@ -790,7 +790,7 @@ def test_openai_http_400_reasoning_effort_fallback_and_cache(monkeypatch):
     """Retente sans reasoning_effort sur HTTP 400 et mémorise l'incompatibilité."""
     import io
     import urllib.error
-    from git_commit_release_notes_generator.ollama_client import providers
+    from backend_python.ollama_client import providers
 
     providers.clear_reasoning_support_cache()
     monkeypatch.setattr(config, "MOCK_AI", False)
@@ -858,7 +858,7 @@ def test_openai_http_400_reasoning_effort_fallback_and_cache(monkeypatch):
 )
 def test_static_unsupported_reasoning_rules(provider, model):
     """Vérifie les 20 règles statiques excluant reasoning_effort."""
-    from git_commit_release_notes_generator.ollama_client import providers
+    from backend_python.ollama_client import providers
 
     assert providers._is_reasoning_statically_unsupported(provider, model) is True
     assert providers._should_send_reasoning_param(provider, model) is False

@@ -4,7 +4,7 @@ Fichier source associé : test/test_core.py
 
 ## Description
 
-Ce fichier de test valide le comportement du module `git_commit_release_notes_generator.service.core`, garantissant la conformité avec le contrat d'échange JSON du front-end Go.
+Ce fichier de test valide le comportement du module `backend_python.service.core`, garantissant la conformité avec le contrat d'échange JSON du front-end Go.
 
 ## Cas de tests couverts
 

@@ -1,5 +1,5 @@
 [run]
-source = src/git_commit_release_notes_generator
+source = src/backend_python
 branch = True
 parallel = True
 relative_files = True

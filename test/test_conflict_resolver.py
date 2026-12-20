@@ -12,10 +12,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.models import ConflictSection
-from git_commit_release_notes_generator.ollama_client import conflict_resolver as cr
-from git_commit_release_notes_generator.ollama_client.exceptions import ConflictResolutionError
+from backend_python import config
+from backend_python.models import ConflictSection
+from backend_python.ollama_client import conflict_resolver as cr
+from backend_python.ollama_client.exceptions import ConflictResolutionError
 
 
 class _FakeResponse:

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from git_commit_release_notes_generator.models import CommitMessage
+from backend_python.models import CommitMessage
 from test.fixtures.prompt_scenarios import (
     CONFLICT_SCENARIOS,
     RELEASE_SCENARIOS,

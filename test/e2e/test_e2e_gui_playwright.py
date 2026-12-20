@@ -767,11 +767,16 @@ def test_gui_real_config_dropdown_custom_model_python_and_env_persistence(
     env_content = ""
     while time.time() < deadline:
         env_content = (isolated_app / ".env").read_text(encoding="utf-8")
-        if "OLLAMA_MODEL=qwen3:8b" in env_content and ("OLLAMA_TIMEOUT=45" in env_content or "OLLAMA_TIMEOUT_S=45" in env_content):
+        if (
+            "OLLAMA_MODEL=qwen3:8b" in env_content
+            and ("OLLAMA_TIMEOUT=45" in env_content or "OLLAMA_TIMEOUT_S=45" in env_content)
+            and "ENABLE_NOTIFICATIONS=true" in env_content
+        ):
             break
         pg.wait_for_timeout(200)
     assert "OLLAMA_MODEL=qwen3:8b" in env_content
     assert "OLLAMA_TIMEOUT=45" in env_content or "OLLAMA_TIMEOUT_S=45" in env_content
+    assert "ENABLE_NOTIFICATIONS=true" in env_content
 
     # Diagnostic et validation de l'environnement Python
     pg.locator("#cfg-py-diagnose-btn").click()
@@ -785,7 +790,12 @@ def test_gui_real_config_dropdown_custom_model_python_and_env_persistence(
     # Remet le modèle par défaut pour les tests suivants (sauvegarde automatique avec debounce)
     pg.locator("#cfg-model").select_option("__custom__")
     pg.locator("#cfg-model-custom").fill("gemma4:12b")
-    pg.wait_for_timeout(900)
+    reset_deadline = time.time() + 10.0
+    while time.time() < reset_deadline:
+        if "OLLAMA_MODEL=gemma4:12b" in (isolated_app / ".env").read_text(encoding="utf-8"):
+            break
+        pg.wait_for_timeout(200)
+    assert "OLLAMA_MODEL=gemma4:12b" in (isolated_app / ".env").read_text(encoding="utf-8")
 
     assert errors == [], f"Erreurs JS inattendues : {errors}"
 

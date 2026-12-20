@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	bridge "gitelligence-bridge"
@@ -1166,5 +1167,86 @@ func TestMissingVenvErrorShowsOSSpecificCommand(t *testing.T) {
 	want := bridge.SystemPythonCommandFor(runtime.GOOS) + " scripts/setup_python_env.py"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("le message devrait contenir %q, obtenu : %s", want, err.Error())
+	}
+}
+
+func TestConcurrentEnvWritesNeverTruncate(t *testing.T) {
+	appRoot := t.TempDir()
+	envPath := bridge.FindAppEnvPath(appRoot)
+	t.Setenv("LLM_REASONING_EFFORT", "")
+
+	if err := bridge.WriteEnvFileWithDockerLLM(envPath, "http://localhost:11434", "qwen3:8b", 45, false, false, true); err != nil {
+		t.Fatalf("initialisation .env échouée : %v", err)
+	}
+	if err := bridge.WriteNotificationsSetting(appRoot, true); err != nil {
+		t.Fatalf("initialisation notifications échouée : %v", err)
+	}
+
+	const iterations = 60
+	var wg sync.WaitGroup
+	wg.Add(4)
+
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			if err := bridge.WriteEnvFileWithDockerLLM(envPath, "http://localhost:11434", "qwen3:8b", 45, false, false, true); err != nil {
+				t.Errorf("WriteEnvFileWithDockerLLM err: %v", err)
+				return
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			if err := bridge.WriteNotificationsSetting(appRoot, true); err != nil {
+				t.Errorf("WriteNotificationsSetting err: %v", err)
+				return
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			if err := bridge.WriteReasoningEffortSetting(appRoot, "medium"); err != nil {
+				t.Errorf("WriteReasoningEffortSetting err: %v", err)
+				return
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations*2; i++ {
+			raw, err := os.ReadFile(envPath)
+			if err != nil {
+				t.Errorf("lecture concurrente .env échouée : %v", err)
+				return
+			}
+			text := string(raw)
+			if !strings.Contains(text, "OLLAMA_MODEL=qwen3:8b") {
+				t.Errorf("troncature ou perte de OLLAMA_MODEL observée pendant une écriture concurrente :\n%s", text)
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
+
+	finalRaw, err := os.ReadFile(envPath)
+	if err != nil {
+		t.Fatalf("lecture finale .env échouée : %v", err)
+	}
+	finalText := string(finalRaw)
+	for _, expected := range []string{
+		"OLLAMA_MODEL=qwen3:8b",
+		"OLLAMA_TIMEOUT_S=45",
+		"ENABLE_NOTIFICATIONS=true",
+		"LLM_REASONING_EFFORT=medium",
+	} {
+		if !strings.Contains(finalText, expected) {
+			t.Errorf("clé %q manquante après écritures concurrentes :\n%s", expected, finalText)
+		}
 	}
 }

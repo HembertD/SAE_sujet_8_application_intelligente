@@ -43,6 +43,152 @@ _ANTHROPIC_THINKING_BUDGETS: dict[str, tuple[int, int]] = {
 }
 _USER_AGENT = "Gitelligence/1.0"
 
+# Cache mémoire (provider, model_lower) -> True si le modèle supporte reasoning_effort / think, False sinon.
+_REASONING_SUPPORT_CACHE: dict[tuple[str, str], bool] = {}
+
+
+def clear_reasoning_support_cache() -> None:
+    """Vide le cache mémoire de compatibilité reasoning_effort / think."""
+    _REASONING_SUPPORT_CACHE.clear()
+
+
+# Couples (fournisseur, préfixe_modèle_en_minuscule) connus pour rejeter reasoning_effort / think.
+_STATIC_UNSUPPORTED_REASONING_PREFIXES: tuple[tuple[str, str], ...] = (
+    # Google Gemini
+    ("gemini", "gemma-"),
+    ("gemini", "gemini-1.5-"),
+    ("gemini", "gemini-1.0-"),
+    ("gemini", "gemini-2.0-flash-lite"),
+    ("gemini", "text-embedding-"),
+    # OpenAI
+    ("openai", "gpt-4o"),
+    ("openai", "gpt-4-turbo"),
+    ("openai", "gpt-4.1"),
+    ("openai", "gpt-4"),
+    ("openai", "gpt-3.5-"),
+    # Groq
+    ("groq", "llama-3.1-"),
+    ("groq", "llama-3.3-"),
+    ("groq", "llama3-"),
+    ("groq", "gemma2-"),
+    ("groq", "mixtral-"),
+    # Mistral
+    ("mistral", "mistral-small"),
+    ("mistral", "mistral-large"),
+    ("mistral", "codestral-"),
+    # Autres fournisseurs OpenAI-compatibles
+    ("deepseek", "deepseek-chat"),
+    ("xai", "grok-2"),
+)
+
+
+def _is_reasoning_statically_unsupported(provider_name: str, model: str) -> bool:
+    """Règles statiques pour les couples (fournisseur, modèle) connus comme incompatibles."""
+    model_lower = model.lower()
+    return any(
+        provider_name == provider and model_lower.startswith(prefix)
+        for provider, prefix in _STATIC_UNSUPPORTED_REASONING_PREFIXES
+    )
+
+
+def _is_reasoning_param_http_400(exc: urllib.error.HTTPError, param_name: str) -> bool:
+    """Indique si une erreur HTTP 400 semble liée au paramètre de raisonnement envoyé."""
+    if exc.code != 400:
+        return False
+    detail = _extract_http_error_detail(exc).lower()
+    if not detail:
+        return False
+    return param_name.lower() in detail or (
+        param_name == "think" and "thinking" in detail
+    )
+
+
+def _detect_ollama_thinking_support(base_url: str, model: str) -> bool | None:
+    """Interroge POST /api/show d'Ollama pour savoir si le modèle expose la capacité `thinking`."""
+    from git_commit_release_notes_generator.ollama_client import llm
+
+    url = f"{base_url.rstrip('/')}/api/show"
+    req = urllib.request.Request(
+        url=url,
+        data=json.dumps({"model": model}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with llm._urlopen(req, timeout=3.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    capabilities = payload.get("capabilities") if isinstance(payload, dict) else None
+    if isinstance(capabilities, list):
+        return "thinking" in [str(c).lower() for c in capabilities]
+    return None
+
+
+def _detect_openrouter_reasoning_support(
+    base_url: str, headers: dict[str, str], model: str
+) -> bool | None:
+    """Interroge GET /models d'OpenRouter pour lire `supported_parameters` du modèle."""
+    from git_commit_release_notes_generator.ollama_client import llm
+
+    url = f"{base_url.rstrip('/')}/models"
+    req = urllib.request.Request(url=url, headers=headers, method="GET")
+    try:
+        with llm._urlopen(req, timeout=3.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        return None
+    model_lower = model.lower()
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        item_id = str(item.get("id", "")).lower()
+        if item_id == model_lower:
+            params = item.get("supported_parameters")
+            if isinstance(params, list):
+                params_lower = {str(p).lower() for p in params}
+                return "reasoning" in params_lower or "reasoning_effort" in params_lower
+            return None
+    return None
+
+
+def _should_send_reasoning_param(
+    provider_name: str,
+    model: str,
+    *,
+    base_url: str = "",
+    headers: dict[str, str] | None = None,
+) -> bool:
+    """Détermine s'il faut inclure reasoning_effort / think pour ce couple (provider, model).
+
+    Ordre de résolution :
+    1. Cache mémoire (détection dynamique précédente ou fallback HTTP 400).
+    2. Détection dynamique quand l'API l'expose (Ollama `/api/show`, OpenRouter `/models`).
+    3. Règles statiques connues comme incompatibles.
+    4. Par défaut, True (avec filet de sécurité HTTP 400 lors de l'appel).
+    """
+    cache_key = (provider_name, model.lower())
+    if cache_key in _REASONING_SUPPORT_CACHE:
+        return _REASONING_SUPPORT_CACHE[cache_key]
+
+    detected: bool | None = None
+    if provider_name == "ollama" and base_url:
+        detected = _detect_ollama_thinking_support(base_url, model)
+    elif provider_name == "openrouter" and base_url:
+        detected = _detect_openrouter_reasoning_support(base_url, headers or {}, model)
+
+    if detected is not None:
+        _REASONING_SUPPORT_CACHE[cache_key] = detected
+        return detected
+
+    if _is_reasoning_statically_unsupported(provider_name, model):
+        _REASONING_SUPPORT_CACHE[cache_key] = False
+        return False
+    return True
+
 
 def _detect_image_media_type(b64_data: str) -> str:
     """Déduit le type MIME d'une image encodée en base64 à partir de ses premiers octets."""
@@ -325,20 +471,39 @@ class OllamaProvider(LLMProvider):
             "options": {"num_ctx": llm.OLLAMA_NUM_CTX},
         }
         effort = config.get_reasoning_effort()
-        if effort == "off":
-            body["think"] = False
-        elif effort in ("low", "medium", "high", "max"):
-            body["think"] = effort
-        request = urllib.request.Request(
-            url=f"{base_url}/api/chat",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        if effort != "auto" and _should_send_reasoning_param(
+            self.name, model, base_url=base_url
+        ):
+            if effort == "off":
+                body["think"] = False
+            elif effort in ("low", "medium", "high", "max"):
+                body["think"] = effort
+
+        def _send_ollama(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+            req = urllib.request.Request(
+                url=f"{base_url}/api/chat",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with llm._urlopen(req, timeout=llm.OLLAMA_TIMEOUT_S) as response:
+                return llm._consume_chat_response(response, use_stream, tracker)
 
         try:
-            with llm._urlopen(request, timeout=llm.OLLAMA_TIMEOUT_S) as response:
-                final_payload, content = llm._consume_chat_response(response, use_stream, tracker)
+            try:
+                final_payload, content = _send_ollama(body)
+            except urllib.error.HTTPError as e:
+                if "think" in body and _is_reasoning_param_http_400(e, "think"):
+                    logger.warning(
+                        "Le modèle Ollama '%s' a rejeté le paramètre 'think' (HTTP 400) ; "
+                        "nouvelle tentative sans ce paramètre.",
+                        model,
+                    )
+                    _REASONING_SUPPORT_CACHE[(self.name, model.lower())] = False
+                    body.pop("think", None)
+                    final_payload, content = _send_ollama(body)
+                else:
+                    raise
         except urllib.error.HTTPError as e:
             if tracker is not None:
                 tracker.abort_active_call()
@@ -655,26 +820,50 @@ class OpenAICompatibleProvider(LLMProvider):
             "response_format": response_format,
         }
         effort = config.get_reasoning_effort()
-        if effort == "off":
-            body["reasoning_effort"] = "none"
-        elif effort in ("low", "medium", "high"):
-            body["reasoning_effort"] = effort
-        elif effort == "max":
-            body["reasoning_effort"] = "high"
+        headers = self._headers(api_key)
+        base_url = self._get_base_url()
+        if effort != "auto" and _should_send_reasoning_param(
+            self.name, model, base_url=base_url, headers=headers
+        ):
+            if effort == "off":
+                body["reasoning_effort"] = "none"
+            elif effort in ("low", "medium", "high"):
+                body["reasoning_effort"] = effort
+            elif effort == "max":
+                body["reasoning_effort"] = "high"
         if use_stream:
             body["stream_options"] = {"include_usage": True}
 
-        url = f"{self._get_base_url()}/chat/completions"
-        request = urllib.request.Request(
-            url=url,
-            data=json.dumps(body).encode("utf-8"),
-            headers=self._headers(api_key),
-            method="POST",
-        )
+        url = f"{base_url}/chat/completions"
+
+        def _send_openai(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+            req = urllib.request.Request(
+                url=url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with llm._urlopen(req, timeout=llm.OLLAMA_TIMEOUT_S) as response:
+                return self._consume_response(response, use_stream, tracker, model)
 
         try:
-            with llm._urlopen(request, timeout=llm.OLLAMA_TIMEOUT_S) as response:
-                metrics_payload, content = self._consume_response(response, use_stream, tracker, model)
+            try:
+                metrics_payload, content = _send_openai(body)
+            except urllib.error.HTTPError as e:
+                if "reasoning_effort" in body and _is_reasoning_param_http_400(
+                    e, "reasoning_effort"
+                ):
+                    logger.warning(
+                        "Le modèle %s '%s' a rejeté 'reasoning_effort' (HTTP 400) ; "
+                        "nouvelle tentative sans ce paramètre.",
+                        self.display_name,
+                        model,
+                    )
+                    _REASONING_SUPPORT_CACHE[(self.name, model.lower())] = False
+                    body.pop("reasoning_effort", None)
+                    metrics_payload, content = _send_openai(body)
+                else:
+                    raise
         except urllib.error.HTTPError as e:
             if tracker is not None:
                 tracker.abort_active_call()

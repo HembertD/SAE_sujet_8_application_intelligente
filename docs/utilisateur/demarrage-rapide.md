@@ -70,9 +70,17 @@ Pour consulter l’aide ou la version sans lancer l’interface :
 5. Appuyez sur `V` pour valider et créer le commit.
 6. Répondez `o` si vous souhaitez aussi pousser le commit vers le dépôt distant.
 
-![Proposition de commit générée](../assets/images/utilisateur/commit-proposition.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture d’une proposition de message de commit dans l’interface.*
+![Proposition de commit générée (CLI/TUI)](../assets/images/utilisateur/commit-proposition.png)
+
+*Capture d’une proposition de message de commit dans l’interface terminal.*
+
+**Interface graphique (GUI Wails)**
+
+![Proposition de commit générée (GUI Wails)](../assets/images/utilisateur/commit-proposition-GUI.png)
+
+*Capture d’une proposition de message de commit dans l’interface graphique Wails.*
 
 ## Et ensuite ?
 

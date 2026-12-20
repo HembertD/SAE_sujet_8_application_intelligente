@@ -3,7 +3,15 @@ package notifications
 import (
 	"testing"
 	"time"
+
+	"github.com/gen2brain/beeep"
 )
+
+func TestAppNameConfiguredForNotifications(t *testing.T) {
+	if beeep.AppName != AppName {
+		t.Fatalf("beeep.AppName attendu %q, obtenu %q", AppName, beeep.AppName)
+	}
+}
 
 func TestNotifySyncSuppressesSystemSenderInTestEnvironment(t *testing.T) {
 	t.Setenv("GITELLIGENCE_DISABLE_DESKTOP_NOTIFICATIONS", "true")

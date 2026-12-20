@@ -8,6 +8,7 @@ Ce module centralise le système de notifications de bureau multi-plateforme (Li
 
 ## Responsabilités
 
+- `AppName` (`"Gitelligence"`) : configuré dans `init()` via `beeep.AppName` pour afficher le nom de l'application dans les notifications système (Linux via `notify-send`/D-Bus, Windows via `AppID`, macOS via `terminal-notifier`) ;
 - `Notify` / `NotifySync` : diffusion asynchrone (goroutine) ou synchrone d'une notification système ;
 - `NotifySuccess` / `NotifyError` / `NotifyWarning` / `NotifyInfo` : notifications typées avec titres et icônes standardisés ;
 - `NotifyCommitGenerated` / `NotifyReleaseNotesGenerated` : notifications dédiées de fin d'inférence LLM ;

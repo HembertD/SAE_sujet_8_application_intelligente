@@ -169,6 +169,32 @@ func TestComponentsOverlayDiffSparklineMarkdownAndPalette(t *testing.T) {
 		}
 	}
 
+	// Régression #149 : un elapsedMs figé ne doit pas écraser le compteur live.
+	livePanel := stripANSI(components.RenderTelemetryPanel(
+		"Génération de la review",
+		models.GenerationProgress{Phase: "context", PromptTokens: 10514, ElapsedMs: 3800, Model: "qwen3:0.6b"},
+		9400*time.Millisecond,
+		nil,
+		5,
+		72,
+		st,
+	))
+	if !strings.Contains(livePanel, "9.4s") {
+		t.Errorf("RenderTelemetryPanel devrait afficher le compteur live 9.4s et non le ElapsedMs figé :\n%s", livePanel)
+	}
+	fallbackPanel := stripANSI(components.RenderTelemetryPanel(
+		"Génération de la review",
+		models.GenerationProgress{Phase: "context", PromptTokens: 10514, ElapsedMs: 3800, Model: "qwen3:0.6b"},
+		0,
+		nil,
+		5,
+		72,
+		st,
+	))
+	if !strings.Contains(fallbackPanel, "3.8s") {
+		t.Errorf("RenderTelemetryPanel devrait utiliser ElapsedMs en fallback quand elapsed <= 0 :\n%s", fallbackPanel)
+	}
+
 	// 4. Markdown
 	md := stripANSI(components.RenderMarkdown("# Titre\n- Élément **gras** avec `code`\n> Note", 60, st))
 	if !strings.Contains(md, "◆ Titre") || !strings.Contains(md, "▸ Élément gras") || !strings.Contains(md, "▎ Note") {

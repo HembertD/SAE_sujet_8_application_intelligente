@@ -8,5 +8,6 @@ Vérifie que les commandes de couverture suppriment les notifications système s
 
 ## Cas couverts
 
+- `TestAppNameConfiguredForNotifications` : vérifie que `beeep.AppName` est bien initialisé à `AppName` (`"Gitelligence"`).
 - `TestNotifySyncSuppressesSystemSenderInTestEnvironment` : vérifie que l'expéditeur système n'est pas appelé lorsque `GITELLIGENCE_DISABLE_DESKTOP_NOTIFICATIONS=true`.
 - `TestNotifySyncKeepsInjectedSenderInTestEnvironment` : vérifie qu'un expéditeur explicitement injecté reste utilisable malgré cette variable.

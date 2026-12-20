@@ -9,12 +9,19 @@ import (
 	"github.com/gen2brain/beeep"
 )
 
+// AppName est le nom d'application affiché dans les notifications système.
+const AppName = "Gitelligence"
+
 var (
 	notificationsEnabled = true
 	notifMutex           sync.RWMutex
 	notifySender         = beeep.Notify
 	customNotifySender   bool
 )
+
+func init() {
+	beeep.AppName = AppName
+}
 
 // SetNotificationsEnabled active ou désactive l'envoi de notifications de bureau.
 func SetNotificationsEnabled(enabled bool) {

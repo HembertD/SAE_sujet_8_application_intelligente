@@ -9,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pytest
 
-from git_commit_release_notes_generator.models import ConflictSection
-from git_commit_release_notes_generator.service.git_wrapper import (
+from backend_python.models import ConflictSection
+from backend_python.service.git_wrapper import (
     GitWrapper,
     GitWrapperError,
     _extract_docx_text,
@@ -636,7 +636,7 @@ def test_staged_diff_empty_file_multiple_renamed_docs_and_git_errors(tmp_path, m
 
     # _try_build_document_diff quand l'extracteur renvoie vide + diff_text vide avec fichier staged
     from unittest.mock import patch as _patch
-    from git_commit_release_notes_generator.models import DiffFile
+    from backend_python.models import DiffFile
     (repo_dir / "blank.pdf").write_bytes(b"fake")
     _run_git(["add", "blank.pdf"], repo_dir)
     monkeypatch.setattr(wrapper, "_read_staged_blob_bytes", lambda _p: b"")

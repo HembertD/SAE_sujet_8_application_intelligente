@@ -17,11 +17,11 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 from git import Repo
-from git_commit_release_notes_generator.models import CommitMessage, ConflictResolution, DiffFile
-from git_commit_release_notes_generator.ollama_client.exceptions import ConflictResolutionError
-from git_commit_release_notes_generator.service.git_wrapper import CommitInfo, ImageChange
-import git_commit_release_notes_generator.service.core as core
-from git_commit_release_notes_generator.service.core import (
+from backend_python.models import CommitMessage, ConflictResolution, DiffFile
+from backend_python.ollama_client.exceptions import ConflictResolutionError
+from backend_python.service.git_wrapper import CommitInfo, ImageChange
+import backend_python.service.core as core
+from backend_python.service.core import (
     action_apply_commit,
     action_diff,
     action_generate_commit,
@@ -82,7 +82,7 @@ def test_action_diff_structure():
 
 def test_action_generate_commit_no_staged_files():
     # Sur le dépôt principal où rien n'est staged (ou via mock)
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=[]):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=[]):
         result = core.action_generate_commit(str(ROOT))
         assert result["success"] is False
         assert "error" in result
@@ -99,10 +99,10 @@ def test_action_generate_commit_success():
         body="Permet d'effectuer des additions simples.",
     )
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
-        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
-            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-                with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=fake_commit):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+        with patch("backend_python.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
+            with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("backend_python.service.core.generate_commit_message", return_value=fake_commit):
                     result = core.action_generate_commit(str(ROOT))
 
                     assert result["success"] is True
@@ -125,11 +125,11 @@ def test_action_generate_commit_includes_image_description():
 
     staged_binary = [DiffFile(path="photo.png", status="A", added=0, removed=0, is_binary=True, patch="")]
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=staged_binary):
-        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[fake_image]):
-            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-                with patch("git_commit_release_notes_generator.service.core.describe_image_change", return_value="Un éléphant dans la savane.") as mock_describe:
-                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=_fake_generate):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=staged_binary):
+        with patch("backend_python.service.core.GitWrapper.get_staged_image_changes", return_value=[fake_image]):
+            with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("backend_python.service.core.describe_image_change", return_value="Un éléphant dans la savane.") as mock_describe:
+                    with patch("backend_python.service.core.generate_commit_message", side_effect=_fake_generate):
                         result = core.action_generate_commit(str(ROOT))
 
     assert result["success"] is True
@@ -154,11 +154,11 @@ def test_action_generate_commit_keeps_image_as_binary_on_description_failure():
         captured_diff_files["value"] = diff_files
         return fake_commit
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_text_diff):
-        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[fake_image]):
-            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-                with patch("git_commit_release_notes_generator.service.core.describe_image_change", side_effect=Exception("vision indisponible")):
-                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=_fake_generate):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=fake_text_diff):
+        with patch("backend_python.service.core.GitWrapper.get_staged_image_changes", return_value=[fake_image]):
+            with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("backend_python.service.core.describe_image_change", side_effect=Exception("vision indisponible")):
+                    with patch("backend_python.service.core.generate_commit_message", side_effect=_fake_generate):
                         result = core.action_generate_commit(str(ROOT))
 
     assert result["success"] is True
@@ -178,10 +178,10 @@ def test_action_generate_commit_accepts_opaque_binary_only():
         captured_diff_files["value"] = diff_files
         return fake_commit
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=staged):
-        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
-            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-                with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=_fake_generate):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=staged):
+        with patch("backend_python.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
+            with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("backend_python.service.core.generate_commit_message", side_effect=_fake_generate):
                     result = core.action_generate_commit(str(ROOT))
 
     assert result["success"] is True
@@ -195,9 +195,9 @@ def test_action_generate_commit_ollama_unreachable():
     ]
     unreachable_msg = "Serveur Ollama non joignable à http://localhost:11434 : connection refused"
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
-        with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(False, unreachable_msg)):
-            with patch("git_commit_release_notes_generator.service.core.generate_commit_message") as mock_generate:
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+        with patch("backend_python.service.core.check_ollama_reachable", return_value=(False, unreachable_msg)):
+            with patch("backend_python.service.core.generate_commit_message") as mock_generate:
                 result = core.action_generate_commit(str(ROOT))
 
                 assert result["success"] is False
@@ -211,9 +211,9 @@ def test_action_generate_commit_network_error_fails_fast():
     fake_diff = [
         DiffFile(path="calc.py", status="M", added=5, removed=1, is_binary=False, patch="+def add(a, b): return a + b")
     ]
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
         with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connection refused")):
-            with patch("git_commit_release_notes_generator.service.core.generate_commit_message") as mock_generate:
+            with patch("backend_python.service.core.generate_commit_message") as mock_generate:
                 result = core.action_generate_commit(str(ROOT))
 
                 assert result["success"] is False
@@ -231,7 +231,7 @@ def test_action_apply_commit_validation():
 
 
 def test_action_apply_commit_success():
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.commit", return_value="abc1234"):
+    with patch("backend_python.service.core.GitWrapper.commit", return_value="abc1234"):
         result = core.action_apply_commit(str(ROOT), message="feat: test commit")
         assert result["success"] is True
         assert result["sha"] == "abc1234"
@@ -251,9 +251,9 @@ def test_action_release_notes_success():
     ]
     fake_markdown = "# Release Notes (v0.1.0 ➔ v1.0.0)\n\n### 🚀 Nouveautés (Features)\n- login OAuth2\n"
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_commits_between_tags", return_value=mock_commits):
-        with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-            with patch("git_commit_release_notes_generator.service.core.generate_release_notes", return_value=fake_markdown):
+    with patch("backend_python.service.core.GitWrapper.get_commits_between_tags", return_value=mock_commits):
+        with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+            with patch("backend_python.service.core.generate_release_notes", return_value=fake_markdown):
                 result = core.action_release_notes(str(ROOT), from_tag="v0.1.0", to_tag="v1.0.0")
 
                 assert result["success"] is True
@@ -272,8 +272,8 @@ def test_action_release_notes_fails_honestly_when_llm_call_errors():
         CommitInfo(sha="9g0h1i2", message="docs: mise à jour du guide d'architecture", author="Enzo", date="2026-09-22"),
     ]
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_commits_between_tags", return_value=mock_commits):
-        with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+    with patch("backend_python.service.core.GitWrapper.get_commits_between_tags", return_value=mock_commits):
+        with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
             with patch("urllib.request.urlopen", side_effect=Exception("Ollama chat error")):
                 result = core.action_release_notes(str(ROOT), from_tag="v0.1.0", to_tag="v1.0.0")
 
@@ -292,8 +292,8 @@ def test_action_release_notes_ollama_unreachable():
     ]
     unreachable_msg = "Serveur Ollama non joignable à http://localhost:11434 : connection refused"
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_commits_between_tags", return_value=mock_commits):
-        with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(False, unreachable_msg)):
+    with patch("backend_python.service.core.GitWrapper.get_commits_between_tags", return_value=mock_commits):
+        with patch("backend_python.service.core.check_ollama_reachable", return_value=(False, unreachable_msg)):
             result = core.action_release_notes(str(ROOT), from_tag="v0.1.0", to_tag="v1.0.0")
 
             assert result["success"] is False
@@ -303,7 +303,7 @@ def test_action_release_notes_ollama_unreachable():
 
 
 def test_action_release_notes_empty():
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_commits_between_tags", return_value=[]):
+    with patch("backend_python.service.core.GitWrapper.get_commits_between_tags", return_value=[]):
         result = core.action_release_notes(str(ROOT), from_tag="v1.0.0", to_tag="v1.0.0")
         assert result["success"] is True
         assert result["commit_count"] == 0
@@ -314,7 +314,7 @@ def test_unknown_action_exits_zero_with_error_json():
     """Le process doit sortir en code 0 : le Go ignore stdout si le code != 0,
     donc l'erreur "action inconnue" ne doit jamais faire echouer le process."""
     result = subprocess.run(
-        [sys.executable, "-m", "git_commit_release_notes_generator.service.core", "--action", "bogus"],
+        [sys.executable, "-m", "backend_python.service.core", "--action", "bogus"],
         cwd=str(ROOT / "src"),
         capture_output=True,
         text=True,
@@ -330,7 +330,7 @@ def test_stdout_is_utf8_even_when_piped():
     """Le Go lit stdout en UTF-8 : sous Windows, un pipe est en cp1252 par défaut
     et les accents arrivaient en "�" dans l'interface."""
     result = subprocess.run(
-        [sys.executable, "-m", "git_commit_release_notes_generator.service.core", "--action", "résumé"],
+        [sys.executable, "-m", "backend_python.service.core", "--action", "résumé"],
         cwd=str(ROOT / "src"),
         capture_output=True,
     )
@@ -401,8 +401,8 @@ def test_action_resolve_conflict_proposes_without_writing(tmp_path):
     repo = _make_merge_conflict(tmp_path)
     before = (repo / "calc.py").read_bytes()
 
-    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-        with patch("git_commit_release_notes_generator.service.core.suggest_conflict_resolution", side_effect=_fake_resolution):
+    with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+        with patch("backend_python.service.core.suggest_conflict_resolution", side_effect=_fake_resolution):
             result = core.action_resolve_conflict(str(repo), file_path="calc.py")
 
     assert result["success"] is True
@@ -416,7 +416,7 @@ def test_action_resolve_conflict_proposes_without_writing(tmp_path):
 
 def test_action_resolve_conflict_streams_progress_and_returns_metrics(tmp_path):
     """Avec stream_callback, la résolution émet sa progression et ses métriques (#112)."""
-    from git_commit_release_notes_generator import config
+    from backend_python import config
 
     repo = _make_merge_conflict(tmp_path)
     events: list[dict] = []
@@ -435,9 +435,9 @@ def test_action_resolve_conflict_streams_progress_and_returns_metrics(tmp_path):
 def test_action_resolve_conflict_failure_still_returns_metrics(tmp_path):
     repo = _make_merge_conflict(tmp_path)
 
-    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+    with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
         with patch(
-            "git_commit_release_notes_generator.service.core.suggest_conflict_resolution",
+            "backend_python.service.core.suggest_conflict_resolution",
             side_effect=RuntimeError("panne"),
         ):
             result = core.action_resolve_conflict(str(repo), file_path="calc.py")
@@ -465,9 +465,9 @@ def test_action_resolve_conflict_requires_file():
 def test_action_resolve_conflict_reports_llm_failure(tmp_path):
     repo = _make_merge_conflict(tmp_path)
 
-    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
+    with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
         with patch(
-            "git_commit_release_notes_generator.service.core.suggest_conflict_resolution",
+            "backend_python.service.core.suggest_conflict_resolution",
             side_effect=ConflictResolutionError("marqueurs restants après retry"),
         ):
             result = core.action_resolve_conflict(str(repo), file_path="calc.py")
@@ -479,8 +479,8 @@ def test_action_resolve_conflict_reports_llm_failure(tmp_path):
 def test_action_resolve_conflict_ollama_unreachable(tmp_path):
     repo = _make_merge_conflict(tmp_path)
 
-    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(False, "Serveur Ollama injoignable")):
-        with patch("git_commit_release_notes_generator.service.core.suggest_conflict_resolution") as mock_resolve:
+    with patch("backend_python.service.core.check_ollama_reachable", return_value=(False, "Serveur Ollama injoignable")):
+        with patch("backend_python.service.core.suggest_conflict_resolution") as mock_resolve:
             result = core.action_resolve_conflict(str(repo), file_path="calc.py")
 
     assert result["success"] is False
@@ -557,7 +557,7 @@ def test_action_commits_success():
         CommitInfo(sha="02b90a2", message="fix(cli): fiabiliser la saisie", author="Maxence", date="2026-10-16", tag="HEAD"),
         CommitInfo(sha="76f5c21", message="feat(cli): masquer le bouton", author="Maxence", date="2026-10-16"),
     ]
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_recent_commits", return_value=mock_commits):
+    with patch("backend_python.service.core.GitWrapper.get_recent_commits", return_value=mock_commits):
         result = core.action_commits(str(ROOT), limit=10)
         assert result["success"] is True
         assert len(result["commits"]) == 2
@@ -567,7 +567,7 @@ def test_action_commits_success():
 
 
 def test_action_commits_error():
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_recent_commits", side_effect=Exception("Git repository unreadable")):
+    with patch("backend_python.service.core.GitWrapper.get_recent_commits", side_effect=Exception("Git repository unreadable")):
         result = core.action_commits(str(ROOT))
         assert result["success"] is False
         assert "Git repository unreadable" in result["error"]
@@ -640,16 +640,16 @@ def test_core_error_paths_on_non_git_and_exceptions(tmp_path):
     # action_generate_commit avec image absente de diff_files + exception inattendue
     fake_diff = [DiffFile(path="code.py", status="M", added=1, removed=0, patch="+x")]
     extra_img = ImageChange(path="absent.png", status="A", old_bytes=None, new_bytes=b"\x89PNG")
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
-        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[extra_img]):
-            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-                with patch("git_commit_release_notes_generator.service.core.describe_image_change", return_value="img desc"):
-                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=CommitMessage("feat", None, "ok", None)) as spy_gen:
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+        with patch("backend_python.service.core.GitWrapper.get_staged_image_changes", return_value=[extra_img]):
+            with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("backend_python.service.core.describe_image_change", return_value="img desc"):
+                    with patch("backend_python.service.core.generate_commit_message", return_value=CommitMessage("feat", None, "ok", None)) as spy_gen:
                         res = core.action_generate_commit(str(ROOT))
                         assert res["success"] is True
                         assert any(df.path == "absent.png" for df in spy_gen.call_args.args[0])
 
-                    with patch("git_commit_release_notes_generator.service.core.generate_commit_message", side_effect=RuntimeError("boom")):
+                    with patch("backend_python.service.core.generate_commit_message", side_effect=RuntimeError("boom")):
                         res_boom = core.action_generate_commit(str(ROOT))
                         assert res_boom["success"] is False
                         assert "boom" in res_boom["error"]
@@ -682,14 +682,14 @@ def test_action_push_success_and_failure_with_bare_remote(tmp_path):
 
 
 def test_action_release_notes_default_tags_and_conflict_edge_cases(tmp_path):
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_commits_between_tags", return_value=[]):
+    with patch("backend_python.service.core.GitWrapper.get_commits_between_tags", return_value=[]):
         rn = core.action_release_notes(str(ROOT), from_tag="", to_tag="")
         assert rn["success"] is True
         assert rn["from_tag"] == "v0.1.0"
         assert rn["to_tag"] == "HEAD"
 
     # action_resolve_conflict sur conflit tronqué et erreur inattendue
-    from git_commit_release_notes_generator.models import ConflictFile, ConflictSection
+    from backend_python.models import ConflictFile, ConflictSection
 
     repo = _make_merge_conflict(tmp_path)
     trunc_cf = ConflictFile(
@@ -699,13 +699,13 @@ def test_action_release_notes_default_tags_and_conflict_edge_cases(tmp_path):
         truncated=True,
         sections=[ConflictSection(file_path="calc.py", ours="a", theirs="b")],
     )
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_conflict_files", return_value=[trunc_cf]):
+    with patch("backend_python.service.core.GitWrapper.get_conflict_files", return_value=[trunc_cf]):
         res_trunc = core.action_resolve_conflict(str(repo), file_path="calc.py")
         assert res_trunc["success"] is False
         assert "volumineux" in res_trunc["error"]
 
-    with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-        with patch("git_commit_release_notes_generator.service.core.suggest_conflict_resolution", side_effect=RuntimeError("unexpected")):
+    with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+        with patch("backend_python.service.core.suggest_conflict_resolution", side_effect=RuntimeError("unexpected")):
             res_unexp = core.action_resolve_conflict(str(repo), file_path="calc.py")
             assert res_unexp["success"] is False
             assert "unexpected" in res_unexp["error"]
@@ -743,10 +743,10 @@ def test_action_generate_commit_includes_metrics():
         body="Permet d'effectuer des additions simples.",
     )
 
-    with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
-        with patch("git_commit_release_notes_generator.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
-            with patch("git_commit_release_notes_generator.service.core.check_ollama_reachable", return_value=(True, None)):
-                with patch("git_commit_release_notes_generator.service.core.generate_commit_message", return_value=fake_commit):
+    with patch("backend_python.service.core.GitWrapper.get_staged_diff", return_value=fake_diff):
+        with patch("backend_python.service.core.GitWrapper.get_staged_image_changes", return_value=[]):
+            with patch("backend_python.service.core.check_ollama_reachable", return_value=(True, None)):
+                with patch("backend_python.service.core.generate_commit_message", return_value=fake_commit):
                     result = core.action_generate_commit(str(ROOT))
 
     assert result["success"] is True
@@ -779,7 +779,7 @@ def test_core_stream_cli_emits_ndjson_progress_and_result(tmp_path):
         [
             sys.executable,
             "-m",
-            "git_commit_release_notes_generator.service.core",
+            "backend_python.service.core",
             "--action",
             "generate-commit",
             "--repo",

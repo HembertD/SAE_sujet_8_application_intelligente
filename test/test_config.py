@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from git_commit_release_notes_generator import config
+from backend_python import config
 
 
 def _reload_with_env(monkeypatch, tmp_path: Path, env_content: str):

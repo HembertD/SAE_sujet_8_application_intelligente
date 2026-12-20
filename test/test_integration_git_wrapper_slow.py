@@ -17,8 +17,8 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from git_commit_release_notes_generator.ollama_client.llm import generate_commit_message
-from git_commit_release_notes_generator.service.git_wrapper import GitWrapper
+from backend_python.ollama_client.llm import generate_commit_message
+from backend_python.service.git_wrapper import GitWrapper
 from test.e2e.repo_factory import init_git_repo
 
 SCENARIOS: dict[str, tuple[str, str]] = {

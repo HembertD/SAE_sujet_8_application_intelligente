@@ -1,328 +1,174 @@
-# Gitelligence - Application intelligente
-
-## Présentation
-
-```
-L'objectif de ce projet est de développer Gitelligence, un outil en ligne de commande (CLI) ou une interface graphique locale capable d'automatiser la rédaction des messages de commit et la génération de notes de version (release notes).
-Les développeurs négligent souvent la qualité des messages de commit, ce qui rend l'historique du projet difficile à lire et la génération de changelogs fastidieuse. Gitelligence analyse les différences de code (git diff) pour déléguer cette tâche sémantique à un LLM.
-```
-
-## Fonctionnalités principales :
-```
-Analyse de code : exécution et parsing de la commande git diff pour extraire les modifications locales avant le commit.
-Génération structurée : utilisation de gemma4:26b avec un prompt strict pour générer un message respectant la norme Conventional Commits (ex. feat: ajout du bouton de connexion).
-Synthèse de version : extraction de l'historique entre deux tags Git et génération d'un changelog organisé par catégories (Corrections, Nouveautés, Régressions) au format Markdown.
-Sécurité : filtrage pour exclure les fichiers binaires ou les données sensibles (clés d'API) avant l'envoi au modèle.
-```
-## Auteurs du sujet
-
-- Rémi Cozot
-- Rémi Synave
-
-## Membres du projet
-
-- Dorian HEMBERT
-- Enzo CIUFFA
-- Maxence LAURENCE
-
-## Documentation utilisateur & prise en main
-
-La documentation utilisateur est la documentation prioritaire du projet :
-
-- **[Démarrage rapide](docs/utilisateur/demarrage-rapide.md)** : installer et lancer Gitelligence en quelques minutes ;
-- **[Tutoriel complet](docs/index.md)** : accueil de la documentation utilisateur ;
-- **[PDF utilisateur](documentation.pdf)** : guide complet au format PDF, sans documentation technique.
-
-La documentation technique reste disponible séparément dans la seconde partie du site MkDocs.
-
-
-### Démarrage rapide :
-
-1. **Configuration d'environnement :**
-   Copiez le fichier modèle à la racine du projet :
-   ```bash
-   cp .env.exemple .env
-   ```
-   Ajustez au besoin l'URL du serveur Ollama (`OLLAMA_BASE_URL`), le modèle (`OLLAMA_MODEL`) ou le timeout (`OLLAMA_TIMEOUT_S`).
-
-2. **Initialisation de l'environnement Python :**
-   Le backend Python a besoin d'un interpréteur dédié avec ses dépendances d'exécution (`requirements.txt`). Créez l'environnement virtuel autonome du projet :
-   ```bash
-   # Windows
-   python scripts/setup_python_env.py
-   # Linux / macOS (la commande "python" n'existe souvent pas, seulement "python3")
-   python3 scripts/setup_python_env.py
-   ```
-   Cela crée `.venv/` à la racine du projet et y installe les dépendances d'exécution. C'est l'étape standard attendue par le CLI Go : sans elle (et sans `PYTHON_BIN` renseigné dans le `.env`), le CLI refuse de démarrer et affiche un message guidé pour corriger la situation.
-
-   > [!NOTE]
-   > Pour utiliser un interpréteur déjà existant (CI, conteneur, venv personnel) plutôt que ce `.venv` dédié, renseignez `PYTHON_BIN` dans le `.env` à la place de cette étape (ex : `PYTHON_BIN=C:\chemin\vers\python.exe` sous Windows, `PYTHON_BIN=/chemin/vers/python3` sous Linux).
-
-   > [!NOTE]
-   > **Contributeurs** : ajoutez `--dev` (`python scripts/setup_python_env.py --dev`) pour installer aussi `requirements-dev.txt` (tests, couverture et documentation).
-
-3. **Compilation du CLI :**
-   ```bash
-   cd src/cli && go build -o git-generator .
-   ```
-
-4. **Exécution :**
-   ```bash
-   # Lancement standard (utilise les paramètres du .env à la racine) :
-   ./git-generator
-
-   # Afficher l'aide intégrée ou la version :
-   ./git-generator --help
-   ./git-generator --version
-
-   # Lancement en mode développeur (débloque la modification des mocks dans la configuration) :
-   ./git-generator --dev
-
-   # Lancement en forçant la simulation de l'interface (mode démo, requiert --dev) :
-   ./git-generator --dev --mockInterface
-
-   # Lancement en forçant la simulation de l'IA (hors-ligne sans Ollama, requiert --dev) :
-   ./git-generator --dev --mockIA
-
-   # Lancement en ciblant un autre dépôt Git :
-   ./git-generator --repo /chemin/vers/un/autre/projet
-   ```
-
-   **Options disponibles :**
-   - `-h`, `--help` : affiche l’aide intégrée et quitte avec le code `0`, sans lancer Python ni l’interface.
-   - `-v`, `--version` : affiche la version de Gitelligence et quitte avec le code `0`.
-   - `--repo <chemin>` : dépôt Git cible à analyser (par défaut `.`).
-   - `--dev` : active le mode développement (autorise les flags de simulation en CLI et la modification des options de mock dans l'interface de configuration).
-   - `--mockInterface` : force la simulation complète de l'interface en mode démo (requiert obligatoirement `--dev`).
-   - `--mockIA` : force la simulation de l'IA hors-ligne sans serveur Ollama (requiert obligatoirement `--dev`).
-   - `--docker-llm` : force l’utilisation du serveur Ollama local lancé via Docker.
-   - `--python-bin <chemin>` : interpréteur Python explicite (surcharge le `.env` et le `.venv`).
-   - `--model <nom>` : modèle Ollama pour la session, sans modifier le `.env` (vérifié au démarrage).
-   - `--app-dir <chemin>` : racine de l'application Gitelligence (contenant le code et le `.env`). Détectée automatiquement dans 99% des cas pour garantir l'isolation complète du `.env`.
-
-   > [!CAUTION]
-   > L'utilisation de `--mockInterface` ou `--mockIA` sans le flag `--dev` lève une erreur bloquante et interrompt immédiatement l'exécution.
-
-5. **Exécution des tests :**
-   Tous les tests sont centralisés dans le dossier `test/`. Installez d'abord les dépendances de développement (`requirements-dev.txt`) dans l'environnement utilisé :
-   ```bash
-   .venv/bin/python -m pip install -r requirements-dev.txt
-   # Windows : .venv\Scripts\python -m pip install -r requirements-dev.txt
-   ```
-   - **Tests Python rapides (backend & wrapper Git)** :
-     ```bash
-     pytest
-     ```
-     `pytest.ini` exclut par défaut les tests `slow` (réseau) et `e2e` (compilation Go + PTY, plus lents). Utilisez `pytest -m e2e` ou `make test-e2e` pour la suite E2E complète.
-   - **Tests Go (CLI, bridge & mock)** :
-     ```bash
-     cd test/cli && go test -v ./...
-     ```
-
-   > [!NOTE]
-   > Le `Makefile` est écrit pour un shell Unix (`rm -rf`, tests `[ -x ]`). Sous Windows, exécutez `make` depuis Git Bash ou WSL, ou utilisez directement les commandes Python/Go équivalentes. Les données de couverture Go sont stockées dans `.tmp/gitelligence-gocov/` à la racine du projet.
-
-6. **Serveur Ollama local via Docker (optionnel) :**
-   Pour utiliser un serveur Ollama local déployé avec Docker Compose plutôt que le serveur distant de l'IUT, tout peut se faire depuis le TUI :
-   1. lancez l'application ;
-   2. ouvrez **Configuration** : l'écran affiche deux informations distinctes :
-      - `LLM via Docker` : le mode utilisé par l'application (`USE_DOCKER_LLM`) ;
-      - `Conteneur Docker` : l'état réel du conteneur Ollama (`En cours`, `Arrêté` ou `Indisponible`) ;
-   3. appuyez sur **`[D]`** : le mode Docker est activé et le conteneur est construit/démarré automatiquement (`docker compose up -d --build`). Un second appui sur `[D]` désactive le mode et arrête le conteneur.
-
-   Le backend Python communique alors avec `http://localhost:11434`. L'option `[M]` reste disponible pour modifier les autres paramètres. Le démarrage manuel reste possible :
-   ```bash
-   # Construire et lancer le conteneur Ollama (modèle défini par OLLAMA_MODEL, gemma4:26b par défaut)
-   docker compose up -d --build
-   ```
-
-   Le modèle téléchargé est celui de `OLLAMA_MODEL` dans le `.env` (par défaut `gemma4:26b`, le modèle de référence du serveur IUT). Pour un mode Docker local sur une machine limitée en RAM, utiliser par exemple `gemma4:12b` (~8 Go) dans le `.env`. Le premier lancement peut être long ; suivez la progression avec `docker compose logs -f ollama`.
-
-   Si le conteneur s'arrête juste après le démarrage, l'écran Configuration affiche `LLM Docker activé mais conteneur arrêté` avec le modèle configuré et la commande de logs. Vérifiez que `OLLAMA_MODEL` correspond à un modèle existant : par exemple `smollm:135` n'existe pas (utiliser `smollm:135m`), tandis que `gemma4:12b` et `gemma4:26b` sont valides.
-
-   Pour activer le GPU NVIDIA (si `nvidia-container-toolkit` est installé) :
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
-   ```
-
-   Pour revenir au serveur distant de l'IUT, appuyez sur `[D]` dans l'écran Configuration ou exécutez manuellement :
-   ```bash
-   docker compose down
-   ```
-   
-   Documentation détaillée :
-   - [docs/doc_src_files/docker-compose.md](docs/doc_src_files/docker-compose.md) : orchestration du serveur Ollama
-   - [docs/doc_src_files/Dockerfile.md](docs/doc_src_files/Dockerfile.md) : image Docker du serveur Ollama
-   - [docs/doc_src_files/entrypoint.md](docs/doc_src_files/entrypoint.md) : script d'initialisation du conteneur
-
-
-## Technologies
-
-- Go pour le frontend / CLI
-- Python pour le backend et la logique métier
-- Git pour la gestion des changements
-- MkDocs pour la documentation web
-- Pandoc pour la génération du PDF de documentation
-- GitHub Actions pour la CI/CD
-
-## Documentation du dépôt
-
-- [Documentation utilisateur (PDF)](documentation.pdf)
-
-### Génération du PDF avant commit
-
-Le PDF est régénéré lors d'un commit qui modifie la documentation MkDocs, puis ajouté au même commit. Pour activer le hook dans votre clone :
-
-```bash
-# Windows : python -m pip install -r requirements.txt
-python3 -m pip install -r requirements.txt
-./scripts/install_git_hooks.sh
-```
-
-Le hook utilise le `.venv` du projet s'il existe, sinon `python` sous Windows et `python3` ailleurs.
-
-Pandoc et XeLaTeX doivent également être installés. Sur Ubuntu/Debian :
-
-```bash
-sudo apt-get install pandoc texlive-xetex texlive-latex-recommended texlive-fonts-recommended lmodern
-```
-
-Le projet contient plusieurs niveaux de documentation, répartis selon leur objectif.
-
-### 1. Documentation générale et architecture
-
-- [doc_architecture.md](doc_architecture.md) : architecture documentaire du projet et règle de correspondance entre le code et la documentation
-- [docs/index.md](docs/index.md) : accueil de la documentation utilisateur
-
-### 2. Documentation utilisateur (prioritaire)
-
-La documentation utilisateur est réunie dans [docs/utilisateur](docs/utilisateur) :
-
-- [Démarrage rapide](docs/utilisateur/demarrage-rapide.md)
-- [Installation](docs/utilisateur/installation.md)
-- [Configuration](docs/utilisateur/configuration.md)
-- [Prise en main](docs/utilisateur/prise-en-main.md)
-- [Générer un message de commit](docs/utilisateur/generer-un-commit.md)
-- [Générer des release notes](docs/utilisateur/generer-des-release-notes.md)
-- [Conflits Git](docs/utilisateur/conflits-git.md)
-- [Ollama et Docker](docs/utilisateur/ollama-et-docker.md)
-- [Dépannage](docs/utilisateur/depannage.md)
-
-Les captures d’écran sont stockées dans `docs/assets/images/utilisateur/`.
-
-### 3. Documentation technique du code source
-
-La documentation technique du code est dans le dossier :
-
-- [docs/doc_src_files](docs/doc_src_files)
-
-Elle suit la même arborescence que le dossier source :
-
-- [src](src)
-- [docs/doc_src_files](docs/doc_src_files)
-
-Exemples :
-
-- [src/git_commit_release_notes_generator/config.py](src/git_commit_release_notes_generator/config.py)
-- [docs/doc_src_files/git_commit_release_notes_generator/config.md](docs/doc_src_files/git_commit_release_notes_generator/config.md)
-
-### 4. Documentation des tests
-
-La documentation des tests et cas de validation est dans :
-
-- [docs/doc_test_files](docs/doc_test_files)
-
-Elle correspond aux fichiers du dossier tests :
-
-- [test](test)
-- [docs/doc_test_files](docs/doc_test_files)
-
-### 5. Suivi de projet et sprints
-
-La documentation de suivi est dans :
-
-- [docs/monitoring](docs/monitoring)
-
-Elle contient les comptes-rendus de sprint et le suivi d’avancement du projet.
-
-### 6. CI, déploiement et documentation opérationnelle
-
-- [docs/deploiement_documentation.md](docs/deploiement_documentation.md) : documentation du déploiement de la doc
-- [docs/deploiement_tests_workflows.md](docs/deploiement_tests_workflows.md) : documentation de la CI / tests GitHub Actions
-- [docs/explication_go_cli.md](docs/explication_go_cli.md) : explication du CLI Go
-- [docs/doc_src_files/docker-compose.md](docs/doc_src_files/docker-compose.md) : serveur Ollama local via Docker
-- [docs/doc_src_files/Dockerfile.md](docs/doc_src_files/Dockerfile.md) : image Docker du serveur Ollama
-
-### 7. Documentation générée en PDF
-
-Le PDF est produit automatiquement via GitHub Actions à partir de la section « Documentation utilisateur » de `mkdocs.yml`. Il est généré sur les branches principales lors des push et des pull requests.
-
-La sortie attendue est un document unique contenant **uniquement la documentation utilisateur**, avec couverture, date, version et table des matières. La documentation miroir technique n’y est plus incluse.
-
-## Arborescence principale
-
 ```text
-.
-├── README.md
-├── contributing.md
-├── doc_architecture.md
-├── mkdocs.yml
-├── pytest.ini
-├── requirements.txt
-├── requirements-dev.txt
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-├── src/
-│   └── cli/
-│   └── git_commit_release_notes_generator/
-├── test/
-├── docs/
-│   ├── index.md
-│   ├── utilisateur/
-│   ├── assets/images/utilisateur/
-│   ├── deploiement_documentation.md
-│   ├── deploiement_tests_workflows.md
-│   ├── explication_go_cli.md
-│   ├── monitoring/
-│   ├── doc_src_files/
-│   └── doc_test_files/
-├── scripts/
-│   └── run_metrics.py
-└── .gitignore
+▄▀▀▀ ▀ ▀█▀ █▀▀ █   █   ▀ ▄▀▀▀ █▀▀ █▄ █ ▄▀▀ █▀▀
+█ ▀█ █  █  ██▄ █   █   █ █ ▀█ ██▄ █ ▀█ █   ██▄
+▀▄▄▀ ▀  ▀  ▀▀▀ ▀▀▀ ▀▀▀ ▀ ▀▄▄▀ ▀▀▀ ▀  ▀ ▀▀▀ ▀▀▀   Workbench Git & IA locale
 ```
 
-voir plus dans le fichier [doc_architecture.md](doc_architecture.md)
+<div align="center">
 
-## Règle de documentation
+# Gitelligence
 
-La documentation suit cette convention :
+**Application intelligente (CLI/TUI et interface graphique) qui automatise vos workflows Git grâce à un LLM local (Ollama) ou distant (OpenAI, Anthropic, Gemini, etc.).**
 
-- la documentation utilisateur est dans [docs/utilisateur](docs/utilisateur) et constitue la documentation prioritaire
-- le code applicatif est dans [src](src)
-- la documentation technique correspondante est dans [docs/doc_src_files](docs/doc_src_files)
-- les tests sont dans [test](test)
-- leur documentation correspondante est dans [docs/doc_test_files](docs/doc_test_files)
-- le suivi projet est dans [docs/monitoring](docs/monitoring)
-- la documentation de déploiement et CI est dans [docs](docs)
+<p>
+  <a href="https://hembertd.github.io/SAE_sujet_8_application_intelligente/">
+    <img src="https://img.shields.io/badge/Documentation-MkDocs-526CFE?style=flat&logo=materialformkdocs&logoColor=white" alt="Documentation" />
+  </a>
+  <a href="https://github.com/HembertD/SAE_sujet_8_application_intelligente/releases">
+    <img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Releases-2ea44f?style=flat&logo=github&logoColor=white" alt="Télécharger" />
+  </a>
+  <a href="https://github.com/MaxenceLAURENCE">
+    <img src="https://img.shields.io/badge/GitHub-Maxence-181717?style=flat&logo=github&logoColor=white" alt="Maxence" />
+  </a>
+  <a href="https://github.com/Fr0st16">
+    <img src="https://img.shields.io/badge/GitHub-Enzo-181717?style=flat&logo=github&logoColor=white" alt="Enzo" />
+  </a>
+  <a href="https://github.com/HembertD">
+    <img src="https://img.shields.io/badge/GitHub-Dorian-181717?style=flat&logo=github&logoColor=white" alt="Dorian" />
+  </a>
+</p>
 
-## Liens utiles
+</div>
 
-- [Documentation MkDocs](docs/index.md)
-- [Architecture de documentation](doc_architecture.md)
-- [Déploiement de la documentation](docs/deploiement_documentation.md)
-- [Tests automatisés](docs/deploiement_tests_workflows.md)
-- [Serveur Ollama local via Docker](docs/doc_src_files/docker-compose.md)
-- [Projet GitHub](https://github.com/hembertd/SAE_sujet_8_application_intelligente)
+## Fonctionnalités principales
 
-## Trello
+- **Messages de commit intelligents** : analyse du `git diff` staged et génération de messages respectant **Conventional Commits** (`feat:`, `fix:`, `docs:`, …).
+- **Notes de version & Changelogs** : synthèse de l'historique entre deux tags Git au format Markdown.
+- **Résolution assistée de conflits** : inspection des conflits de merge/rebase, proposition de résolution IA et application guidée.
+- **Intégration de branches & Pull Requests** : analyse d'intégration, création et review de PR.
+- **Sécurité** : filtrage des fichiers binaires et masquage automatique des données sensibles (clés API, tokens) avant tout envoi au modèle.
+- **Double interface** : un terminal interactif (**CLI / TUI** en Go) et une interface graphique (**GUI** Wails), 100 % autonomes et portables en release.
 
-- https://trello.com/invite/b/6a9e6bc6e505a585bbe40bf8/ATTIa7cd65089f34fb9e4d5b7e8d388a9f602737B962/saesujet8applicationintelligente
+---
 
-## Note
+## Utilisation avec les binaires autonomes (Release portable)
 
-La documentation est mise à jour au fil du projet. Si vous ajoutez un module ou un test, pensez à :
+Les archives de release sont téléchargeables sur la page [GitHub Releases](https://github.com/HembertD/SAE_sujet_8_application_intelligente/releases) pour **Linux, Windows et macOS** et sont 100 % **portables** (aucun fichier de configuration dans `~/.config/`, `%AppData%` ou `~/Library/Application Support/`).
 
-- ajouter la documentation correspondante dans le dossier adéquat
-- mettre à jour la navigation MkDocs si nécessaire
-- vérifier que le PDF de documentation se régénère correctement via GitHub Actions
+Chaque archive `.zip` contient le binaire et son fichier `.env` associé :
+
+- `gitelligence-gui-<os>-<arch>.zip` → `gitelligence-gui` (`.exe` / `.app`) + `.env`
+- `gitelligence-cli-<os>-<arch>.zip` → `git-generator` (`.exe`) + `.env`
+
+### Lancer la GUI
+
+1. Décompressez l'archive `gitelligence-gui-<os>-<arch>.zip`.
+2. Double-cliquez sur `gitelligence-gui` (ou lancez `./gitelligence-gui` dans un terminal).
+3. Le fichier `.env` placé à côté du binaire est créé et mis à jour automatiquement depuis l'onglet **Configuration**.
+
+### Lancer le CLI / TUI
+
+```bash
+# Lancement interactif (analyse le dépôt courant)
+./git-generator
+
+# Cibler un autre dépôt Git
+./git-generator --repo /chemin/vers/un/depot
+
+# Afficher l'aide ou la version
+./git-generator --help
+./git-generator --version
+
+# Choisir un modèle pour la session (sans modifier le .env)
+./git-generator --model qwen3:0.6b
+
+# Forcer l'utilisation du serveur Ollama Docker
+./git-generator --docker-llm
+```
+
+*(Sous Windows, remplacez `./git-generator` par `.\git-generator.exe`.)*
+
+> [!NOTE]
+> Le backend Python et les fichiers Docker Compose sont embarqués dans le binaire release : vous n'avez besoin ni de Python ni d'un `.venv` sur la machine cible.
+
+---
+
+## Utilisation en développement (dans le dépôt)
+
+### 1. Configuration de l'environnement
+
+```bash
+cp .env.exemple .env
+```
+
+Ajustez au besoin `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_S` ou `LLM_API_KEY`.
+
+### 2. Initialiser le `.venv` Python
+
+```bash
+# Linux / macOS
+python3 scripts/setup_python_env.py --dev
+
+# Windows
+python scripts/setup_python_env.py --dev
+```
+
+### 3. Compiler et lancer le CLI / TUI
+
+```bash
+cd src/cli
+go build -o git-generator .
+./git-generator --repo ../..
+```
+
+Flags utiles en développement :
+
+- `--dev` : débloque les options de simulation dans la configuration ;
+- `--mockInterface` : simule l'interface complète (requiert `--dev`) ;
+- `--mockIA` : simule le LLM hors-ligne sans Ollama (requiert `--dev`) ;
+- `--python-bin <chemin>` : surcharge l'interpréteur Python ;
+- `--app-dir <chemin>` : spécifie la racine applicative contenant le `.env`.
+
+### 4. Compiler et lancer la GUI
+
+```bash
+# Installer les dépendances frontend (première fois)
+cd src/gui/frontend && npm ci && cd ../..
+
+# Lancer en mode développement
+cd src/gui && wails dev
+
+# Ou compiler le binaire
+cd src/gui && wails build
+```
+
+### 5. Lancer les tests
+
+```bash
+# Tests unitaires Python (rapides)
+.venv/bin/python -m pytest
+
+# Tests E2E + CLI PTY + GUI Playwright
+make test-e2e
+
+# Tests Go
+(cd src/bridge && go test ./...)
+(cd src/gui && go test ./...)
+(cd test/cli && go test ./...)
+
+# Couverture de code (Makefile)
+make coverage          # Couverture complète en parallèle (Python + Go + E2E + JS) + rapport
+make coverage-quick    # Couverture rapide sans E2E ni JS (Python + Go unitaires)
+make coverage-py       # Couverture Python unitaire uniquement
+make coverage-go       # Couverture Go (CLI + GUI + Bridge)
+make coverage-e2e      # Couverture E2E hors Playwright
+make coverage-js       # Couverture JS frontend via Playwright
+make coverage-report   # Affiche le rapport de synthèse à partir des mesures existantes
+make clean-cov         # Supprime les fichiers et rapports de couverture
+```
+
+---
+
+## Documentation
+
+- **[Démarrage rapide](docs/utilisateur/demarrage-rapide.md)**
+- **[Documentation utilisateur](docs/index.md)**
+- **[PDF utilisateur](documentation.pdf)**
+
+---
+
+## Équipe
+
+- **Maxence LAURENCE**
+- **Enzo CIUFFA**
+- **Dorian HEMBERT**

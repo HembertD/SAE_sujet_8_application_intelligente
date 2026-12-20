@@ -6,7 +6,7 @@ JSON de `core.py`, comme le fait le bridge Go.
 import subprocess
 from pathlib import Path
 
-from git_commit_release_notes_generator.service import core
+from backend_python.service import core
 
 
 def _git(repo: Path, *args: str) -> str:

@@ -12,9 +12,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.ollama_client import vision
-from git_commit_release_notes_generator.ollama_client.exceptions import ImageDescriptionError
+from backend_python import config
+from backend_python.ollama_client import vision
+from backend_python.ollama_client.exceptions import ImageDescriptionError
 
 
 class _FakeResponse:

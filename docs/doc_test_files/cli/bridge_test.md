@@ -38,6 +38,7 @@ Les tests 21 à 23 utilisent un faux interpréteur Python créé par `writeFakeP
 26. **`TestPythonClientStreamingCommitIntegration`** : teste bout-en-bout le streaming NDJSON (`--stream`) entre `PythonClient.GenerateCommitWithProgress` et `core.py` sur un dépôt Git temporaire (`MOCK_AI=true`).
 27. **`TestSystemPythonCommandDependsOnOS`** : vérifie la commande affichée selon l'OS (`python` sous Windows, `python3` sous Linux et macOS) et le format de l'exemple `PYTHON_BIN` (chemin Windows en `\python.exe`, chemin Unix absolu en `python3`).
 28. **`TestMissingVenvErrorShowsOSSpecificCommand`** : sans `.venv` ni `PYTHON_BIN`, le message d'erreur de `ResolvePythonBin` contient la commande d'initialisation propre à l'OS courant.
+29. **`TestConcurrentEnvWritesNeverTruncate`** : vérifie sous forte concurrence (goroutines parallèles appelant `WriteEnvFileWithDockerLLM`, `WriteNotificationsSetting`, `WriteReasoningEffortSetting` et lectures `os.ReadFile` simultanées) que le fichier `.env` n'est jamais observé vide/tronqué et conserve toutes ses clés.
 
 > [!NOTE]
 > `TestVerifyPythonEnvironmentMissingDep` et `TestVerifyPythonCandidate` échouent sous Windows, déjà sur `dev`. Ils fabriquent un faux interpréteur à partir d'un script shell, que Windows refuse d'exécuter comme un `.exe`. Ils passent sous Linux (CI).

@@ -27,14 +27,14 @@ La règle est simple :
 
 Exemples :
 
-- src/git_commit_release_notes_generator/config.py
-- docs/doc_src_files/git_commit_release_notes_generator/config.md
+- src/backend_python/config.py
+- docs/doc_src_files/backend_python/config.md
 
 - src/bridge/env.go
 - docs/doc_src_files/bridge/env.md
 
-- src/git_commit_release_notes_generator/service/git_wrapper.py
-- docs/doc_src_files/git_commit_release_notes_generator/service/git_wrapper.md
+- src/backend_python/service/git_wrapper.py
+- docs/doc_src_files/backend_python/service/git_wrapper.md
 
 - test/cli/bridge_test.go
 - docs/doc_test_files/cli/bridge_test.md
@@ -88,7 +88,7 @@ Exemples :
 │  │     ├─ conflict_view.go
 │  │     ├─ menu_view.go
 │  │     └─ release_notes_view.go
-│  └─ git_commit_release_notes_generator/
+│  └─ backend_python/
 │     ├─ __init__.py
 │     ├─ config.py
 │     ├─ models.py
@@ -161,7 +161,7 @@ Exemples :
 │  │  │  ├─ main.md
 │  │  │  ├─ app.md
 │  │  │  └─ frontend.md
-│  │  └─ git_commit_release_notes_generator/
+│  │  └─ backend_python/
 │  │     ├─ __init__.md
 │  │     ├─ config.md
 │  │     ├─ models.md

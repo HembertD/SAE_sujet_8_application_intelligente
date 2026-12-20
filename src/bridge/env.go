@@ -8,9 +8,42 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"gitelligence-bridge/models"
 )
+
+// envFileMu sérialise toutes les opérations de lecture-modification-écriture
+// sur le fichier .env applicatif afin d'éviter toute perte de paramètres lors
+// d'appels concurrents (ex. auto-save GUI SaveConfig + SaveNotifications).
+var envFileMu sync.Mutex
+
+// writeEnvFileAtomic écrit le contenu du fichier .env via un fichier temporaire
+// dans le même répertoire suivi d'un renommage atomique, afin qu'aucun lecteur
+// concurrent ne puisse observer un fichier tronqué à 0 octet.
+func writeEnvFileAtomic(cleanPath string, data []byte) error {
+	dir := filepath.Dir(cleanPath)
+	tmpFile, err := os.CreateTemp(dir, ".env.tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmpFile.Name()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	_ = os.Chmod(tmpName, 0644)
+	if err := os.Rename(tmpName, cleanPath); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return nil
+}
 
 // isInternalSubDir indique si le nom du répertoire correspond à un sous-dossier
 // interne de l'arborescence src/ (à remonter pour atteindre la racine applicative).
@@ -30,7 +63,7 @@ func isAppRoot(dir string) bool {
 	if isTestDir(clean) {
 		return true
 	}
-	checkPath := filepath.Join(clean, "src", "git_commit_release_notes_generator")
+	checkPath := filepath.Join(clean, "src", "backend_python")
 	stat, err := os.Stat(checkPath)
 	return err == nil && stat.IsDir()
 }
@@ -46,6 +79,13 @@ func isTestDir(dir string) bool {
 
 // FindAppRoot localise la racine de l'application Gitelligence (où vit le code et le .env applicatif).
 func FindAppRoot(hints ...string) string {
+	// En mode release portable, le dossier de l'exécutable est toujours la racine de l'application.
+	if isReleaseBuild {
+		if dir := portableAppDir(); dir != "" {
+			return dir
+		}
+	}
+
 	for _, h := range hints {
 		if h != "" && isAppRoot(h) {
 			if abs, err := filepath.Abs(h); err == nil {
@@ -133,8 +173,12 @@ func FindAppEnvPath(appRoot string) string {
 	}
 
 	clean := filepath.Clean(appRoot)
-	for isInternalSubDir(filepath.Base(clean)) {
-		clean = filepath.Dir(clean)
+	// En mode release portable, le dossier de l'exécutable peut s'appeler
+	// "gui" ou "cli" (ex. dist/gui) : il ne faut jamais remonter au parent.
+	if !isReleaseBuild {
+		for isInternalSubDir(filepath.Base(clean)) {
+			clean = filepath.Dir(clean)
+		}
 	}
 
 	return filepath.Join(clean, ".env")
@@ -331,6 +375,9 @@ func ReadEnableNotificationsFromEnv(appRoot string) bool {
 
 // WriteNotificationsSetting met à jour la variable ENABLE_NOTIFICATIONS dans le fichier .env applicatif.
 func WriteNotificationsSetting(appRoot string, enabled bool) error {
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+
 	cleanPath := FindAppEnvPath(appRoot)
 	dir := filepath.Dir(cleanPath)
 
@@ -363,12 +410,15 @@ func WriteNotificationsSetting(appRoot string, enabled bool) error {
 		content += "\n"
 	}
 
-	return os.WriteFile(cleanPath, []byte(content), 0644)
+	return writeEnvFileAtomic(cleanPath, []byte(content))
 }
 
 // WritePythonBinSetting met à jour la variable PYTHON_BIN dans le fichier .env applicatif.
 // Si pythonBin est vide, réinitialise la ligne (PYTHON_BIN=) pour rétablir la détection automatique (.venv).
 func WritePythonBinSetting(appRoot string, pythonBin string) error {
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+
 	cleanPath := FindAppEnvPath(appRoot)
 	dir := filepath.Dir(cleanPath)
 
@@ -407,7 +457,7 @@ func WritePythonBinSetting(appRoot string, pythonBin string) error {
 		_ = os.Unsetenv("PYTHON_BIN")
 	}
 
-	return os.WriteFile(cleanPath, []byte(content), 0644)
+	return writeEnvFileAtomic(cleanPath, []byte(content))
 }
 
 // sessionModel est le modèle choisi pour la session en cours (flag --model ou
@@ -568,6 +618,9 @@ func ReasoningEffortDisplayName(effort string) string {
 
 // WriteReasoningEffortSetting enregistre LLM_REASONING_EFFORT dans le fichier .env applicatif.
 func WriteReasoningEffortSetting(appRoot, effort string) error {
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+
 	cleanPath := FindAppEnvPath(appRoot)
 	dir := filepath.Dir(cleanPath)
 
@@ -602,7 +655,7 @@ func WriteReasoningEffortSetting(appRoot, effort string) error {
 	}
 
 	_ = os.Setenv("LLM_REASONING_EFFORT", normalized)
-	return os.WriteFile(cleanPath, []byte(content), 0644)
+	return writeEnvFileAtomic(cleanPath, []byte(content))
 }
 
 // MaskAPIKey masque une clé API pour l'affichage utilisateur (jamais en clair).
@@ -714,6 +767,9 @@ func ActiveModel(cfg *models.ConfigResponse) string {
 // WriteLLMKeyConfig enregistre la configuration en mode "Par clé API" (ou repasse en
 // mode "Par URL" / Ollama) dans le fichier .env applicatif.
 func WriteLLMKeyConfig(appRoot, provider, apiKey, model, baseURL string) error {
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+
 	cleanPath := FindAppEnvPath(appRoot)
 	dir := filepath.Dir(cleanPath)
 
@@ -789,13 +845,16 @@ func WriteLLMKeyConfig(appRoot, provider, apiKey, model, baseURL string) error {
 	}
 	sessionModel = ""
 
-	return os.WriteFile(cleanPath, []byte(content), 0644)
+	return writeEnvFileAtomic(cleanPath, []byte(content))
 }
 
 // WriteLLMProviderSettings met à jour les paramètres de fournisseur LLM dans le .env applicatif
 // sans écraser les autres réglages. Un champ clé API vide conserve la valeur existante ;
 // passer "clear" pour la vider explicitement.
 func WriteLLMProviderSettings(appRoot, provider, openaiKey, openaiModel, openaiBaseURL, anthropicKey, anthropicModel, anthropicBaseURL string) error {
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+
 	cleanPath := FindAppEnvPath(appRoot)
 	dir := filepath.Dir(cleanPath)
 
@@ -887,7 +946,7 @@ func WriteLLMProviderSettings(appRoot, provider, openaiKey, openaiModel, openaiB
 	}
 	sessionModel = ""
 
-	return os.WriteFile(cleanPath, []byte(content), 0644)
+	return writeEnvFileAtomic(cleanPath, []byte(content))
 }
 
 // LoadConfigFromEnv lit la configuration depuis le fichier .env applicatif et renvoie une structure ConfigResponse.
@@ -1078,8 +1137,10 @@ func LoadConfigFromEnv(appRoot string, isMockActive bool) *models.ConfigResponse
 func readDockerLLMFromEnvFile(envPath string) bool {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for isInternalSubDir(filepath.Base(dir)) {
-		dir = filepath.Dir(dir)
+	if !isReleaseBuild {
+		for isInternalSubDir(filepath.Base(dir)) {
+			dir = filepath.Dir(dir)
+		}
 	}
 
 	data, err := readAppEnvFile(filepath.Join(dir, ".env"))
@@ -1104,16 +1165,26 @@ func readDockerLLMFromEnvFile(envPath string) bool {
 // WriteEnvFile réécrit le fichier .env STRICTEMENT à la racine du projet en
 // conservant la valeur existante de USE_DOCKER_LLM.
 func WriteEnvFile(envPath string, baseURL, model string, timeout float64, mockInterface bool, mockAIArgs ...bool) error {
-	return WriteEnvFileWithDockerLLM(envPath, baseURL, model, timeout, mockInterface, readDockerLLMFromEnvFile(envPath), mockAIArgs...)
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+	return writeEnvFileWithDockerLLMLocked(envPath, baseURL, model, timeout, mockInterface, readDockerLLMFromEnvFile(envPath), mockAIArgs...)
 }
 
 // WriteEnvFileWithDockerLLM réécrit le fichier .env STRICTEMENT à la racine du projet, avec prise en compte de USE_DOCKER_LLM.
 func WriteEnvFileWithDockerLLM(envPath string, baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAIArgs ...bool) error {
+	envFileMu.Lock()
+	defer envFileMu.Unlock()
+	return writeEnvFileWithDockerLLMLocked(envPath, baseURL, model, timeout, mockInterface, dockerLLM, mockAIArgs...)
+}
+
+func writeEnvFileWithDockerLLMLocked(envPath string, baseURL, model string, timeout float64, mockInterface bool, dockerLLM bool, mockAIArgs ...bool) error {
 	cleanPath := filepath.Clean(envPath)
 	dir := filepath.Dir(cleanPath)
-	for isInternalSubDir(filepath.Base(dir)) {
-		dir = filepath.Dir(dir)
-		cleanPath = filepath.Join(dir, ".env")
+	if !isReleaseBuild {
+		for isInternalSubDir(filepath.Base(dir)) {
+			dir = filepath.Dir(dir)
+			cleanPath = filepath.Join(dir, ".env")
+		}
 	}
 
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -1171,7 +1242,7 @@ USE_DOCKER_LLM=%t
 		content += "\n# Autres paramètres (préservés automatiquement)\n" + strings.Join(preserved, "\n") + "\n"
 	}
 
-	if err := os.WriteFile(cleanPath, []byte(content), 0644); err != nil {
+	if err := writeEnvFileAtomic(cleanPath, []byte(content)); err != nil {
 		return err
 	}
 	// Le .env vient d'être écrit avec le modèle affiché à l'utilisateur : il

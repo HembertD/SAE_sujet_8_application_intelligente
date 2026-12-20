@@ -9,16 +9,16 @@ from unittest.mock import MagicMock, patch
 import pytest
 from git import Repo
 
-from git_commit_release_notes_generator.ollama_client.exceptions import (
+from backend_python.ollama_client.exceptions import (
     MalformedResponseError,
     PRGenerationError,
 )
-from git_commit_release_notes_generator.ollama_client.pr_generator import (
+from backend_python.ollama_client.pr_generator import (
     PRProposal,
     generate_pr_description,
 )
-from git_commit_release_notes_generator.service import core, pr_service
-from git_commit_release_notes_generator.service.git_wrapper import GitWrapper, GitWrapperError
+from backend_python.service import core, pr_service
+from backend_python.service.git_wrapper import GitWrapper, GitWrapperError
 
 
 def _make_git_repo_with_feature_branch(tmp_path: Path) -> Path:
@@ -63,7 +63,7 @@ def test_git_wrapper_pr_helpers(tmp_path: Path) -> None:
 
 def test_generate_pr_description_mock_ai(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MOCK_AI", "true")
-    monkeypatch.setattr("git_commit_release_notes_generator.config.MOCK_AI", True)
+    monkeypatch.setattr("backend_python.config.MOCK_AI", True)
     commits = [SimpleNamespace(sha="abc1234", message="feat(pr): ajout du générateur")]
     proposal = generate_pr_description(
         commits=commits,
@@ -84,7 +84,7 @@ def test_generate_pr_description_empty_commits_raises() -> None:
 
 def test_generate_pr_description_retry_and_fail(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "git_commit_release_notes_generator.ollama_client.llm.call_chat_json",
+        "backend_python.ollama_client.llm.call_chat_json",
         lambda messages, schema: {"title": "", "body": ""},
     )
     commits = [SimpleNamespace(sha="abc1234", message="feat: test")]
@@ -160,7 +160,7 @@ def test_create_pull_request_success_and_already_exists(tmp_path: Path) -> None:
 
 def test_core_actions_pr_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MOCK_AI", "true")
-    monkeypatch.setattr("git_commit_release_notes_generator.config.MOCK_AI", True)
+    monkeypatch.setattr("backend_python.config.MOCK_AI", True)
     repo_dir = _make_git_repo_with_feature_branch(tmp_path)
 
     with patch.object(core, "check_gh_status", return_value=(True, True, "")):
@@ -194,7 +194,7 @@ def test_generate_pr_description_malformed_json_then_valid(monkeypatch: pytest.M
             raise MalformedResponseError("not json", "JSON malformé")
         return {"title": "feat(pr): récupéré", "body": "## Contexte\nCorps valide"}
 
-    monkeypatch.setattr("git_commit_release_notes_generator.ollama_client.llm.call_chat_json", fake_call)
+    monkeypatch.setattr("backend_python.ollama_client.llm.call_chat_json", fake_call)
     commits = [SimpleNamespace(sha="abc1234", message="feat: test")]
     prop = generate_pr_description(commits, "", "feat/demo", "dev")
     assert prop.title == "feat(pr): récupéré"
@@ -202,7 +202,7 @@ def test_generate_pr_description_malformed_json_then_valid(monkeypatch: pytest.M
 
     # Cas titre présent mais body vide -> échoue après retry
     monkeypatch.setattr(
-        "git_commit_release_notes_generator.ollama_client.llm.call_chat_json",
+        "backend_python.ollama_client.llm.call_chat_json",
         lambda messages, schema: {"title": "feat: ok", "body": "   "},
     )
     with pytest.raises(PRGenerationError, match="corps"):
@@ -282,7 +282,7 @@ def test_create_pull_request_validations_and_errors(tmp_path: Path) -> None:
 def test_core_pr_actions_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Couvre les branches de secours et d'erreur de action_list_pr_branches, action_generate_pr et action_create_pr."""
     monkeypatch.setenv("MOCK_AI", "true")
-    monkeypatch.setattr("git_commit_release_notes_generator.config.MOCK_AI", True)
+    monkeypatch.setattr("backend_python.config.MOCK_AI", True)
     repo_dir = _make_git_repo_with_feature_branch(tmp_path)
 
     # Dépôt invalide pour list-pr-branches

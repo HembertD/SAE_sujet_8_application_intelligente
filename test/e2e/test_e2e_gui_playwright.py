@@ -381,15 +381,11 @@ def test_gui_dashboard_navigation_shortcuts_theme_and_accents(
     pg.locator("#theme-toggle").click()
     assert "theme-dark" in (pg.locator("body").get_attribute("class") or "")
 
-    # Teste les 5 couleurs d'accentuation
-    for color in ("purple", "green", "orange", "rose", "cyan"):
-        btn = pg.locator(f".accent-btn[data-color='{color}']")
-        btn.click()
-        assert "active" in (btn.get_attribute("class") or "")
-        assert pg.evaluate("() => localStorage.getItem('gitelligence_accent')") == color
+    # Le sélecteur de couleurs d'accentuation a été retiré (issue #164)
+    assert pg.locator(".accent-btn").count() == 0
 
-    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+9
-    expected_tabs = ("dashboard", "commit", "release-notes", "merge", "pr", "pr-review", "sprint-report", "conflicts", "config")
+    # Navigation via raccourcis clavier Ctrl+1 .. Ctrl+9 (alignée sur l'ordre CLI)
+    expected_tabs = ("dashboard", "commit", "release-notes", "conflicts", "merge", "sprint-report", "pr", "pr-review", "config")
     for idx, tab in enumerate(expected_tabs, start=1):
         pg.keyboard.press(f"Control+{idx}")
         assert pg.locator(f"#view-{tab}").is_visible(), f"Ctrl+{idx} n'a pas ouvert #view-{tab}"
@@ -763,19 +759,24 @@ def test_gui_real_config_dropdown_custom_model_python_and_env_persistence(
     pg.locator("#cfg-model-custom").wait_for(state="visible", timeout=5000)
     pg.locator("#cfg-model-custom").fill("qwen3:8b")
 
-    # Timeout + notifications + sauvegarde dans le .env isolé
+    # Timeout + notifications -> sauvegarde automatique dans le .env isolé (plus de bouton #config-save-btn)
+    assert pg.locator("#config-save-btn").count() == 0
     pg.locator("#cfg-timeout").fill("45")
     pg.locator("#cfg-notifications").evaluate("el => el.click()")
-    pg.locator("#config-save-btn").click()
     deadline = time.time() + 10.0
     env_content = ""
     while time.time() < deadline:
         env_content = (isolated_app / ".env").read_text(encoding="utf-8")
-        if "OLLAMA_MODEL=qwen3:8b" in env_content:
+        if (
+            "OLLAMA_MODEL=qwen3:8b" in env_content
+            and ("OLLAMA_TIMEOUT=45" in env_content or "OLLAMA_TIMEOUT_S=45" in env_content)
+            and "ENABLE_NOTIFICATIONS=true" in env_content
+        ):
             break
         pg.wait_for_timeout(200)
     assert "OLLAMA_MODEL=qwen3:8b" in env_content
     assert "OLLAMA_TIMEOUT=45" in env_content or "OLLAMA_TIMEOUT_S=45" in env_content
+    assert "ENABLE_NOTIFICATIONS=true" in env_content
 
     # Diagnostic et validation de l'environnement Python
     pg.locator("#cfg-py-diagnose-btn").click()
@@ -786,11 +787,15 @@ def test_gui_real_config_dropdown_custom_model_python_and_env_persistence(
     pg.locator("#cfg-py-save-btn").click()
     pg.wait_for_timeout(600)
 
-    # Remet le modèle par défaut pour les tests suivants
+    # Remet le modèle par défaut pour les tests suivants (sauvegarde automatique avec debounce)
     pg.locator("#cfg-model").select_option("__custom__")
     pg.locator("#cfg-model-custom").fill("gemma4:12b")
-    pg.locator("#config-save-btn").click()
-    pg.wait_for_timeout(500)
+    reset_deadline = time.time() + 10.0
+    while time.time() < reset_deadline:
+        if "OLLAMA_MODEL=gemma4:12b" in (isolated_app / ".env").read_text(encoding="utf-8"):
+            break
+        pg.wait_for_timeout(200)
+    assert "OLLAMA_MODEL=gemma4:12b" in (isolated_app / ".env").read_text(encoding="utf-8")
 
     assert errors == [], f"Erreurs JS inattendues : {errors}"
 
@@ -1083,7 +1088,7 @@ def test_gui_standalone_fallback_api_and_toolbar_actions(
         pg.locator("#cfg-py-test-candidate").click()
         pg.locator("#cfg-py-save-btn").click()
         pg.locator("#cfg-py-diagnose-btn").click()
-        pg.locator("#config-save-btn").click()
+        pg.locator("#cfg-notifications").evaluate("el => el.click()")
         pg.wait_for_timeout(300)
 
         assert errors == [], f"Erreurs JS inattendues en mode fallback : {errors}"
@@ -1192,7 +1197,7 @@ def test_gui_ui_error_branches_docker_states_and_codelens_ours_both(
 
         pg.locator("#cfg-model").select_option("__custom__")
         pg.locator("#cfg-model-custom").fill("")
-        pg.locator("#config-save-btn").click()
+        pg.wait_for_timeout(900)
         pg.wait_for_timeout(200)
 
         # 4. Push en échec + ApplyCommit avec message vide
@@ -1357,12 +1362,12 @@ def test_gui_exhaustive_http_errors_empty_states_and_polling(
         pg_a.route("**/api/call/SaveConfig", _fulfill_json({"result": {"success": False, "error": "échec save"}}))
         pg_a.locator("#cfg-model").select_option("__custom__")
         pg_a.locator("#cfg-model-custom").fill("qwen2.5:7b")
-        pg_a.locator("#config-save-btn").click()
-        pg_a.wait_for_timeout(250)
+        pg_a.wait_for_timeout(900)
 
-        # Test SavePythonBin retournant success=false
+        # Test SavePythonBin retournant success=false (section masquée hors --dev)
+        assert not pg_a.locator("#cfg-python-section").is_visible()
         pg_a.route("**/api/call/SavePythonBin", _fulfill_json({"result": {"success": False, "error": "binaire invalide"}}))
-        pg_a.locator("#cfg-py-save-btn").click()
+        pg_a.locator("#cfg-py-save-btn").evaluate("el => el.click()")
         pg_a.wait_for_timeout(200)
 
         assert errors_a == [], f"Erreurs JS phase A : {errors_a}"

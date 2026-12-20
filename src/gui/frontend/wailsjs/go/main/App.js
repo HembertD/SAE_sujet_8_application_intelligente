@@ -14,6 +14,10 @@ export function ApplyConflictResolution(arg1, arg2) {
   return window['go']['main']['App']['ApplyConflictResolution'](arg1, arg2);
 }
 
+export function CancelGeneration() {
+  return window['go']['main']['App']['CancelGeneration']();
+}
+
 export function ChooseDirectory() {
   return window['go']['main']['App']['ChooseDirectory']();
 }
@@ -144,6 +148,10 @@ export function StartDockerOllama() {
 
 export function StopDockerOllama() {
   return window['go']['main']['App']['StopDockerOllama']();
+}
+
+export function StopDockerOllamaWithVolumes(arg1) {
+  return window['go']['main']['App']['StopDockerOllamaWithVolumes'](arg1);
 }
 
 export function TakeSide(arg1, arg2) {

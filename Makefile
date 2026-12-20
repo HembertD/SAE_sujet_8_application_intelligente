@@ -41,7 +41,7 @@ test-go: build-gui-frontend
 
 _cov-py:
 	@mkdir -p "$(PYCOV_DIR)"
-	$(COV_ENV) COVERAGE_FILE="$(PYCOV_DIR)/.coverage.py" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" $(PYTHON) -m pytest -n $(PYTEST_WORKERS) -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report= -q
+	$(COV_ENV) COVERAGE_FILE="$(PYCOV_DIR)/.coverage.py" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" $(PYTHON) -m pytest -n $(PYTEST_WORKERS) -m "not slow and not e2e" --cov=src/backend_python --cov-config=.coveragerc --cov-report= -q
 
 _cov-go-cli:
 	@mkdir -p "$(GOCOV_DIR)/unit"
@@ -56,11 +56,11 @@ _cov-go-bridge:
 
 _cov-e2e:
 	@mkdir -p "$(PYCOV_DIR)" "$(GOCOV_DIR)/e2e"
-	$(COV_ENV) COVERAGE_FILE="$(PYCOV_DIR)/.coverage.e2e" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" $(PYTHON) -m pytest -n $(E2E_WORKERS) -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report= -q
+	$(COV_ENV) COVERAGE_FILE="$(PYCOV_DIR)/.coverage.e2e" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" $(PYTHON) -m pytest -n $(E2E_WORKERS) -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/backend_python --cov-config=.coveragerc --cov-report= -q
 
 _cov-js:
 	@mkdir -p "$(PYCOV_DIR)" "$(GOCOV_DIR)/e2e" "$(JSCOV_DIR)"
-	$(COV_ENV) COVERAGE_FILE="$(PYCOV_DIR)/.coverage.js" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" JSCOV_DIR="$(JSCOV_DIR)" $(PYTHON) -m pytest -n $(PLAYWRIGHT_WORKERS) test/e2e/test_e2e_gui_playwright.py -m e2e --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report= -q
+	$(COV_ENV) COVERAGE_FILE="$(PYCOV_DIR)/.coverage.js" COVERAGE_PROCESS_START="$(CURDIR)/.coveragerc" GOCOVERDIR="$(GOCOV_DIR)/e2e" JSCOV_DIR="$(JSCOV_DIR)" $(PYTHON) -m pytest -n $(PLAYWRIGHT_WORKERS) test/e2e/test_e2e_gui_playwright.py -m e2e --cov=src/backend_python --cov-config=.coveragerc --cov-report= -q
 
 coverage: build-gui-frontend
 	@rm -f .coverage .coverage.*

@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from git_commit_release_notes_generator.ollama_client import llm
+from backend_python.ollama_client import llm
 
 
 class _FakeResponse:
@@ -81,7 +81,7 @@ def test_stream_reader_stops_when_cancelled():
 def test_core_reports_cancelled_result(monkeypatch, capsys):
     import json
     import sys
-    from git_commit_release_notes_generator.service import core
+    from backend_python.service import core
 
     monkeypatch.setattr(core, "install_signal_handlers", lambda: None)
     monkeypatch.setattr(core, "action_generate_commit", lambda *args, **kwargs: (_ for _ in ()).throw(llm.CancelledByUserError("annulé")))

@@ -21,7 +21,6 @@
                 </div>
                 <div class="brand-text">
                     <div class="brand-title">Gitelligence</div>
-                    <div class="brand-sub">Wails v2 + Python Bridge</div>
                 </div>
             </div>
 
@@ -42,33 +41,33 @@
                 </button>
                 <button class="nav-item" data-tab="commit">
                     <span class="nav-icon">⚡</span>
-                    <span class="nav-label">Diffs & Commits</span>
+                    <span class="nav-label">Commit IA</span>
                     <span class="badge-count" id="sidebar-diff-badge" style="display: none;">0</span>
                 </button>
                 <button class="nav-item" data-tab="release-notes">
                     <span class="nav-icon">📝</span>
                     <span class="nav-label">Release Notes</span>
                 </button>
-                <button class="nav-item" data-tab="merge">
-                    <span class="nav-icon">🔀</span>
-                    <span class="nav-label">Merge / Rebase</span>
-                </button>
-                <button class="nav-item" data-tab="pr">
-                    <span class="nav-icon">🚀</span>
-                    <span class="nav-label">Pull Request</span>
-                </button>
-                <button class="nav-item" data-tab="pr-review">
-                    <span class="nav-icon">🔍</span>
-                    <span class="nav-label">Review PR</span>
-                </button>
-                <button class="nav-item" data-tab="sprint-report">
-                    <span class="nav-icon">📋</span>
-                    <span class="nav-label">Compte rendu de sprint</span>
-                </button>
                 <button class="nav-item" data-tab="conflicts">
                     <span class="nav-icon">⚔️</span>
                     <span class="nav-label">Conflits Git</span>
                     <span class="badge-count badge-warning-count" id="sidebar-conflicts-badge" style="display: none;">0</span>
+                </button>
+                <button class="nav-item" data-tab="merge">
+                    <span class="nav-icon">🔀</span>
+                    <span class="nav-label">Merge / Rebase</span>
+                </button>
+                <button class="nav-item" data-tab="sprint-report">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-label">Compte-rendu Sprint</span>
+                </button>
+                <button class="nav-item" data-tab="pr">
+                    <span class="nav-icon">🚀</span>
+                    <span class="nav-label">Créer une PR</span>
+                </button>
+                <button class="nav-item" data-tab="pr-review">
+                    <span class="nav-icon">🔍</span>
+                    <span class="nav-label">Review PR</span>
                 </button>
                 <button class="nav-item" data-tab="config">
                     <span class="nav-icon">⚙️</span>
@@ -110,15 +109,6 @@
                     <button class="btn-icon" id="btn-global-refresh" title="Actualiser le statut Git (F5)">
                         🔄
                     </button>
-
-                    <!-- Sélecteur de couleur d'accentuation -->
-                    <div class="accent-picker">
-                        <button class="accent-btn active" data-color="cyan" title="Cyan Vercel" style="background: #38bdf8;"></button>
-                        <button class="accent-btn" data-color="purple" title="Violet Cyber" style="background: #a855f7;"></button>
-                        <button class="accent-btn" data-color="green" title="Émeraude" style="background: #34d399;"></button>
-                        <button class="accent-btn" data-color="orange" title="Sunset Orange" style="background: #fb923c;"></button>
-                        <button class="accent-btn" data-color="rose" title="Rose Néon" style="background: #fb7185;"></button>
-                    </div>
 
                     <!-- Bascule thème sombre / clair -->
                     <button class="btn-theme-toggle" id="theme-toggle" title="Basculer Thème Sombre / Clair">
@@ -288,6 +278,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text">Analyse des modifications et interrogation du LLM en cours...</p>
                                     <div class="loading-progress-meta" id="commit-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="commit-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Bandeau d'erreur persistant en cas d'échec IA -->
@@ -489,6 +482,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text">Synthèse de l'historique et rédaction des release notes par l'IA...</p>
                                     <div class="loading-progress-meta" id="rn-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="rn-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Bandeau d'erreur persistant en cas d'échec IA -->
@@ -560,15 +556,15 @@
                                     <button class="btn btn-primary btn-lg" id="sr-generate-btn">
                                         ⚡ Générer le compte rendu de sprint
                                     </button>
-                                    <button class="btn btn-danger btn-sm" id="sr-cancel-btn" style="display: none;">
-                                        ⛔ Annuler la génération
-                                    </button>
                                 </div>
 
                                 <div class="loading-state" id="sr-loading" style="display: none;">
                                     <div class="spinner"></div>
                                     <p class="loading-text">Analyse de l'historique Git et rédaction du compte rendu de sprint via le LLM...</p>
                                     <div class="loading-progress-meta" id="sr-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="sr-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <div class="error-banner-inline" id="sr-error-banner" style="display: none;" role="alert">
@@ -646,6 +642,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text">Analyse des marqueurs de conflit et interrogation du LLM...</p>
                                     <div class="loading-progress-meta" id="conflicts-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="conflicts-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
                                 <div class="error-banner-inline" id="conflicts-error-banner" style="display: none;" role="alert">
                                     <span class="banner-icon">⚠️</span>
@@ -804,33 +803,74 @@
                         <div class="panel">
                             <div class="panel-header">
                                 <div class="panel-title">⚙️ Paramètres & Diagnostics Système</div>
-                                <button class="btn btn-primary btn-sm" id="config-save-btn">💾 Enregistrer les réglages</button>
+                                <span class="text-muted" id="config-autosave-status" style="font-size: 0.85rem;">Enregistrement automatique actif</span>
                             </div>
                             <div class="panel-body">
                                 <div class="config-grid">
-                                    <!-- Bloc Ollama Base URL & Modèle -->
+                                    <!-- Bloc Serveur Ollama & IA (Mode Ollama ou Clé API Cloud) -->
                                     <div class="config-section">
-                                        <h3 class="config-section-title">🤖 Serveur Ollama & IA</h3>
+                                        <h3 class="config-section-title">🤖 Fournisseur IA & Modèle</h3>
                                         <div class="form-group">
-                                            <label for="cfg-base-url">Adresse URL du serveur Ollama :</label>
-                                            <input type="text" id="cfg-base-url" class="form-control" placeholder="http://localhost:11434"/>
-                                            <small class="form-hint">Serveur local ou serveur IUT.</small>
+                                            <label for="cfg-llm-mode">Mode de connexion IA :</label>
+                                            <select id="cfg-llm-mode" class="form-control" aria-label="Mode de connexion IA">
+                                                <option value="ollama">Ollama (Local / Serveur IUT)</option>
+                                                <option value="cloud">🔑 Clé API Cloud (OpenAI, Claude, Gemini, Groq, Mistral…)</option>
+                                            </select>
                                         </div>
-                                        <div class="form-group">
-                                            <label for="cfg-model">Modèle Ollama :</label>
-                                            <div class="model-select-row">
-                                                <select id="cfg-model" class="form-control" aria-label="Modèle Ollama"></select>
-                                                <button type="button" class="btn btn-secondary btn-sm" id="cfg-refresh-models-btn" title="Rafraîchir la liste des modèles depuis le serveur Ollama">🔄</button>
+
+                                        <!-- Panneau Mode Ollama -->
+                                        <div id="cfg-ollama-fields">
+                                            <div class="form-group">
+                                                <label for="cfg-base-url">Adresse URL du serveur Ollama :</label>
+                                                <input type="text" id="cfg-base-url" class="form-control" placeholder="http://localhost:11434"/>
+                                                <small class="form-hint">Serveur local ou serveur IUT.</small>
                                             </div>
-                                            <input type="text" id="cfg-model-custom" class="form-control" placeholder="Nom exact du modèle (ex. gemma4:12b)" style="display: none; margin-top: 8px;"/>
-                                            <small class="form-hint" id="cfg-model-hint">Liste chargée depuis le serveur Ollama (comme l'option [L] du CLI).</small>
+                                            <div class="form-group">
+                                                <label for="cfg-model">Modèle Ollama :</label>
+                                                <div class="model-select-row">
+                                                    <select id="cfg-model" class="form-control" aria-label="Modèle Ollama"></select>
+                                                    <button type="button" class="btn btn-secondary btn-sm" id="cfg-refresh-models-btn" title="Rafraîchir la liste des modèles depuis le serveur Ollama">🔄</button>
+                                                </div>
+                                                <input type="text" id="cfg-model-custom" class="form-control" placeholder="Nom exact du modèle (ex. gemma4:12b)" style="display: none; margin-top: 8px;"/>
+                                                <small class="form-hint" id="cfg-model-hint">Liste chargée depuis le serveur Ollama (comme l'option [L] du CLI).</small>
+                                            </div>
                                         </div>
+
+                                        <!-- Panneau Mode Clé API Cloud -->
+                                        <div id="cfg-cloud-fields" style="display: none;">
+                                            <div class="form-group">
+                                                <label for="cfg-llm-api-key">Clé API : <span id="cfg-llm-key-status" class="badge" style="margin-left: 6px; display: none;"></span></label>
+                                                <div class="model-select-row">
+                                                    <input type="password" id="cfg-llm-api-key" class="form-control" placeholder="sk-... / AIza... / gsk_... (détection auto)" autocomplete="off"/>
+                                                    <button type="button" class="btn btn-secondary btn-sm" id="cfg-llm-toggle-key-btn" title="Afficher / masquer la clé API">👁️</button>
+                                                </div>
+                                                <small class="form-hint" id="cfg-llm-provider-hint">Fournisseur détecté automatiquement depuis le préfixe de la clé (OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, Mistral, xAI…).</small>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="cfg-llm-model">Modèle Cloud :</label>
+                                                <div class="model-select-row">
+                                                    <select id="cfg-llm-model" class="form-control" aria-label="Modèle Cloud"></select>
+                                                    <button type="button" class="btn btn-secondary btn-sm" id="cfg-llm-refresh-models-btn" title="Rafraîchir la liste des modèles disponibles depuis le fournisseur Cloud">🔄</button>
+                                                </div>
+                                                <input type="text" id="cfg-llm-model-custom" class="form-control" placeholder="Nom exact du modèle (ex. gpt-4o-mini)" style="display: none; margin-top: 8px;"/>
+                                                <small class="form-hint" id="cfg-llm-model-hint">Liste chargée depuis le fournisseur actif (comme l'option [L] du CLI).</small>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="cfg-llm-base-url">URL de base personnalisée (optionnel) :</label>
+                                                <input type="text" id="cfg-llm-base-url" class="form-control" placeholder="Laisser vide pour l'endpoint officiel"/>
+                                            </div>
+                                            <div class="form-group">
+                                                <button type="button" class="btn btn-primary btn-sm" id="cfg-llm-save-btn">💾 Enregistrer la clé API</button>
+                                                <span class="ping-result" id="cfg-llm-save-result"></span>
+                                            </div>
+                                        </div>
+
                                         <div class="form-group">
                                             <label for="cfg-timeout">Délai d'attente (timeout en secondes) :</label>
                                             <input type="number" id="cfg-timeout" class="form-control" min="5" max="300" step="1" value="30"/>
                                         </div>
                                         <div class="form-group">
-                                            <button class="btn btn-secondary btn-sm" id="cfg-ping-btn">🧪 Tester la connexion (Ping Ollama - Option [T])</button>
+                                            <button class="btn btn-secondary btn-sm" id="cfg-ping-btn">🧪 Tester la connexion (Ping LLM - Option [T])</button>
                                             <span class="ping-result" id="cfg-ping-result"></span>
                                         </div>
                                         <div id="cfg-installed-models-box" style="display: none; margin-top: 10px;">
@@ -839,9 +879,9 @@
                                         </div>
                                     </div>
 
-                                    <!-- Bloc Environnement & Interpréteur Python (Copie Conforme CLI) -->
-                                    <div class="config-section">
-                                        <h3 class="config-section-title">🐍 Interpréteur & Environnement Python</h3>
+                                    <!-- Bloc Environnement & Interpréteur Python (affiché uniquement avec --dev) -->
+                                    <div class="config-section" id="cfg-python-section" style="display: none;">
+                                        <h3 class="config-section-title">🐍 Interpréteur & Environnement Python <span class="badge badge-success" style="margin-left: 8px;">--dev actif</span></h3>
                                         
                                         <div class="py-status-box">
                                             <div class="py-status-line">
@@ -874,124 +914,6 @@
                                         <div style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
                                             <button class="btn btn-secondary btn-sm" id="cfg-py-diagnose-btn">🐍 Diagnostic complet (Option [P] du CLI)</button>
                                             <div class="py-report-card" id="cfg-py-report-card" style="display: none; margin-top: 10px;"></div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Bloc Docker Ollama -->
-                                    <div class="config-section docker-config-section">
-                                        <div class="config-section-header">
-                                            <h3 class="config-section-title">🐳 Serveur Ollama sous Docker Compose</h3>
-                                            <div class="docker-quick-status">
-                                                <span class="pulse-indicator" id="cfg-docker-pulse"></span>
-                                                <span class="badge" id="cfg-docker-badge">Détection...</span>
-                                            </div>
-                                        </div>
-
-                                        <div class="switch-row">
-                                            <div>
-                                                <div class="switch-title">Activer le routage vers Ollama Docker (USE_DOCKER_LLM)</div>
-                                                <div class="switch-desc">Fait pointer Gitelligence vers le serveur local Docker (http://localhost:11434).</div>
-                                            </div>
-                                            <label class="switch">
-                                                <input type="checkbox" id="cfg-docker-llm"/>
-                                                <span class="slider"></span>
-                                            </label>
-                                        </div>
-
-                                        <!-- Carte d'état détaillée du conteneur -->
-                                        <div class="docker-detail-card" id="cfg-docker-detail-card">
-                                            <div class="docker-card-header">
-                                                <div class="docker-headline">
-                                                    <span class="docker-state-icon" id="cfg-docker-state-icon">⏳</span>
-                                                    <div>
-                                                        <div class="docker-status-text" id="cfg-docker-status-text">Interrogation du démon Docker...</div>
-                                                        <div class="docker-sub-text" id="cfg-docker-sub-text">Vérification de l'état du service ollama</div>
-                                                    </div>
-                                                </div>
-                                                <div class="docker-header-actions">
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-refresh-status-btn" title="Rafraîchir l'état du conteneur">🔄 Actualiser</button>
-                                                    <button class="btn btn-xs btn-secondary" id="cfg-docker-ping-btn" title="Tester la réactivité de l'API Ollama locale">🧪 Tester HTTP</button>
-                                                </div>
-                                            </div>
-
-                                            <!-- Jauge de progression du téléchargement de modèle (affichée si is_pulling) -->
-                                            <div class="docker-pull-progress-box" id="cfg-docker-pull-box" style="display: none;">
-                                                <div class="pull-label-row">
-                                                    <span class="pull-label">📥 Téléchargement du modèle en cours dans le conteneur...</span>
-                                                    <span class="pull-spinner"></span>
-                                                </div>
-                                                <div class="pull-progress-track">
-                                                    <div class="pull-progress-bar-indeterminate"></div>
-                                                </div>
-                                                <div class="pull-info-text text-truncate font-mono" id="cfg-docker-pull-info">Démarrage du téléchargement...</div>
-                                            </div>
-
-                                            <!-- Grille de métadonnées Docker -->
-                                            <div class="docker-meta-grid">
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Modèle cible :</span>
-                                                    <code class="meta-val font-mono text-cyan" id="cfg-docker-meta-model">gemma4:26b</code>
-                                                </div>
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Conteneur ID :</span>
-                                                    <code class="meta-val font-mono" id="cfg-docker-meta-cid">—</code>
-                                                </div>
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Santé (Healthcheck) :</span>
-                                                    <span class="meta-val" id="cfg-docker-meta-health">Inconnue</span>
-                                                </div>
-                                                <div class="meta-item">
-                                                    <span class="meta-label">Statut Docker :</span>
-                                                    <span class="meta-val" id="cfg-docker-meta-state">Arrêté</span>
-                                                </div>
-                                            </div>
-
-                                            <!-- Barre d'actions Docker -->
-                                            <div class="docker-toolbar">
-                                                <button class="btn btn-sm btn-primary" id="cfg-docker-start">
-                                                    🚀 Démarrer Docker Ollama
-                                                </button>
-                                                <button class="btn btn-sm btn-secondary" id="cfg-docker-restart">
-                                                    🔄 Redémarrer
-                                                </button>
-                                                <button class="btn btn-sm btn-danger" id="cfg-docker-stop">
-                                                    ⏹ Arrêter
-                                                </button>
-                                                <span class="docker-action-feedback" id="cfg-docker-action-feedback"></span>
-                                            </div>
-                                        </div>
-
-                                        <!-- Visualiseur de Journaux d'Exécution (Logs Docker) -->
-                                        <div class="docker-logs-section">
-                                            <div class="logs-section-header">
-                                                <div class="logs-title-group">
-                                                    <span class="logs-icon">📋</span>
-                                                    <span class="logs-title">Journaux du conteneur (`docker compose logs`)</span>
-                                                    <span class="logs-updated-time text-muted" id="cfg-docker-logs-timestamp"></span>
-                                                </div>
-                                                <div class="logs-controls">
-                                                    <label class="logs-checkbox-label">
-                                                        <input type="checkbox" id="cfg-docker-log-autorefresh"/>
-                                                        <span>Auto-refresh (5s)</span>
-                                                    </label>
-                                                    <label class="logs-checkbox-label">
-                                                        <input type="checkbox" id="cfg-docker-log-autoscroll" checked/>
-                                                        <span>Défilement auto</span>
-                                                    </label>
-                                                    <select id="cfg-docker-log-lines" class="form-control form-control-xs font-mono" title="Nombre de lignes">
-                                                        <option value="50">50 lignes</option>
-                                                        <option value="100" selected>100 lignes</option>
-                                                        <option value="250">250 lignes</option>
-                                                        <option value="500">500 lignes</option>
-                                                    </select>
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-refresh" title="Recharger les logs maintenant">🔄 Actualiser</button>
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-copy" title="Copier les logs dans le presse-papier">📋 Copier</button>
-                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-clear" title="Vider l'affichage de la console">🧹 Vider</button>
-                                                </div>
-                                            </div>
-                                            <div class="docker-logs-terminal-wrap">
-                                                <pre class="docker-logs-terminal font-mono" id="cfg-docker-logs-terminal">En attente de chargement des logs...</pre>
-                                            </div>
                                         </div>
                                     </div>
 
@@ -1034,6 +956,128 @@
                                             </label>
                                         </div>
                                     </div>
+
+                                    <!-- Bloc Docker Ollama -->
+                                    <div class="config-section docker-config-section">
+                                        <div class="config-section-header">
+                                            <h3 class="config-section-title">🐳 Serveur Ollama sous Docker Compose</h3>
+                                            <div class="docker-quick-status">
+                                                <span class="pulse-indicator" id="cfg-docker-pulse"></span>
+                                                <span class="badge" id="cfg-docker-badge">Détection...</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="switch-row">
+                                            <div>
+                                                <div class="switch-title">Activer le routage vers Ollama Docker</div>
+                                                <div class="switch-desc">Fait pointer Gitelligence vers le serveur local Docker</div>
+                                            </div>
+                                            <label class="switch">
+                                                <input type="checkbox" id="cfg-docker-llm"/>
+                                                <span class="slider"></span>
+                                            </label>
+                                        </div>
+
+                                        <!-- Carte d'état détaillée du conteneur -->
+                                        <div class="docker-detail-card" id="cfg-docker-detail-card">
+                                            <div class="docker-card-header">
+                                                <div class="docker-headline">
+                                                    <span class="docker-state-icon" id="cfg-docker-state-icon">⏳</span>
+                                                    <div>
+                                                        <div class="docker-status-text" id="cfg-docker-status-text">Interrogation du démon Docker...</div>
+                                                        <div class="docker-sub-text" id="cfg-docker-sub-text">Vérification de l'état du service ollama</div>
+                                                    </div>
+                                                </div>
+                                                <div class="docker-header-actions">
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-refresh-status-btn" title="Rafraîchir l'état du conteneur">🔄 Actualiser</button>
+                                                    <button class="btn btn-xs btn-secondary" id="cfg-docker-ping-btn" title="Tester la réactivité de l'API Ollama locale">🧪 Tester HTTP</button>
+                                                </div>
+                                            </div>
+
+                                            <!-- Jauge de progression du téléchargement de modèle (affichée si is_pulling) -->
+                                            <div class="docker-pull-progress-box" id="cfg-docker-pull-box" style="display: none;">
+                                                <div class="pull-label-row">
+                                                    <span class="pull-label">📥 Téléchargement du modèle en cours dans le conteneur...</span>
+                                                    <span class="pull-spinner"></span>
+                                                </div>
+                                                <div class="pull-progress-track">
+                                                    <div class="pull-progress-bar-indeterminate"></div>
+                                                </div>
+                                                <div class="pull-info-text text-truncate font-mono" id="cfg-docker-pull-info">Démarrage du téléchargement...</div>
+                                            </div>
+
+                                            <!-- Grille de métadonnées Docker -->
+                                            <div class="docker-meta-grid">
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Modèle cible :</span>
+                                                    <code class="meta-val font-mono text-cyan" id="cfg-docker-meta-model">—</code>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Conteneur ID :</span>
+                                                    <code class="meta-val font-mono" id="cfg-docker-meta-cid">—</code>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Santé (Healthcheck) :</span>
+                                                    <span class="meta-val" id="cfg-docker-meta-health">Inconnue</span>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <span class="meta-label">Statut Docker :</span>
+                                                    <span class="meta-val" id="cfg-docker-meta-state">Arrêté</span>
+                                                </div>
+                                            </div>
+
+                                            <!-- Barre d'actions Docker -->
+                                            <div class="docker-toolbar">
+                                                <button class="btn btn-sm btn-primary" id="cfg-docker-start">
+                                                    🚀 Démarrer Docker Ollama
+                                                </button>
+                                                <button class="btn btn-sm btn-secondary" id="cfg-docker-restart">
+                                                    🔄 Redémarrer
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" id="cfg-docker-stop">
+                                                    ⏹ Arrêter
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" id="cfg-docker-delete" title="Exécute docker compose down -v (supprime le conteneur et les volumes)">
+                                                    🗑️ Supprimer le conteneur
+                                                </button>
+                                                <span class="docker-action-feedback" id="cfg-docker-action-feedback"></span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Visualiseur de Journaux d'Exécution (Logs Docker) -->
+                                        <div class="docker-logs-section">
+                                            <div class="logs-section-header">
+                                                <div class="logs-title-group">
+                                                    <span class="logs-icon">📋</span>
+                                                    <span class="logs-title">Journaux du conteneur (`docker compose logs`)</span>
+                                                    <span class="logs-updated-time text-muted" id="cfg-docker-logs-timestamp"></span>
+                                                </div>
+                                                <div class="logs-controls">
+                                                    <label class="logs-checkbox-label">
+                                                        <input type="checkbox" id="cfg-docker-log-autorefresh"/>
+                                                        <span>Auto-refresh (5s)</span>
+                                                    </label>
+                                                    <label class="logs-checkbox-label">
+                                                        <input type="checkbox" id="cfg-docker-log-autoscroll" checked/>
+                                                        <span>Défilement auto</span>
+                                                    </label>
+                                                    <select id="cfg-docker-log-lines" class="form-control form-control-xs font-mono" title="Nombre de lignes">
+                                                        <option value="50">50 lignes</option>
+                                                        <option value="100" selected>100 lignes</option>
+                                                        <option value="250">250 lignes</option>
+                                                        <option value="500">500 lignes</option>
+                                                    </select>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-refresh" title="Recharger les logs maintenant">🔄 Actualiser</button>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-copy" title="Copier les logs dans le presse-papier">📋 Copier</button>
+                                                    <button class="btn btn-xs btn-ghost" id="cfg-docker-log-clear" title="Vider l'affichage de la console">🧹 Vider</button>
+                                                </div>
+                                            </div>
+                                            <div class="docker-logs-terminal-wrap">
+                                                <pre class="docker-logs-terminal font-mono" id="cfg-docker-logs-terminal">En attente de chargement des logs...</pre>
+                                            </div>
+                                        </div>
+                                    </div>
+
                                 </div>
                             </div>
                         </div>
@@ -1076,6 +1120,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text" id="pr-loading-text">Génération de la Pull Request par l'IA...</p>
                                     <span id="pr-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="pr-cancel-btn" style="display: none;">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Étape 1 : Choisir la branche cible (clic = lancement immédiat de la génération IA) -->
@@ -1165,6 +1212,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text" id="pr-review-loading-text">Analyse de la Pull Request en cours...</p>
                                     <span id="pr-review-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="pr-review-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Étape 1 : Choix de la cible (PR ouverte ou comparaison de branches) -->

@@ -127,6 +127,7 @@ html, body {
     width: 40px;
     height: 40px;
     border-radius: 10px;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1769,6 +1770,7 @@ input:checked + .slider:before {
 /* ========================================================================== */
 .docker-config-section {
     position: relative;
+    grid-column: 1 / -1;
 }
 
 .config-section-header {
@@ -2367,6 +2369,10 @@ input:checked + .slider:before {
     color: var(--text-secondary);
     text-align: center;
     min-height: 18px;
+}
+
+.btn-cancel-generation {
+    margin-top: 12px;
 }
 
 button.model-chip {

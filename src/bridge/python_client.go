@@ -60,7 +60,7 @@ func NewPythonClientWithAppRoot(repoRoot, appRoot string) *PythonClient {
 	return &PythonClient{
 		pythonBin:    pyBin,
 		pythonBinErr: err,
-		moduleName:   "git_commit_release_notes_generator.service.core",
+		moduleName:   "backend_python.service.core",
 		repoRoot:     repoRoot,
 		appRoot:      appRoot,
 	}
@@ -78,6 +78,19 @@ type PythonEnvReport struct {
 
 // runPythonProbe exécute le script de sonde avec l'interpréteur ciblé et valide les dépendances requises.
 func runPythonProbe(pyBin, appRoot, mode string) (*PythonEnvReport, error) {
+	base := filepath.Base(pyBin)
+	if isReleaseBuild && (base == "gitelligence-backend" || base == "gitelligence-backend.exe") {
+		if fi, err := os.Stat(pyBin); err != nil || fi.IsDir() {
+			return nil, fmt.Errorf("le backend Python embarqué est introuvable : %s", pyBin)
+		}
+		return &PythonEnvReport{
+			Executable: pyBin,
+			Version:    "embarqué (PyInstaller)",
+			Mode:       "Embarqué (release portable)",
+			Success:    true,
+		}, nil
+	}
+
 	probeScript := `import sys, json
 required = ["git", "yaml"]
 missing = []
@@ -89,7 +102,7 @@ for dep in required:
 
 app_err = ""
 try:
-    import git_commit_release_notes_generator.service.core
+    import backend_python.service.core
 except Exception as e:
     app_err = str(e)
 
@@ -265,6 +278,11 @@ func ResolvePythonBin(appRoot string) (string, error) {
 	if appRoot == "" {
 		appRoot = FindAppRoot()
 	}
+	if embeddedPath, ok, err := ResolveEmbeddedBackend(appRoot); err != nil {
+		return "", err
+	} else if ok {
+		return embeddedPath, nil
+	}
 	if customPy := ReadPythonBinFromEnv(appRoot); customPy != "" {
 		// Tolérance utilisateur : si le script d'activation 'activate' a été renseigné à la place du binaire python
 		if filepath.Base(customPy) == "activate" {
@@ -318,7 +336,12 @@ func (p *PythonClient) buildPythonCommandContext(ctx context.Context, args ...st
 		return nil, p.pythonBinErr
 	}
 
-	fullArgs := []string{"-m", p.moduleName}
+	var fullArgs []string
+	if isReleaseBuild && filepath.Base(p.pythonBin) == "gitelligence-backend" || filepath.Base(p.pythonBin) == "gitelligence-backend.exe" {
+		fullArgs = make([]string, 0, len(args)+2)
+	} else {
+		fullArgs = []string{"-m", p.moduleName}
+	}
 	hasRepoArg := false
 	for _, a := range args {
 		if a == "--repo" {
@@ -845,14 +868,26 @@ func (p *PythonClient) IsDockerLLM() bool {
 // l'application. Le contexte permet de borner les commandes de diagnostic qui
 // ne doivent jamais bloquer l'interface.
 func (p *PythonClient) dockerComposeCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
-	composeFile := filepath.Join(p.appRoot, "docker-compose.yml")
+	dockerDir := p.appRoot
+	if embeddedDir, ok, err := ResolveEmbeddedDockerDir(p.appRoot); err != nil {
+		return nil, err
+	} else if ok {
+		dockerDir = embeddedDir
+	}
+
+	composeFile := filepath.Join(dockerDir, "docker-compose.yml")
 	if _, err := os.Stat(composeFile); err != nil {
 		return nil, fmt.Errorf("fichier docker-compose.yml introuvable à la racine de l'application : %s", composeFile)
 	}
 
-	cmdArgs := append([]string{"compose", "-f", composeFile}, args...)
+	cmdArgs := []string{"compose", "-f", composeFile}
+	envFile := filepath.Join(p.appRoot, ".env")
+	if _, err := os.Stat(envFile); err == nil {
+		cmdArgs = append(cmdArgs, "--env-file", envFile)
+	}
+	cmdArgs = append(cmdArgs, args...)
 	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
-	cmd.Dir = p.appRoot
+	cmd.Dir = dockerDir
 	return cmd, nil
 }
 

@@ -1,7 +1,7 @@
 """Tests E2E complets du backend Python (`core.py` + `GitWrapper` + `mock_llm.py`).
 
 Exécute la vraie chaîne applicative en sous-processus (`python -m
-git_commit_release_notes_generator.service.core`) sur des dépôts Git réels
+backend_python.service.core`) sur des dépôts Git réels
 générés par `repo_factory.py`, avec `MOCK_AI=true` et inspection via
 `MOCK_AI_TRACE_FILE` et `MOCK_AI_SCENARIO`.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from git import Repo
 
-from git_commit_release_notes_generator import config
+from backend_python import config
 from test.e2e.helpers import build_mock_env, read_trace_lines
 from test.e2e.repo_factory import (
     FAKE_GITHUB_TOKEN,
@@ -60,7 +60,7 @@ def _run_core_cli(
     cmd = [
         sys.executable,
         "-m",
-        "git_commit_release_notes_generator.service.core",
+        "backend_python.service.core",
         "--action",
         action,
         "--repo",

@@ -77,9 +77,17 @@ Depuis le menu principal :
 1. Choisissez **4 — Configuration**.
 2. Appuyez sur `T` pour tester la connexion.
 
-![Écran de configuration](../assets/images/utilisateur/configuration.png)
+**Interface terminal (CLI / TUI)**
 
-*Capture de l’écran de configuration active.*
+![Écran de configuration (CLI/TUI)](../assets/images/utilisateur/configuration.png)
+
+*Capture de l’écran de configuration active dans le terminal.*
+
+**Interface graphique (GUI Wails)**
+
+![Écran de configuration (GUI Wails)](../assets/images/utilisateur/configuration-GUI.png)
+
+*Capture de l’onglet Configuration dans l’interface graphique Wails.*
 
 Si le test réussit, l’application affiche la latence et la liste des modèles installés sur le serveur. Sinon, vérifiez l’URL dans le `.env` ou utilisez le mode Docker décrit dans [Ollama et Docker](ollama-et-docker.md).
 

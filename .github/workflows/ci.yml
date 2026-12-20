@@ -185,7 +185,7 @@ jobs:
 
       - name: Run pytest unit tests with coverage (hors slow et e2e)
         run: |
-          python -m pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+          python -m pytest -m "not slow and not e2e" --cov=src/backend_python --cov-config=.coveragerc --cov-report=term-missing -v
 
       - name: Publish Python unit coverage summary
         run: |
@@ -269,7 +269,7 @@ jobs:
           GOCOVERDIR: ${{ runner.temp }}/gocov-e2e
         run: |
           mkdir -p "$GOCOVERDIR"
-          python -m pytest -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+          python -m pytest -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/backend_python --cov-config=.coveragerc --cov-report=term-missing -v
           (cd src/cli && go tool covdata textfmt -i="${{ runner.temp }}/gocov-unit,${{ runner.temp }}/gocov-e2e" -o="${{ runner.temp }}/gocov-merged.out")
 
       - name: Publish E2E and Go coverage summary

@@ -74,3 +74,8 @@ site/
 release-notes/
 sprint/
 review_pr/
+
+# Release portable (artefacts embarqués via go:embed et runtime extrait)
+src/bridge/embedded/
+.gitelligence-runtime/
+

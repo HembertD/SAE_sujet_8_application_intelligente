@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from git_commit_release_notes_generator.ollama_client.llm import generate_commit_message
+from backend_python.ollama_client.llm import generate_commit_message
 from test.fixtures.golden_diffs import GOLDEN_DIFFS
 
 

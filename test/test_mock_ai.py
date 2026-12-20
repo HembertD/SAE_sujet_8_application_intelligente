@@ -19,25 +19,25 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.config import parse_bool
-from git_commit_release_notes_generator.models import ConflictSection, DiffFile
-from git_commit_release_notes_generator.ollama_client import (
+from backend_python import config
+from backend_python.config import parse_bool
+from backend_python.models import ConflictSection, DiffFile
+from backend_python.ollama_client import (
     conflict_resolver,
     llm,
     release_notes,
     vision,
 )
-from git_commit_release_notes_generator.ollama_client.exceptions import (
+from backend_python.ollama_client.exceptions import (
     CommitMessageValidationError,
     ConflictResolutionError,
     ImageDescriptionError,
     OllamaCallError,
     ReleaseNotesError,
 )
-from git_commit_release_notes_generator.ollama_client.mock_llm import mock_ollama_urlopen
-from git_commit_release_notes_generator.service import core
-from git_commit_release_notes_generator.service.git_wrapper import CommitInfo
+from backend_python.ollama_client.mock_llm import mock_ollama_urlopen
+from backend_python.service import core
+from backend_python.service.git_wrapper import CommitInfo
 
 
 def _forbid_network(*_args, **_kwargs):
@@ -525,7 +525,7 @@ def test_mock_ai_contextual_responses_commit_and_release_notes(monkeypatch):
 
 def test_mock_llm_edge_cases_and_fallbacks(monkeypatch):
     """Couvre les replis internes de mock_llm.py (URL str, scénario inconnu, JSON non-objet, schémas inconnus)."""
-    from git_commit_release_notes_generator.ollama_client import mock_llm
+    from backend_python.ollama_client import mock_llm
 
     # Appel avec URL en str brut + scénario inconnu -> repli sur 'normal'
     monkeypatch.setenv("MOCK_AI_SCENARIO", "scenario_inexistant")

@@ -313,6 +313,9 @@ func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
 		{"PublishPRReview", []interface{}{"bad-int", "comment", "ok"}},
 		{"PublishPRReview", []interface{}{154, 123, "ok"}},
 		{"PublishPRReview", []interface{}{154, "comment", 123}},
+		{"SaveLLMKeyConfig", []interface{}{123, "m", "url"}},
+		{"SaveLLMKeyConfig", []interface{}{"sk-test", 123, "url"}},
+		{"SaveLLMKeyConfig", []interface{}{"sk-test", "m", 123}},
 	}
 
 	for _, tc := range badArgCalls {
@@ -320,5 +323,16 @@ func TestDispatchAppCallAllMethodsAndDecodeErrors(t *testing.T) {
 		if rec.Code != http.StatusInternalServerError {
 			t.Errorf("méthode %s avec mauvais args %v : attendu 500, obtenu %d", tc.method, tc.args, rec.Code)
 		}
+	}
+
+	// Vérifie aussi les appels nominaux RPC SaveLLMKeyConfig / SetOllamaProvider
+	tmpRoot := t.TempDir()
+	apiApp := NewApp(tmpRoot, tmpRoot, true, false, false, true)
+	apiHandler := buildHTTPHandler(apiApp, nil)
+	if rec := callRPC(t, apiHandler, "SaveLLMKeyConfig", []interface{}{"sk-proj-rpc-test", "", ""}); rec.Code != http.StatusOK {
+		t.Errorf("SaveLLMKeyConfig RPC nominal : attendu 200, obtenu %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := callRPC(t, apiHandler, "SetOllamaProvider", []interface{}{}); rec.Code != http.StatusOK {
+		t.Errorf("SetOllamaProvider RPC nominal : attendu 200, obtenu %d (%s)", rec.Code, rec.Body.String())
 	}
 }

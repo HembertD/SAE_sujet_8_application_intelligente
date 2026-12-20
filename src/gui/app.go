@@ -700,6 +700,60 @@ func (a *App) SaveConfig(baseURL, model string, timeout float64, mockInterface b
 	return res, err
 }
 
+// SaveLLMKeyConfig enregistre une clé API Cloud (avec détection automatique du fournisseur),
+// un modèle optionnel et une URL de base optionnelle dans le .env, puis réinitialise le client.
+func (a *App) SaveLLMKeyConfig(apiKey, model, baseURL string) (*models.ActionResult, error) {
+	a.mu.RLock()
+	appRoot := a.appRoot
+	client := a.client
+	a.mu.RUnlock()
+
+	trimmedKey := strings.TrimSpace(apiKey)
+	if trimmedKey == "" && client != nil {
+		if currentCfg, errCfg := client.GetConfig(); errCfg == nil && currentCfg != nil {
+			trimmedKey = strings.TrimSpace(bridge.ActiveAPIKey(currentCfg))
+		}
+	}
+	if trimmedKey == "" {
+		return &models.ActionResult{Success: false, Error: "Veuillez saisir une clé API."}, nil
+	}
+
+	provider := bridge.DetectProviderFromAPIKey(trimmedKey)
+	chosenModel := strings.TrimSpace(model)
+	if chosenModel == "" {
+		if info, ok := bridge.LookupCloudProvider(provider); ok {
+			chosenModel = info.DefaultModel
+		}
+	}
+
+	cleanBaseURL := strings.TrimSpace(baseURL)
+	if cleanBaseURL == "" {
+		cleanBaseURL = "clear"
+	}
+
+	if err := bridge.WriteLLMKeyConfig(appRoot, provider, trimmedKey, chosenModel, cleanBaseURL); err != nil {
+		return &models.ActionResult{Success: false, Error: err.Error()}, err
+	}
+	a.initClient()
+	return &models.ActionResult{
+		Success: true,
+		Message: fmt.Sprintf("Mode Clé API activé (%s — modèle : %s).", bridge.ProviderDisplayName(provider), chosenModel),
+	}, nil
+}
+
+// SetOllamaProvider bascule la configuration active vers le fournisseur local/serveur Ollama.
+func (a *App) SetOllamaProvider() (*models.ActionResult, error) {
+	a.mu.RLock()
+	appRoot := a.appRoot
+	a.mu.RUnlock()
+
+	if err := bridge.WriteLLMKeyConfig(appRoot, "ollama", "", "", ""); err != nil {
+		return &models.ActionResult{Success: false, Error: err.Error()}, err
+	}
+	a.initClient()
+	return &models.ActionResult{Success: true, Message: "Mode Ollama activé."}, nil
+}
+
 // SaveNotifications enregistre le paramètre ENABLE_NOTIFICATIONS dans le .env et met à jour l'état runtime.
 func (a *App) SaveNotifications(enabled bool) (*models.ActionResult, error) {
 	a.mu.RLock()

@@ -18,7 +18,7 @@ Ce module implémente le pont de communication entre l'interface TUI Go et le ba
    - Définit le contrat haut niveau et fortement typé pour Git, configuration, conflits, intégration de branches et review assistée (`ListReviewTargets`, `GeneratePRReview`, `GeneratePRReviewWithProgress`, `PublishPRReview`).
 
 2. **`PythonClient` (Mode Standard)** :
-   - Exécute les commandes en sous-processus via `exec.Command` (`python3 -m git_commit_release_notes_generator.service.core`) ;
+   - Exécute les commandes en sous-processus via `exec.Command` (`python3 -m backend_python.service.core`) ;
    - Capture `stdout` pour la désérialisation JSON stricte via `encoding/json` ;
    - Isole les traces et logs sur `stderr` pour ne pas corrompre le flux de données ;
    - Lance les générations LLM avec `exec.CommandContext` : `CancelGeneration` tue le sous-processus, ce qui coupe la connexion vers Ollama (voir `cancel.md`).

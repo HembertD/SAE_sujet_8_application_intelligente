@@ -17,9 +17,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.models import ConflictSection, DiffFile
-from git_commit_release_notes_generator.ollama_client import (
+from backend_python import config
+from backend_python.models import ConflictSection, DiffFile
+from backend_python.ollama_client import (
     AnthropicProvider,
     OllamaProvider,
     OpenAIProvider,
@@ -29,7 +29,7 @@ from git_commit_release_notes_generator.ollama_client import (
     release_notes,
     vision,
 )
-from git_commit_release_notes_generator.ollama_client.exceptions import OllamaCallError
+from backend_python.ollama_client.exceptions import OllamaCallError
 
 
 class _FakeHTTPResponse:

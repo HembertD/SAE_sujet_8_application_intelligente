@@ -69,7 +69,7 @@ Constats :
 
 ## Dépendances
 
-- [llm.md](../doc_src_files/git_commit_release_notes_generator/ollama_client/llm.md), [release_notes.md](../doc_src_files/git_commit_release_notes_generator/ollama_client/release_notes.md), [conflict_resolver.md](../doc_src_files/git_commit_release_notes_generator/ollama_client/conflict_resolver.md), [vision.md](../doc_src_files/git_commit_release_notes_generator/ollama_client/vision.md)
+- [llm.md](../doc_src_files/backend_python/ollama_client/llm.md), [release_notes.md](../doc_src_files/backend_python/ollama_client/release_notes.md), [conflict_resolver.md](../doc_src_files/backend_python/ollama_client/conflict_resolver.md), [vision.md](../doc_src_files/backend_python/ollama_client/vision.md)
 - [golden_diffs.md](../doc_test_files/fixtures/golden_diffs.md), [prompt_scenarios.md](../doc_test_files/fixtures/prompt_scenarios.md)
 
 ## Commentaires de fonction (dupliqués du code source)

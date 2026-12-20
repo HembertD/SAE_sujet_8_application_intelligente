@@ -18,7 +18,7 @@ Le dossier `src/` contient le cœur applicatif du projet, notamment :
 
 ## Structure principale
 
-- `git_commit_release_notes_generator/` : logique métier du projet (Git et LLM Ollama)
+- `backend_python/` : logique métier du projet (Git et LLM Ollama)
 - `bridge/` : pontage Go ↔ Python partagé (`gitelligence-bridge`), contrats JSON (`models/`) et notifications bureau (`notifications/`)
 - `cli/` : interface terminal TUI et vues utilisateur (`gitelligence-cli`)
 - `gui/` : interface graphique de bureau Wails v2 (`gitelligence-gui`)

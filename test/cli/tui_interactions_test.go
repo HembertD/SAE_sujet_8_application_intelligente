@@ -296,9 +296,9 @@ func TestDockerPrepProgressBarReadyAndErrorViews(t *testing.T) {
 }
 
 func TestBridgeEnvFindAppRootAndUIStylesProgress(t *testing.T) {
-	// FindAppRoot sur un sous-dossier d'un projet contenant src/git_commit_release_notes_generator/service/core.py
+	// FindAppRoot sur un sous-dossier d'un projet contenant src/backend_python/service/core.py
 	root := t.TempDir()
-	svcDir := filepath.Join(root, "src", "git_commit_release_notes_generator", "service")
+	svcDir := filepath.Join(root, "src", "backend_python", "service")
 	_ = os.MkdirAll(svcDir, 0o755)
 	_ = os.WriteFile(filepath.Join(svcDir, "core.py"), []byte("# core\n"), 0o600)
 	sub := filepath.Join(root, "a", "b")

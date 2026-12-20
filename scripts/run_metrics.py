@@ -30,17 +30,17 @@ from typing import Callable
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from git_commit_release_notes_generator.ollama_client.conflict_resolver import suggest_conflict_resolution
-from git_commit_release_notes_generator.ollama_client.exceptions import (
+from backend_python.ollama_client.conflict_resolver import suggest_conflict_resolution
+from backend_python.ollama_client.exceptions import (
     CommitMessageValidationError,
     ConflictResolutionError,
     ImageDescriptionError,
     OllamaCallError,
     ReleaseNotesError,
 )
-from git_commit_release_notes_generator.ollama_client.llm import generate_commit_message
-from git_commit_release_notes_generator.ollama_client.release_notes import generate_release_notes
-from git_commit_release_notes_generator.ollama_client.vision import describe_image_change
+from backend_python.ollama_client.llm import generate_commit_message
+from backend_python.ollama_client.release_notes import generate_release_notes
+from backend_python.ollama_client.vision import describe_image_change
 from test.fixtures.golden_diffs import GOLDEN_DIFFS
 from test.fixtures.prompt_scenarios import (
     COMMIT_SCENARIOS,
@@ -162,7 +162,7 @@ def run_cases(cases: list[Case], runs: int, json_path: Path | None = None) -> li
     """Lance chaque scénario `runs` fois. Le JSON est réécrit après chaque génération :
     une mesure interrompue (serveur partagé surchargé, Ctrl+C) garde ce qui a été mesuré."""
     retry_counter = _RetryCounter()
-    root = logging.getLogger("git_commit_release_notes_generator.ollama_client")
+    root = logging.getLogger("backend_python.ollama_client")
     root.addHandler(retry_counter)
     root.setLevel(logging.WARNING)
 

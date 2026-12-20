@@ -1,8 +1,8 @@
 """Configuration pytest globale pour l'isolation des tests."""
 import pytest
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.ollama_client import llm
+from backend_python import config
+from backend_python.ollama_client import llm
 
 
 _SLOW_PING_TIMEOUT_S = 3.0

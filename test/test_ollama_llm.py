@@ -14,9 +14,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from git_commit_release_notes_generator.models import DiffFile
-from git_commit_release_notes_generator.ollama_client import llm
-from git_commit_release_notes_generator.ollama_client.exceptions import (
+from backend_python.models import DiffFile
+from backend_python.ollama_client import llm
+from backend_python.ollama_client.exceptions import (
     CommitMessageValidationError,
     OllamaCallError,
 )

@@ -32,7 +32,7 @@ Ce job vérifie le CLI Go et exécute ses tests :
 Ce job exécute les tests unitaires rapides du backend Python avec mesure de couverture native :
 
 ```bash
-python -m pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+python -m pytest -m "not slow and not e2e" --cov=src/backend_python --cov-config=.coveragerc --cov-report=term-missing -v
 python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 python -m coverage report --fail-under=85
 ```
@@ -42,7 +42,7 @@ python -m coverage report --fail-under=85
 Ce job n'exécute que les tests Python marqués `e2e`, sans rejouer les tests unitaires du job `python-tests`. La couverture Python E2E inclut les sous-processus `core.py` via `COVERAGE_PROCESS_START`. Le job instrumente aussi le binaire CLI Go (`go build -cover` + `GOCOVERDIR`) et fusionne la couverture Go unitaire + E2E :
 
 ```bash
-python -m pytest -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/git_commit_release_notes_generator --cov-config=.coveragerc --cov-report=term-missing -v
+python -m pytest -m e2e --ignore=test/e2e/test_e2e_gui_playwright.py --cov=src/backend_python --cov-config=.coveragerc --cov-report=term-missing -v
 ```
 
 Le résumé Markdown de la couverture Python E2E (`coverage report --format=markdown`) et la couverture Go combinée (`go tool covdata percent`) sont publiés dans `$GITHUB_STEP_SUMMARY`. Seul le seuil Go combiné (`>= 88 %`) est vérifié ici ; la couverture unitaire Python est validée séparément dans `python-tests` avec un seuil de `>= 85 %`.
@@ -91,7 +91,7 @@ make coverage-js
 make coverage-report  # synthèse des données collectées par les étapes précédentes
 
 # Uniquement Python (avec lignes manquantes)
-COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" .venv/bin/pytest -m "not slow and not e2e" --cov=src/git_commit_release_notes_generator --cov-report=term-missing
+COVERAGE_FILE="$PWD/.coverage" COVERAGE_PROCESS_START="$PWD/.coveragerc" .venv/bin/pytest -m "not slow and not e2e" --cov=src/backend_python --cov-report=term-missing
 
 # Tests lents contre le vrai serveur Ollama
 .venv/bin/pytest -m slow -q

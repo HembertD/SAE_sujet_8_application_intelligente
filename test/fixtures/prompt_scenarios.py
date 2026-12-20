@@ -21,7 +21,7 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Callable
 
-from git_commit_release_notes_generator.models import CommitMessage, ConflictSection, DiffFile
+from backend_python.models import CommitMessage, ConflictSection, DiffFile
 
 # ---------------------------------------------------------------------------
 # Heuristiques communes

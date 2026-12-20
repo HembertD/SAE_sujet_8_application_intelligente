@@ -98,7 +98,7 @@ Go lance simplement Python en sous-processus système (implémenté dans `python
 
 ```go
 // Exemple simplifié de ce que fait Go sous le capot :
-cmd := exec.Command("python3", "-m", "git_commit_release_notes_generator.service.core", "--action", "diff")
+cmd := exec.Command("python3", "-m", "backend_python.service.core", "--action", "diff")
 cmd.Dir = repoPath // S'exécute à la racine du dépôt
 
 var stdout, stderr bytes.Buffer

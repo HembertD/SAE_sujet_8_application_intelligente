@@ -5,8 +5,8 @@ Aucun appel réseau : `llm.check_ollama_reachable` est remplacé par un faux pin
 import importlib.util
 from pathlib import Path
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.ollama_client.llm import PingResult
+from backend_python import config
+from backend_python.ollama_client.llm import PingResult
 
 # test/ n'est pas sur sys.path (pytest.ini : pythonpath = src) : on charge
 # conftest.py depuis son chemin. Ses références à config/llm restent les

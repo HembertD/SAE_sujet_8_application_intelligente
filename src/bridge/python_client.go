@@ -60,7 +60,7 @@ func NewPythonClientWithAppRoot(repoRoot, appRoot string) *PythonClient {
 	return &PythonClient{
 		pythonBin:    pyBin,
 		pythonBinErr: err,
-		moduleName:   "git_commit_release_notes_generator.service.core",
+		moduleName:   "backend_python.service.core",
 		repoRoot:     repoRoot,
 		appRoot:      appRoot,
 	}
@@ -89,7 +89,7 @@ for dep in required:
 
 app_err = ""
 try:
-    import git_commit_release_notes_generator.service.core
+    import backend_python.service.core
 except Exception as e:
     app_err = str(e)
 

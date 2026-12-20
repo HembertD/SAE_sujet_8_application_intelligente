@@ -30,7 +30,7 @@ func isAppRoot(dir string) bool {
 	if isTestDir(clean) {
 		return true
 	}
-	checkPath := filepath.Join(clean, "src", "git_commit_release_notes_generator")
+	checkPath := filepath.Join(clean, "src", "backend_python")
 	stat, err := os.Stat(checkPath)
 	return err == nil && stat.IsDir()
 }

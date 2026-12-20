@@ -8,17 +8,17 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from git_commit_release_notes_generator import config
-from git_commit_release_notes_generator.ollama_client import pr_reviewer
-from git_commit_release_notes_generator.ollama_client.exceptions import (
+from backend_python import config
+from backend_python.ollama_client import pr_reviewer
+from backend_python.ollama_client.exceptions import (
     MalformedResponseError,
     PRReviewError,
 )
-from git_commit_release_notes_generator.ollama_client.pr_reviewer import (
+from backend_python.ollama_client.pr_reviewer import (
     format_review_markdown,
     generate_pr_review,
 )
-from git_commit_release_notes_generator.service import core, pr_review
+from backend_python.service import core, pr_review
 
 
 def _init_git_repo_with_branch(tmp_path: Path) -> Path:
@@ -67,7 +67,7 @@ class TestPRReviewerLLM:
             "markdown": "# Review\n\nTout est bon.",
         }
         with patch(
-            "git_commit_release_notes_generator.ollama_client.llm.call_chat_json",
+            "backend_python.ollama_client.llm.call_chat_json",
             return_value=expected,
         ):
             res = generate_pr_review(
@@ -93,7 +93,7 @@ class TestPRReviewerLLM:
             "markdown": "# Review\nOK",
         }
         with patch(
-            "git_commit_release_notes_generator.ollama_client.llm.call_chat_json",
+            "backend_python.ollama_client.llm.call_chat_json",
             side_effect=[MalformedResponseError("pas du json", "parse error"), valid],
         ) as mock_call:
             res = generate_pr_review(
@@ -116,7 +116,7 @@ class TestPRReviewerLLM:
             "markdown": "# Review",
         }
         with patch(
-            "git_commit_release_notes_generator.ollama_client.llm.call_chat_json",
+            "backend_python.ollama_client.llm.call_chat_json",
             return_value=invalid,
         ):
             with pytest.raises(PRReviewError):
@@ -178,7 +178,7 @@ class TestPRReviewService:
         )
         fake_proc = MagicMock(returncode=0, stdout=fake_stdout, stderr="")
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             return_value=fake_proc,
         ):
             prs, available, warning = pr_review.list_open_prs(repo)
@@ -241,7 +241,7 @@ class TestPRReviewService:
         monkeypatch.setattr(config, "MOCK_AI", True)
 
         with patch(
-            "git_commit_release_notes_generator.service.pr_review.run_verification_command"
+            "backend_python.service.pr_review.run_verification_command"
         ) as run_checks:
             res = core.action_review_pr(
                 str(repo),
@@ -261,7 +261,7 @@ class TestPRReviewService:
         fake_proc = MagicMock(returncode=0, stdout="ok", stderr="")
 
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             side_effect=[
                 MagicMock(returncode=0, stdout=str(repo), stderr=""),
                 fake_proc,
@@ -324,21 +324,21 @@ class TestPRReviewService:
 
     def test_list_open_prs_error_paths(self, tmp_path: Path) -> None:
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             side_effect=OSError("boom"),
         ):
             prs, ok, warn = pr_review.list_open_prs(tmp_path)
             assert prs == [] and ok is False and "boom" in warn
 
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             return_value=MagicMock(returncode=1, stdout="", stderr="not logged in"),
         ):
             prs, ok, warn = pr_review.list_open_prs(tmp_path)
             assert prs == [] and ok is False and "not logged in" in warn
 
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             return_value=MagicMock(returncode=0, stdout="{invalid-json", stderr=""),
         ):
             prs, ok, warn = pr_review.list_open_prs(tmp_path)
@@ -346,7 +346,7 @@ class TestPRReviewService:
 
         payload = json.dumps(["not-a-dict", {"number": 5, "title": "T", "headRefName": "h", "baseRefName": "b", "author": "alice", "url": "u"}])
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             return_value=MagicMock(returncode=0, stdout=payload, stderr=""),
         ):
             prs, ok, warn = pr_review.list_open_prs(tmp_path)
@@ -372,7 +372,7 @@ class TestPRReviewService:
                 return MagicMock(returncode=1, stdout="", stderr="remove failed")
             return real_run(args, cwd=cwd, timeout=timeout)
 
-        with patch("git_commit_release_notes_generator.service.pr_review._run_cmd", side_effect=fake_run):
+        with patch("backend_python.service.pr_review._run_cmd", side_effect=fake_run):
             with pr_review.isolated_worktree(repo, "feat/demo") as wt_dir:
                 assert wt_dir.exists()
         assert any(c[:3] == ["git", "worktree", "prune"] for c in calls)
@@ -394,7 +394,7 @@ class TestPRReviewService:
             pr_review.extract_review_context(repo, "inexistant-a", "inexistant-b")
 
         with patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             side_effect=[
                 MagicMock(returncode=0, stdout=str(repo), stderr=""),
                 MagicMock(returncode=0, stdout="abc123 msg", stderr=""),
@@ -412,7 +412,7 @@ class TestPRReviewService:
                 pr_review._resolve_pr_metadata(repo, 12)
 
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             return_value=MagicMock(returncode=1, stdout="", stderr="not found"),
         ):
             with pytest.raises(RuntimeError, match="PR #12"):
@@ -428,7 +428,7 @@ class TestPRReviewService:
         monkeypatch.setenv("MOCK_AI", "true")
         monkeypatch.setattr(config, "MOCK_AI", True)
         with patch(
-            "git_commit_release_notes_generator.service.pr_review._resolve_pr_metadata",
+            "backend_python.service.pr_review._resolve_pr_metadata",
             return_value=("dev", "feat/demo", "Ma PR"),
         ):
             res = pr_review.review_pr(
@@ -453,7 +453,7 @@ class TestPRReviewService:
             with pytest.raises(RuntimeError, match="introuvable"):
                 pr_review.publish_pr_review(repo, pr_number=1, verdict="approve", body="ok")
         with patch("shutil.which", return_value="/usr/bin/gh"), patch(
-            "git_commit_release_notes_generator.service.pr_review._run_cmd",
+            "backend_python.service.pr_review._run_cmd",
             side_effect=[
                 MagicMock(returncode=0, stdout=str(repo), stderr=""),
                 MagicMock(returncode=1, stdout="", stderr="403 forbidden"),
@@ -520,7 +520,7 @@ class TestPRReviewerHelpersAndCoreActions:
 
         # action_review_pr quand Ollama est injoignable
         with patch(
-            "git_commit_release_notes_generator.service.core.check_ollama_reachable",
+            "backend_python.service.core.check_ollama_reachable",
             return_value=(False, "Ollama hors ligne"),
         ):
             res_down = core.action_review_pr(str(repo), base_ref="dev", head_ref="feat/demo")
@@ -531,7 +531,7 @@ class TestPRReviewerHelpersAndCoreActions:
         monkeypatch.setenv("MOCK_AI", "true")
         monkeypatch.setattr(config, "MOCK_AI", True)
         with patch(
-            "git_commit_release_notes_generator.service.core.check_ollama_reachable",
+            "backend_python.service.core.check_ollama_reachable",
             return_value=(True, ""),
         ):
             res_ok = core.action_review_pr(str(repo), base_ref="dev", head_ref="feat/demo")
@@ -549,14 +549,14 @@ class TestPRReviewerHelpersAndCoreActions:
         body_file = tmp_path / "review.md"
         body_file.write_text("# Ma review\nOK", encoding="utf-8")
         with patch(
-            "git_commit_release_notes_generator.service.core.publish_pr_review",
+            "backend_python.service.core.publish_pr_review",
             return_value={"success": True, "message": "publié"},
         ):
             res_pub = core.action_publish_pr_review(str(repo), pr_number=1, verdict="approve", body_file=str(body_file))
             assert res_pub["success"] is True
 
         with patch(
-            "git_commit_release_notes_generator.service.core.publish_pr_review",
+            "backend_python.service.core.publish_pr_review",
             side_effect=RuntimeError("gh failed"),
         ):
             res_pub_err = core.action_publish_pr_review(str(repo), pr_number=1, verdict="approve", message="ok")

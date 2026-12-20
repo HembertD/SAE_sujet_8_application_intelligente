@@ -2192,7 +2192,7 @@ async function handleDiagnosePython() {
                 <div><strong>Version :</strong> Python ${escapeHtml(report.version)}</div>
                 <div><strong>Mode d'attribution :</strong> ${escapeHtml(report.mode || "Automatique")}</div>
                 <div><strong>Dépendances requises :</strong> <span class="badge badge-success">Toutes installées (GitPython, PyYAML)</span></div>
-                <div><strong>Module Backend :</strong> <span class="badge badge-success">Succès (git_commit_release_notes_generator)</span></div>
+                <div><strong>Module Backend :</strong> <span class="badge badge-success">Succès (backend_python)</span></div>
             `;
         } else {
             const missing = report?.missing_deps || [];

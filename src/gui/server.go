@@ -239,6 +239,8 @@ func dispatchAppCall(app *App, method string, args []json.RawMessage) (interface
 		return app.GetDiff()
 	case "StageAll":
 		return app.StageAll()
+	case "CancelGeneration":
+		return app.CancelGeneration(), nil
 	case "GenerateCommit":
 		feedback, err := decodeArg[string](args, 0)
 		if err != nil {

@@ -2371,6 +2371,10 @@ input:checked + .slider:before {
     min-height: 18px;
 }
 
+.btn-cancel-generation {
+    margin-top: 12px;
+}
+
 button.model-chip {
     cursor: pointer;
     border: 1px solid var(--border-subtle);

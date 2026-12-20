@@ -9,6 +9,8 @@ export function ApplyCommit(arg1:string):Promise<models.ActionResult>;
 
 export function ApplyConflictResolution(arg1:string,arg2:string):Promise<models.ActionResult>;
 
+export function CancelGeneration():Promise<boolean>;
+
 export function ChooseDirectory():Promise<string>;
 
 export function DockerOllamaStatus():Promise<models.DockerStatusResponse>;

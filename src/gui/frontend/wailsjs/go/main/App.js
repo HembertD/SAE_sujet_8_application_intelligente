@@ -14,6 +14,10 @@ export function ApplyConflictResolution(arg1, arg2) {
   return window['go']['main']['App']['ApplyConflictResolution'](arg1, arg2);
 }
 
+export function CancelGeneration() {
+  return window['go']['main']['App']['CancelGeneration']();
+}
+
 export function ChooseDirectory() {
   return window['go']['main']['App']['ChooseDirectory']();
 }

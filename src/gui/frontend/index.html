@@ -278,6 +278,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text">Analyse des modifications et interrogation du LLM en cours...</p>
                                     <div class="loading-progress-meta" id="commit-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="commit-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Bandeau d'erreur persistant en cas d'échec IA -->
@@ -479,6 +482,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text">Synthèse de l'historique et rédaction des release notes par l'IA...</p>
                                     <div class="loading-progress-meta" id="rn-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="rn-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Bandeau d'erreur persistant en cas d'échec IA -->
@@ -550,15 +556,15 @@
                                     <button class="btn btn-primary btn-lg" id="sr-generate-btn">
                                         ⚡ Générer le compte rendu de sprint
                                     </button>
-                                    <button class="btn btn-danger btn-sm" id="sr-cancel-btn" style="display: none;">
-                                        ⛔ Annuler la génération
-                                    </button>
                                 </div>
 
                                 <div class="loading-state" id="sr-loading" style="display: none;">
                                     <div class="spinner"></div>
                                     <p class="loading-text">Analyse de l'historique Git et rédaction du compte rendu de sprint via le LLM...</p>
                                     <div class="loading-progress-meta" id="sr-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="sr-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <div class="error-banner-inline" id="sr-error-banner" style="display: none;" role="alert">
@@ -636,6 +642,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text">Analyse des marqueurs de conflit et interrogation du LLM...</p>
                                     <div class="loading-progress-meta" id="conflicts-progress-meta"></div>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="conflicts-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
                                 <div class="error-banner-inline" id="conflicts-error-banner" style="display: none;" role="alert">
                                     <span class="banner-icon">⚠️</span>
@@ -1070,6 +1079,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text" id="pr-loading-text">Génération de la Pull Request par l'IA...</p>
                                     <span id="pr-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="pr-cancel-btn" style="display: none;">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Étape 1 : Choisir la branche cible (clic = lancement immédiat de la génération IA) -->
@@ -1159,6 +1171,9 @@
                                     <div class="spinner"></div>
                                     <p class="loading-text" id="pr-review-loading-text">Analyse de la Pull Request en cours...</p>
                                     <span id="pr-review-progress-meta" class="text-muted font-mono" style="font-size: 12px;"></span>
+                                    <button type="button" class="btn btn-danger btn-sm btn-cancel-generation" id="pr-review-cancel-btn">
+                                        ⛔ Annuler (Échap)
+                                    </button>
                                 </div>
 
                                 <!-- Étape 1 : Choix de la cible (PR ouverte ou comparaison de branches) -->

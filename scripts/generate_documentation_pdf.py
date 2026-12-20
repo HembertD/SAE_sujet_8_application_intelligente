@@ -201,7 +201,7 @@ def main() -> None:
             f"Dependance manquante : {missing}. Installez-la avec :\n"
             "sudo apt-get update && sudo apt-get install -y pandoc "
             "texlive-xetex texlive-latex-recommended texlive-latex-extra "
-            "texlive-fonts-recommended fonts-lato lmodern"
+            "texlive-fonts-recommended fonts-lato fonts-dejavu-core fonts-symbola lmodern"
         )
 
     markdown_path = build_markdown()

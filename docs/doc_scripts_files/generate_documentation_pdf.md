@@ -24,7 +24,7 @@ La documentation miroir technique n’est plus incluse dans le PDF : elle reste 
 - Les images sont limitées à 88 % de la largeur et 75 % de la hauteur imprimable, avec conservation du ratio, pour laisser la place à la légende sans empiéter sur le pied de page.
 - Les légendes italiques du site MkDocs sont retirées du PDF : seul le `Figure N: ...` de Pandoc est affiché.
 - La couverture est écrite directement dans le Markdown généré par `build_markdown()` avec le nom Gitelligence, la mention « Documentation utilisateur », la date et la version du dépôt. Elle n’est pas numérotée.
-- Le style `assets/pdf/style.tex` applique une palette bleu/cyan issue de l’interface, des titres colorés avec filet cyan, des en-têtes/pieds de page et des légendes de figures.
+- Le style `assets/pdf/style.tex` applique une palette bleu/cyan issue de l’interface, des titres colorés avec filet cyan, des en-têtes/pieds de page, des légendes de figures et une police de secours Unicode (`Symbola` via `newunicodechar`) pour afficher les emojis sans avertissement `Missing character`.
 - La table des matières garde la même encre noire que le corps ; son interlignage est ajusté pour répartir les entrées sur deux pages équilibrées.
 - Les largeurs de colonne sont configurées pour que les numéros à deux chiffres (`11.10`, etc.) ne collent pas au titre.
 - Le script ne dépend que de `pathlib`, `shutil`, `subprocess`, `datetime`, `re`, `yaml` et des outils système Pandoc/XeLaTeX.

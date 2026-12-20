@@ -71,3 +71,14 @@
 
 % ---------- Liens ----------
 % Les liens internes gardent la couleur du texte, les URL restent bleues.
+
+% ---------- Support des emojis Unicode (XeLaTeX) ----------
+% DejaVu Sans Mono couvre ⚔ et ⚠ mais pas les emojis U+1Fxxx ni le sélecteur U+FE0F.
+\usepackage{newunicodechar}
+\IfFontExistsTF{Symbola}{%
+  \newfontfamily\EmojiFont{Symbola}[Scale=MatchUppercase]%
+  \newunicodechar{🚀}{{\EmojiFont 🚀}}%
+  \newunicodechar{🐛}{{\EmojiFont 🐛}}%
+  \newunicodechar{📚}{{\EmojiFont 📚}}%
+}{}
+\newunicodechar{^^^^fe0f}{}

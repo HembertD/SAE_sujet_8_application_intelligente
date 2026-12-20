@@ -622,6 +622,7 @@ def test_reasoning_effort_translated_per_provider(monkeypatch):
     # 2. OpenAI / compatible : reasoning_effort="none" (off) / "low" (min) / "high" (ultra)
     monkeypatch.setattr(config, "LLM_PROVIDER", "openai")
     monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-proj-test123456")
+    monkeypatch.setattr(config, "LLM_MODEL", "o3-mini")
 
     def _fake_openai(request, timeout=0):
         body = json.loads(request.data.decode("utf-8"))
@@ -672,3 +673,192 @@ def test_reasoning_effort_translated_per_provider(monkeypatch):
     llm.generate_commit_message(SAMPLE_DIFF)
     assert "thinking" not in captured_bodies[-1]
     assert captured_bodies[-1]["tool_choice"] == {"type": "tool", "name": "structured_output"}
+
+
+def test_gemini_gemma_skips_reasoning_effort(monkeypatch):
+    """Ne pas envoyer reasoning_effort pour les modèles gemma-* avec le fournisseur Gemini (#139)."""
+    monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(config, "LLM_API_KEY", "AIzaSyDummyKey1234567890")
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "high")
+
+    captured_bodies: list[dict] = []
+
+    def _fake_gemini(request, timeout=0):
+        body = json.loads(request.data.decode("utf-8"))
+        captured_bodies.append(body)
+        return _FakeHTTPResponse({
+            "model": body["model"],
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {"content": json.dumps({"type": "fix", "scope": None, "subject": "ok", "body": None})},
+            }],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_gemini)
+
+    monkeypatch.setattr(config, "LLM_MODEL", "gemma-3-27b-it")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert "reasoning_effort" not in captured_bodies[-1]
+
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-2.5-flash")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["reasoning_effort"] == "high"
+
+
+def test_ollama_dynamic_thinking_detection(monkeypatch):
+    """Détecte dynamiquement la capacité `thinking` via /api/show d'Ollama."""
+    from git_commit_release_notes_generator.ollama_client import providers
+
+    providers.clear_reasoning_support_cache()
+    monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "high")
+
+    captured_bodies: list[dict] = []
+
+    def _fake_urlopen(request, timeout=0):
+        body = json.loads(request.data.decode("utf-8")) if request.data else {}
+        if request.full_url.endswith("/api/show"):
+            if body.get("model") == "qwen-think":
+                return _FakeHTTPResponse({"capabilities": ["completion", "thinking"]})
+            return _FakeHTTPResponse({"capabilities": ["completion"]})
+        captured_bodies.append(body)
+        return _FakeHTTPResponse({
+            "message": {"role": "assistant", "content": json.dumps({"type": "fix", "scope": None, "subject": "ok", "body": None})},
+            "done": True,
+            "done_reason": "stop",
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_urlopen)
+
+    monkeypatch.setattr(llm, "OLLAMA_MODEL", "qwen-no-think")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert "think" not in captured_bodies[-1]
+
+    monkeypatch.setattr(llm, "OLLAMA_MODEL", "qwen-think")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["think"] == "high"
+    providers.clear_reasoning_support_cache()
+
+
+def test_openrouter_dynamic_reasoning_detection(monkeypatch):
+    """Détecte dynamiquement `supported_parameters` via GET /models d'OpenRouter."""
+    from git_commit_release_notes_generator.ollama_client import providers
+
+    providers.clear_reasoning_support_cache()
+    monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "openrouter")
+    monkeypatch.setattr(config, "LLM_API_KEY", "sk-or-v1-test123456")
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "medium")
+
+    captured_bodies: list[dict] = []
+
+    def _fake_urlopen(request, timeout=0):
+        if request.full_url.endswith("/models"):
+            return _FakeHTTPResponse({
+                "data": [
+                    {"id": "vendor/no-reason", "supported_parameters": ["temperature"]},
+                    {"id": "vendor/with-reason", "supported_parameters": ["reasoning_effort"]},
+                ]
+            })
+        body = json.loads(request.data.decode("utf-8"))
+        captured_bodies.append(body)
+        return _FakeHTTPResponse({
+            "model": body["model"],
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {"content": json.dumps({"type": "fix", "scope": None, "subject": "ok", "body": None})},
+            }],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_urlopen)
+
+    monkeypatch.setattr(config, "LLM_MODEL", "vendor/no-reason")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert "reasoning_effort" not in captured_bodies[-1]
+
+    monkeypatch.setattr(config, "LLM_MODEL", "vendor/with-reason")
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert captured_bodies[-1]["reasoning_effort"] == "medium"
+    providers.clear_reasoning_support_cache()
+
+
+def test_openai_http_400_reasoning_effort_fallback_and_cache(monkeypatch):
+    """Retente sans reasoning_effort sur HTTP 400 et mémorise l'incompatibilité."""
+    import io
+    import urllib.error
+    from git_commit_release_notes_generator.ollama_client import providers
+
+    providers.clear_reasoning_support_cache()
+    monkeypatch.setattr(config, "MOCK_AI", False)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "openai")
+    monkeypatch.setattr(config, "LLM_API_KEY", "sk-proj-test123456")
+    monkeypatch.setattr(config, "LLM_MODEL", "custom-no-reasoning-model")
+    monkeypatch.setattr(config, "LLM_REASONING_EFFORT", "high")
+
+    captured_bodies: list[dict] = []
+
+    def _fake_urlopen(request, timeout=0):
+        body = json.loads(request.data.decode("utf-8"))
+        captured_bodies.append(body)
+        if "reasoning_effort" in body:
+            err_body = io.BytesIO(json.dumps({"error": {"message": "Unknown parameter: 'reasoning_effort'"}}).encode("utf-8"))
+            raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", None, err_body)  # type: ignore[arg-type]
+        return _FakeHTTPResponse({
+            "model": body["model"],
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {"content": json.dumps({"type": "fix", "scope": None, "subject": "ok", "body": None})},
+            }],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", _fake_urlopen)
+
+    # 1er appel : 1ère tentative avec reasoning_effort (400), 2e tentative sans (200)
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert len(captured_bodies) == 2
+    assert "reasoning_effort" in captured_bodies[0]
+    assert "reasoning_effort" not in captured_bodies[1]
+
+    # 2e appel : cache actif, reasoning_effort n'est plus envoyé dès la 1ère tentative
+    llm.generate_commit_message(SAMPLE_DIFF)
+    assert len(captured_bodies) == 3
+    assert "reasoning_effort" not in captured_bodies[2]
+    providers.clear_reasoning_support_cache()
+
+
+@pytest.mark.parametrize(
+    ("provider", "model"),
+    [
+        ("gemini", "gemma-3-27b-it"),
+        ("gemini", "gemini-1.5-pro"),
+        ("gemini", "gemini-1.0-pro"),
+        ("gemini", "gemini-2.0-flash-lite"),
+        ("gemini", "text-embedding-004"),
+        ("openai", "gpt-4o-mini"),
+        ("openai", "gpt-4-turbo"),
+        ("openai", "gpt-4.1-mini"),
+        ("openai", "gpt-4"),
+        ("openai", "gpt-3.5-turbo"),
+        ("groq", "llama-3.1-8b-instant"),
+        ("groq", "llama-3.3-70b-versatile"),
+        ("groq", "llama3-70b-8192"),
+        ("groq", "gemma2-9b-it"),
+        ("groq", "mixtral-8x7b-32768"),
+        ("mistral", "mistral-small-latest"),
+        ("mistral", "mistral-large-latest"),
+        ("mistral", "codestral-latest"),
+        ("deepseek", "deepseek-chat"),
+        ("xai", "grok-2-latest"),
+    ],
+)
+def test_static_unsupported_reasoning_rules(provider, model):
+    """Vérifie les 20 règles statiques excluant reasoning_effort."""
+    from git_commit_release_notes_generator.ollama_client import providers
+
+    assert providers._is_reasoning_statically_unsupported(provider, model) is True
+    assert providers._should_send_reasoning_param(provider, model) is False

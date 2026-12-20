@@ -158,7 +158,7 @@ func RenderTelemetryPanel(
 	if width < 40 {
 		width = 60
 	}
-	if prog.ElapsedMs > 0 {
+	if elapsed <= 0 && prog.ElapsedMs > 0 {
 		elapsed = time.Duration(prog.ElapsedMs) * time.Millisecond
 	}
 	phase := prog.Phase

@@ -274,11 +274,22 @@ async function connectHttpOrFallbackApi() {
 }
 
 let progressEventSource = null;
+const progressTimerState = new Map();
 
-function formatProgressLabel(ev) {
+function stopProgressTimer(kind) {
+    const state = progressTimerState.get(kind);
+    if (!state) return;
+    if (state.intervalId) {
+        clearInterval(state.intervalId);
+    }
+    progressTimerState.delete(kind);
+}
+
+function formatProgressLabel(ev, liveElapsedMs = null) {
     if (!ev) return "";
     const phaseLabels = {
         prompt: "Préparation du prompt",
+        context: "Contexte",
         thinking: "Réflexion",
         generating: "Génération",
     };
@@ -292,8 +303,11 @@ function formatProgressLabel(ev) {
     if (ev.tokens_per_second > 0) {
         parts.push(`${ev.tokens_per_second.toFixed(1)} tok/s`);
     }
-    if (ev.elapsed_ms > 0) {
-        parts.push(`${(ev.elapsed_ms / 1000).toFixed(1)} s`);
+    const elapsedMs = (liveElapsedMs !== null && liveElapsedMs > 0)
+        ? liveElapsedMs
+        : ev.elapsed_ms;
+    if (elapsedMs > 0) {
+        parts.push(`${(elapsedMs / 1000).toFixed(1)} s`);
     }
     return parts.join(" • ");
 }
@@ -311,8 +325,40 @@ function handleGenerationProgress(ev) {
     const elId = targetByKind[ev.kind];
     if (!elId) return;
     const el = document.getElementById(elId);
-    if (el) {
-        el.textContent = formatProgressLabel(ev);
+    if (!el) return;
+
+    const now = Date.now();
+    const evElapsed = (typeof ev.elapsed_ms === 'number' && ev.elapsed_ms > 0) ? ev.elapsed_ms : 0;
+    let state = progressTimerState.get(ev.kind);
+    if (!state || evElapsed < state.lastEventElapsed) {
+        stopProgressTimer(ev.kind);
+        state = {
+            elId,
+            startMs: now - evElapsed,
+            lastEventElapsed: evElapsed,
+            lastEvent: ev,
+            intervalId: null,
+        };
+        progressTimerState.set(ev.kind, state);
+    } else {
+        state.lastEvent = ev;
+        if (evElapsed > state.lastEventElapsed) {
+            state.lastEventElapsed = evElapsed;
+        }
+    }
+
+    el.textContent = formatProgressLabel(ev, Math.max(evElapsed, now - state.startMs));
+
+    if (!state.intervalId) {
+        state.intervalId = setInterval(() => {
+            const currentEl = document.getElementById(state.elId);
+            if (!currentEl || !currentEl.isConnected || currentEl.offsetParent === null) {
+                stopProgressTimer(ev.kind);
+                return;
+            }
+            const liveMs = Math.max(state.lastEventElapsed, Date.now() - state.startMs);
+            currentEl.textContent = formatProgressLabel(state.lastEvent, liveMs);
+        }, 100);
     }
 }
 
